@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Habitat Companion</string>
+    <string name="curbox_not_installed">Curbox not installed</string>
+    <string name="curbox_not_bound">Not connected to Curbox</string>
+    <string name="curbox_permission_needed">Permission required</string>
+    <string name="curbox_connected">Connected</string>
+    <string name="curbox_setup_hint">Settings → Advanced → Curbox API → Allow other apps</string>
+</resources>

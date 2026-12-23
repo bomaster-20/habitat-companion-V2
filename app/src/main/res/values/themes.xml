@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.HabitatCompanion" parent="android:Theme.Material.NoActionBar" />
+
+    <style name="Theme.HabitatCompanion.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_h_matrix</item>
+        <item name="postSplashScreenTheme">@style/Theme.HabitatCompanion</item>
+    </style>
+</resources>

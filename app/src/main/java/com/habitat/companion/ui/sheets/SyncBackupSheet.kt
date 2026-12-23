@@ -1,0 +1,469 @@
+package com.habitat.companion.ui.sheets
+
+import android.app.Activity
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.habitat.companion.HabitatCompanionApp
+import com.habitat.companion.data.sync.DriveAppDataTransport
+import com.habitat.companion.data.sync.SyncHealthState
+import com.habitat.companion.data.sync.SyncTransportKind
+import com.habitat.companion.runtime.OemBatteryHelper
+import com.habitat.companion.ui.components.HabitatCard
+import com.habitat.companion.ui.components.HabitatPillButton
+import com.habitat.companion.ui.components.LocalDotMatrixController
+import com.habitat.companion.ui.components.LocalFrameConfig
+import com.habitat.companion.ui.components.SectionHeader
+import com.habitat.companion.ui.components.sheetShape
+import com.habitat.companion.ui.state.HabitatUiState
+import com.habitat.companion.ui.state.HabitatViewModel
+import com.habitat.companion.ui.theme.HabitatTextTokens
+import com.habitat.companion.ui.theme.HabitatTheme
+import kotlinx.coroutines.launch
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val EXPORT_STAMP_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm", Locale.US)
+
+/**
+ * Unified **Sync & Devices** modal sheet combining:
+ * - Live sync status, outbox count, and `Sync Now`
+ * - First-Run Sync Transport Picker (Drive `appDataFolder`, SAF/Syncthing, Manual `.jsonl`)
+ * - Real Google Identity AuthorizationClient flow for `drive.appdata`
+ * - Registered devices, category toggles (Wi-Fi-only proof photos default ON)
+ * - Per-device Local Curbox Group Map editor & Gemini key isolation notice
+ * - OEM battery-optimization status & quick settings launch (Samsung One UI / Honor MagicOS)
+ * - Manual `.jsonl` Export / Import with SHA-256 checksum
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SyncBackupSheet(
+    state: HabitatUiState,
+    viewModel: HabitatViewModel,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val appContainer = remember(context) { (context.applicationContext as HabitatCompanionApp).appContainer }
+    val syncCoordinator = appContainer.syncCoordinator
+    val syncPrefs = appContainer.syncPrefsStore
+    val driveTransport = appContainer.driveAppDataTransport
+    val scope = rememberCoroutineScope()
+
+    val semantics = HabitatTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val dotController = LocalDotMatrixController.current
+    val pulseTint = MaterialTheme.colorScheme.primary
+    val ledgerSha256 by viewModel.ledgerSha256.collectAsStateWithLifecycle()
+    val syncFileFeedback by viewModel.syncFileFeedback.collectAsStateWithLifecycle()
+    val syncSnapshot by syncCoordinator.status.collectAsStateWithLifecycle()
+
+    var selectedTransport by remember { mutableStateOf(syncPrefs.getTransport()) }
+    var categoryToggles by remember { mutableStateOf(syncPrefs.getCategoryToggles()) }
+    var localCurboxMap by remember { mutableStateOf(syncPrefs.getLocalCurboxGroupMap()) }
+    var safFolderUri by remember { mutableStateOf(syncPrefs.getSafFolderUri()) }
+    var hasDriveToken by remember { mutableStateOf(!syncPrefs.getDriveAccessToken().isNullOrBlank()) }
+    var syncStatusNote by remember { mutableStateOf<String?>(null) }
+    var isRunningSync by remember { mutableStateOf(false) }
+    var batteryStatus by remember { mutableStateOf(OemBatteryHelper.inspectStatus(context)) }
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshLedgerChecksum()
+        syncCoordinator.refreshStatus()
+        syncPrefs.markSetupPromptShown()
+        batteryStatus = OemBatteryHelper.inspectStatus(context)
+    }
+
+    val driveResolutionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { res ->
+        if (activity != null && res.resultCode == Activity.RESULT_OK) {
+            driveTransport.handleAuthResultIntent(activity, res.data) { outcome ->
+                when (outcome) {
+                    is DriveAppDataTransport.InteractiveAuthOutcome.Authorized -> {
+                        hasDriveToken = true
+                        syncStatusNote = "Google Drive connected."
+                        syncCoordinator.refreshStatus()
+                    }
+                    is DriveAppDataTransport.InteractiveAuthOutcome.SetupNeeded ->
+                        syncStatusNote = outcome.message
+                    is DriveAppDataTransport.InteractiveAuthOutcome.Failed ->
+                        syncStatusNote = outcome.message
+                    is DriveAppDataTransport.InteractiveAuthOutcome.NeedsResolution -> Unit
+                }
+            }
+        }
+    }
+
+    val safTreeLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            syncPrefs.setSafFolderUri(uri.toString())
+            safFolderUri = uri.toString()
+            syncStatusNote = "Synced folder linked."
+            syncCoordinator.refreshStatus()
+        }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/x-ndjson"),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportLedgerToUri(uri)
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importLedgerFromUri(uri)
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = semantics.sheetContainer,
+        shape = LocalFrameConfig.current.sheetShape(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 580.dp)
+                .align(Alignment.CenterHorizontally)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val iconTint = when (syncSnapshot.health) {
+                        SyncHealthState.IDLE_SYNCED -> semantics.positive
+                        SyncHealthState.SYNCING -> MaterialTheme.colorScheme.primary
+                        SyncHealthState.ERROR -> MaterialTheme.colorScheme.error
+                        else -> semantics.warning
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(semantics.cardElevated),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sync,
+                            contentDescription = "Sync status",
+                            tint = iconTint,
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "Sync & Devices",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "${syncSnapshot.transport.label} · ${syncSnapshot.pendingOutboxCount} queued",
+                            style = HabitatTextTokens.RowSubtitle,
+                            color = semantics.mutedCaption,
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close sync sheet")
+                }
+            }
+
+            // Live Sync Now Card
+            HabitatCard(elevated = true, accentWash = true) {
+                Text(
+                    text = syncStatusNote ?: syncSnapshot.statusMessage,
+                    style = HabitatTextTokens.RowSubtitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                HabitatPillButton(
+                    onClick = {
+                        if (!isRunningSync) {
+                            isRunningSync = true
+                            scope.launch {
+                                val summary = syncCoordinator.syncNow()
+                                syncStatusNote = summary.message.ifBlank {
+                                    if (summary.ok) "Synced (${summary.pulledFiles} pulled, ${summary.pushedFiles} pushed)"
+                                    else "Sync deferred"
+                                }
+                                if (summary.ok) {
+                                    dotController.triggerNormalized(0.5f, 0.35f, strength = 1.2f, tint = pulseTint, isCascade = false)
+                                }
+                                isRunningSync = false
+                            }
+                        }
+                    },
+                    enabled = !isRunningSync && selectedTransport != SyncTransportKind.UNSET && selectedTransport != SyncTransportKind.MANUAL_JSONL,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sync_now_button"),
+                ) {
+                    if (isRunningSync) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    } else {
+                        Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Text(if (isRunningSync) "Syncing…" else "Sync Now")
+                }
+            }
+
+            // First-Run / Transport Picker
+            SyncTransportPickerSection(
+                selected = selectedTransport,
+                onSelect = { kind ->
+                    selectedTransport = kind
+                    syncPrefs.setTransport(kind)
+                    syncPrefs.markSetupPromptShown()
+                    syncCoordinator.refreshStatus()
+                    appContainer.runtimeCoordinator.schedulePeriodicSync()
+                },
+                driveNeedsAuth = syncSnapshot.needsAuthReconnect,
+                hasDriveToken = hasDriveToken,
+                safFolderUri = safFolderUri,
+                onConnectDrive = {
+                    if (activity != null) {
+                        driveTransport.requestInteractiveAuth(activity) { outcome ->
+                            when (outcome) {
+                                is DriveAppDataTransport.InteractiveAuthOutcome.Authorized -> {
+                                    hasDriveToken = true
+                                    syncStatusNote = "Google Drive connected."
+                                    syncCoordinator.refreshStatus()
+                                }
+                                is DriveAppDataTransport.InteractiveAuthOutcome.NeedsResolution -> {
+                                    driveResolutionLauncher.launch(
+                                        IntentSenderRequest.Builder(outcome.intentSender).build(),
+                                    )
+                                }
+                                is DriveAppDataTransport.InteractiveAuthOutcome.SetupNeeded ->
+                                    syncStatusNote = outcome.message
+                                is DriveAppDataTransport.InteractiveAuthOutcome.Failed ->
+                                    syncStatusNote = outcome.message
+                            }
+                        }
+                    } else {
+                        syncStatusNote = "Open Sync & Devices from the main window to authorize Drive."
+                    }
+                },
+                onPickSafFolder = {
+                    safTreeLauncher.launch(null)
+                },
+            )
+
+            // Registered Devices
+            RegisteredDevicesSection(
+                localDeviceId = syncPrefs.deviceId,
+                localDeviceLabel = syncPrefs.getDeviceLabel(),
+                localLamportClock = syncPrefs.currentLamportClock(),
+                devices = syncSnapshot.registeredDevices,
+            )
+
+            // Per-Category Switches & Per-Device Gemini Notice
+            SyncCategoryTogglesSection(
+                toggles = categoryToggles,
+                onUpdate = { updated ->
+                    categoryToggles = updated
+                    syncPrefs.setCategoryToggles(updated)
+                },
+            )
+
+            // Local Curbox Group Map
+            LocalCurboxGroupMapSection(
+                groupMap = localCurboxMap,
+                onSave = { updated ->
+                    localCurboxMap = updated
+                    syncPrefs.setLocalCurboxGroupMap(updated)
+                    syncStatusNote = "Saved local Curbox group map for this device."
+                },
+            )
+
+            // OEM Battery Reliability
+            OemBatteryReliabilityCard(
+                status = batteryStatus,
+                onOpenSettings = {
+                    OemBatteryHelper.openBatteryOptimizationSettings(context)
+                },
+            )
+
+            // Manual .jsonl Export / Import & SHA-256 Checksum
+            SectionHeader(title = "MANUAL .JSONL BACKUP")
+            HabitatCard(contentPadding = PaddingValues(14.dp)) {
+                val checksumLabel = if (ledgerSha256.isNotEmpty()) {
+                    "SHA-256 ${ledgerSha256.take(16)}…"
+                } else {
+                    "SHA-${state.ledgerChecksumShort}"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Ledger Checksum", style = HabitatTextTokens.RowSubtitle, color = semantics.mutedCaption)
+                    Text(
+                        text = checksumLabel,
+                        style = HabitatTextTokens.MonoCaption,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("ledger_checksum_text"),
+                    )
+                }
+                if (ledgerSha256.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = ledgerSha256,
+                        style = HabitatTextTokens.MonoCaption,
+                        color = semantics.mutedCaption,
+                    )
+                }
+                syncFileFeedback?.let { feedback ->
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val statusColor = when {
+                        feedback.isBusy -> MaterialTheme.colorScheme.primary
+                        feedback.isError -> MaterialTheme.colorScheme.error
+                        else -> semantics.positive
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sync_file_status"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (feedback.isBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = statusColor,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (feedback.isError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                                contentDescription = if (feedback.isError) "Sync file error" else "Sync file success",
+                                tint = statusColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        Text(
+                            text = feedback.message,
+                            style = HabitatTextTokens.RowSubtitle,
+                            color = statusColor,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                val isBusy = syncFileFeedback?.isBusy == true
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    HabitatPillButton(
+                        onClick = {
+                            if (!isBusy) {
+                                val stamp = EXPORT_STAMP_FMT.format(LocalDateTime.now())
+                                exportLauncher.launch("habitat-ledger-$stamp.jsonl")
+                            }
+                        },
+                        enabled = !isBusy,
+                        containerColor = semantics.cardHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("export_jsonl_button"),
+                    ) {
+                        Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text("Export .jsonl")
+                    }
+                    HabitatPillButton(
+                        onClick = {
+                            if (!isBusy) {
+                                importLauncher.launch(arrayOf("*/*"))
+                            }
+                        },
+                        enabled = !isBusy,
+                        containerColor = semantics.cardHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("import_jsonl_button"),
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text("Import")
+                    }
+                }
+            }
+        }
+    }
+}

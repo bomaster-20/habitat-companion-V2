@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Only allowed permission: recover timed pass re-enable alarms after reboot -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Device calendar sync via CalendarContract (read + optional opt-in task/block write) -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- Slice 3C: optional local-only CameraX proof capture -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- Google Tasks REST API v1 & Drive appDataFolder HTTPS sync (optional, only used when user connects Google account) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Active Focus/Pass countdown notification & ongoing Foreground Service (non-blocking if denied) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Read-only AnkiDroid deck & daily review verification via official FlashCardsContract (runtime gated) -->
+    <uses-permission android:name="com.ichi2.anki.permission.READ_WRITE_DATABASE" />
+
+    <!-- Package visibility for Curbox API & Shizuku (no QUERY_ALL_PACKAGES) -->
+    <queries>
+        <package android:name="neth.iecal.curbox" />
+        <package android:name="neth.iecal.curbox.debug" />
+        <package android:name="moe.shizuku.privileged.api" />
+        <package android:name="com.ichi2.anki" />
+        <intent>
+            <action android:name="neth.iecal.curbox.api.BIND" />
+        </intent>
+        <intent>
+            <action android:name="neth.iecal.curbox.api.REQUEST_PERMISSION" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".HabitatCompanionApp"
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.HabitatCompanion">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.HabitatCompanion.Starting"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- 9 Switchable Adaptive App Icon Aliases (only LauncherHMatrix enabled by default) -->
+        <activity-alias
+            android:name=".LauncherHMatrix"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_h_matrix"
+            android:roundIcon="@mipmap/ic_launcher_h_matrix"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherChamberSpark"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_chamber_spark"
+            android:roundIcon="@mipmap/ic_launcher_chamber_spark"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherHourglassDots"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_hourglass_dots"
+            android:roundIcon="@mipmap/ic_launcher_hourglass_dots"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherEclipseRing"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_eclipse_ring"
+            android:roundIcon="@mipmap/ic_launcher_eclipse_ring"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherVoidEye"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_void_eye"
+            android:roundIcon="@mipmap/ic_launcher_void_eye"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherAbyssalSpire"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_abyssal_spire"
+            android:roundIcon="@mipmap/ic_launcher_abyssal_spire"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherStippleOrbit"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_stipple_orbit"
+            android:roundIcon="@mipmap/ic_launcher_stipple_orbit"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherCrownedNode"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_crowned_node"
+            android:roundIcon="@mipmap/ic_launcher_crowned_node"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".LauncherSeraphSigil"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_seraph_sigil"
+            android:roundIcon="@mipmap/ic_launcher_seraph_sigil"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <receiver
+            android:name=".curbox.PassExpiryReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".runtime.FocusSessionForegroundService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="active_focus_countdown_and_curbox_lock_enforcement" />
+        </service>
+
+        <!-- Official Shizuku-API 13.1.5 provider (supports Shizuku & Sui) -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- Optional Curbox Unlock Requirement Plugin Activity (per CURBOX_API.md) -->
+        <activity
+            android:name=".core.curbox.CurboxUnlockConditionActivity"
+            android:exported="true"
+            android:theme="@style/Theme.HabitatCompanion"
+            android:windowSoftInputMode="adjustResize" />
+
+    </application>
+
+</manifest>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle Curbox-sibling rounded enclosure frame inside 66x66 safe zone (21..87) -->
+    <path
+        android:pathData="M34,24h40a10,10 0 0,1 10,10v40a10,10 0 0,1 -10,10h-40a10,10 0 0,1 -10,-10v-40a10,10 0 0,1 10,-10z"
+        android:strokeWidth="2.4"
+        android:strokeColor="#2E3833"
+        android:fillColor="#161C19" />
+
+    <!-- Variant A (H-Matrix Node): 4x4 geometric dot-matrix "H" -->
+    <!-- Row 1 -->
+    <path android:fillColor="#E7ECE9" android:pathData="M37,37m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+    <path android:fillColor="#2E3833" android:pathData="M48.3,37m-2.8,0a2.8,2.8 0 1,0 5.6,0a2.8,2.8 0 1,0 -5.6,0" />
+    <path android:fillColor="#2E3833" android:pathData="M59.7,37m-2.8,0a2.8,2.8 0 1,0 5.6,0a2.8,2.8 0 1,0 -5.6,0" />
+    <!-- Single warm amber accent pip nodding to Focus Pill stakes/XP -->
+    <path android:fillColor="#F0B84C" android:pathData="M71,37m-4.4,0a4.4,4.4 0 1,0 8.8,0a4.4,4.4 0 1,0 -8.8,0" />
+
+    <!-- Row 2 -->
+    <path android:fillColor="#E7ECE9" android:pathData="M37,48.3m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+    <path android:fillColor="#E7ECE9" android:pathData="M48.3,48.3m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+    <path android:fillColor="#E7ECE9" android:pathData="M59.7,48.3m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+    <path android:fillColor="#E7ECE9" android:pathData="M71,48.3m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+
+    <!-- Row 3 -->
+    <path android:fillColor="#E7ECE9" android:pathData="M37,59.7m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+    <path android:fillColor="#E7ECE9" android:pathData="M48.3,59.7m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+    <path android:fillColor="#E7ECE9" android:pathData="M59.7,59.7m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+    <path android:fillColor="#E7ECE9" android:pathData="M71,59.7m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+
+    <!-- Row 4 -->
+    <path android:fillColor="#E7ECE9" android:pathData="M37,71m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+    <path android:fillColor="#2E3833" android:pathData="M48.3,71m-2.8,0a2.8,2.8 0 1,0 5.6,0a2.8,2.8 0 1,0 -5.6,0" />
+    <path android:fillColor="#2E3833" android:pathData="M59.7,71m-2.8,0a2.8,2.8 0 1,0 5.6,0a2.8,2.8 0 1,0 -5.6,0" />
+    <path android:fillColor="#E7ECE9" android:pathData="M71,71m-4.2,0a4.2,4.2 0 1,0 8.4,0a4.2,4.2 0 1,0 -8.4,0" />
+</vector>

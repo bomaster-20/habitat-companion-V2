@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Exclude Keystore-encrypted Gemini API key, OAuth token caches, and per-device sync UUID -->
+    <exclude domain="sharedpref" path="habitat_gemini_prefs.xml" />
+    <exclude domain="sharedpref" path="habitat_google_tasks_prefs.xml" />
+    <exclude domain="sharedpref" path="habitat_drive_auth_prefs.xml" />
+    <exclude domain="sharedpref" path="habitat_sync_prefs.xml" />
+</full-backup-content>

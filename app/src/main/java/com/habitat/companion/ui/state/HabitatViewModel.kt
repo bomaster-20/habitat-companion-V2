@@ -1366,6 +1366,15 @@ class HabitatViewModel(
         _uiState.update { it.copy(landscapeScaling = enabled) }
     }
 
+    /** Single clean entry point for updating any Phase 10 Gestures & Motion preference. */
+    fun updateGesturesMotion(transform: (GesturesMotionPrefs) -> GesturesMotionPrefs) {
+        _uiState.update { state -> state.copy(gesturesMotion = transform(state.gesturesMotion)) }
+    }
+
+    fun resetGesturesAndMotion() {
+        _uiState.update { state -> state.copy(gesturesMotion = GesturesMotionPrefs()) }
+    }
+
     fun resetMotionTuningToPreset() {
         _uiState.update { state ->
             val cal = com.habitat.companion.core.theme.MotionCalibration.fromName(state.motionCalibration)
@@ -4746,6 +4755,48 @@ class HabitatViewModel(
             agendaController.upsertTask(current.copy(status = UnifiedTaskStatus.SKIPPED))
             refreshUnifiedTasks()
             emitSnackbar("Skipped: ${item.title}")
+        }
+    }
+
+    /** Defers a task's due timestamp by +1 day (used by configurable swipe-left gesture & single-tap action). */
+    fun deferUnifiedTaskOneDay(item: UnifiedTaskItem) {
+        if (tasksDatabase == null) return
+        viewModelScope.launch {
+            val current = agendaController.loadTaskById(item.id) ?: item
+            val baseMs = current.dueMs ?: System.currentTimeMillis()
+            val nextMs = baseMs + 86_400_000L
+            val nextLabel = java.time.Instant.ofEpochMilli(nextMs)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toLocalDate()
+                .format(java.time.format.DateTimeFormatter.ofPattern("MMM d"))
+            agendaController.upsertTask(current.copy(dueMs = nextMs, dueLabel = nextLabel))
+            refreshUnifiedTasks()
+            emitSnackbar("Deferred +1 day: ${current.title}")
+        }
+    }
+
+    /** Stores last removed task for safe Undo restore (WCAG 2.5.2 slip-safe reversible gesture). */
+    private var lastDeletedTaskBackup: UnifiedTaskItem? = null
+
+    fun deleteUnifiedTaskWithUndo(item: UnifiedTaskItem) {
+        if (tasksDatabase == null) return
+        viewModelScope.launch {
+            val current = agendaController.loadTaskById(item.id) ?: item
+            lastDeletedTaskBackup = current
+            agendaController.upsertTask(current.copy(status = UnifiedTaskStatus.SKIPPED))
+            refreshUnifiedTasks()
+            emitSnackbar("Removed: ${current.title} (tap Undo in Tasks)")
+        }
+    }
+
+    fun restoreLastDeletedTask() {
+        val backup = lastDeletedTaskBackup ?: return
+        if (tasksDatabase == null) return
+        viewModelScope.launch {
+            agendaController.upsertTask(backup.copy(status = UnifiedTaskStatus.OPEN))
+            lastDeletedTaskBackup = null
+            refreshUnifiedTasks()
+            emitSnackbar("Restored: ${backup.title}")
         }
     }
 

@@ -10,6 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -89,6 +91,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import com.habitat.companion.core.theme.HabitatHaptics
 import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.core.theme.LocalChildGestureLock
 import com.habitat.companion.ui.components.BurstKind
 import com.habitat.companion.ui.components.ConnectedGroupAction
 import com.habitat.companion.ui.components.HabitatConnectedButtonGroup
@@ -183,6 +186,26 @@ fun BossWindowCard(
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(14.dp))
                     .background(plateBg)
+                    .then(
+                        if (state.bossStageVerticalSwipeEnabled) {
+                            Modifier.pointerInput(entry.id) {
+                                var dragAcc = 0f
+                                detectVerticalDragGestures(
+                                    onDragStart = { dragAcc = 0f },
+                                    onVerticalDrag = { _, dy ->
+                                        dragAcc += dy
+                                        if (dragAcc < -96f) {
+                                            dragAcc = 0f
+                                            HabitatHaptics.tick(haptics, strong = false, reduceMotion = state.effectiveReduceMotion)
+                                            onExpandHalf()
+                                        }
+                                    },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .testTag("boss_window_art"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -809,6 +832,13 @@ fun BossFullScreenShowcase(
                 .background(plateBg)
                 .testTag("boss_full_screen_showcase"),
         ) {
+            // Lock parent pager while engraving is zoomed (zoom > 1.02f)
+            val childLock = LocalChildGestureLock.current
+            val isZoomed = zoom > 1.02f
+            DisposableEffect(childLock, isZoomed) {
+                if (isZoomed) childLock.acquire()
+                onDispose { if (isZoomed) childLock.release() }
+            }
             // Zoomable / pannable engraving stage
             Box(
                 modifier = Modifier
@@ -842,6 +872,25 @@ fun BossFullScreenShowcase(
                             }
                         }
                     }
+                    .then(
+                        if (state.bossStageVerticalSwipeEnabled && !isZoomed) {
+                            Modifier.pointerInput(entry.id) {
+                                var dragAcc = 0f
+                                detectVerticalDragGestures(
+                                    onDragStart = { dragAcc = 0f },
+                                    onVerticalDrag = { _, dy ->
+                                        dragAcc += dy
+                                        if (dragAcc > 140f) {
+                                            dragAcc = 0f
+                                            onSwitchToHalf()
+                                        }
+                                    },
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .graphicsLayer {
                         scaleX = zoom
                         scaleY = zoom

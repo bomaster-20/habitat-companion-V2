@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -579,9 +580,10 @@ fun SettingsHelpToursSheet(
     }
 }
 
-/** Default icons for the 5 Master Dashboard category cards. */
+/** Default icons for the 6 Master Dashboard category cards. */
 fun SettingsCategoryId.defaultIcon(): ImageVector = when (this) {
     SettingsCategoryId.APPEARANCE_FEEL -> Icons.Rounded.Palette
+    SettingsCategoryId.GESTURES_MOTION -> Icons.Rounded.TouchApp
     SettingsCategoryId.LOCKDOWN_CURBOX -> Icons.Rounded.Lock
     SettingsCategoryId.STUDY_TASKS_AI -> Icons.Rounded.School
     SettingsCategoryId.DEVICES_SYNC -> Icons.Rounded.CloudSync

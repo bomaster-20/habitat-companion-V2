@@ -4,6 +4,25 @@ All notable changes to Habitat Companion are documented in this file. Format fol
 
 ---
 
+## [Unreleased] — Phase 10: Fluid Gestures, 8 GPU Tab Transitions, Analytical 120Hz Button Physics & `Gestures & Motion` Studio
+
+### Added
+- **GPU Tab Transitions & Fluid Gesture Engine (`core/theme/HabitatTabTransitions.kt`):** Added 8 `TabTransitionStyle` choreographies (`ELASTIC_SLIDE`, `ARCHIVAL_FOLD`, `ECLIPSE_DEPTH_STACK`, `STIPPLE_HORIZON`, `APERTURE_IRIS`, `TACTILE_CUBE`, `PARALLAX_CURTAIN`, `CROSSFADE`), 4 continuous `TabIndicatorStyle` morphs (`RUBBER_BAND_PILL`, `SLIDING_CAPSULE`, `UNDERLINE_GLIDE`, `INSTANT`), M3 Expressive spatial vs. critically damped effects (`dampingRatio = 1.0f`) spring resolvers, momentum projection, `LocalChildGestureLock` conflict arbitration, RTL mirroring, and `Modifier.habitatEdgeBackGuard(edgeGuardDp)`.
+- **Analytical 120Hz Button Physics Engine (`core/theme/HabitatButtonPhysics.kt`):** Added area-preserving squash-stretch, 3D edge-lean tilt, coupled neighbor ripple (`HabitatConnectedGroupScope`), and contact-point rim glow across 4 profiles (`OFF`, `TACTILE_CRISP`, `MAGNETIC_VIBRANT`, `ARCADE_ELASTIC`) × 6 roles (`PRIMARY_CTA`, `CONNECTED_GROUP`, `SECONDARY`, `ICON_FAB`, `CHIP_PILL`, `DESTRUCTIVE`).
+- **Dedicated `Gestures & Motion` Settings Tab (`feature/settings/GesturesMotionStudio.kt`, `SettingsSearchCatalog.kt`, `SettingsDashboard.kt`, `SettingsScreen.kt`):** Added 6th Settings category (`GESTURES_MOTION`, `Icons.Rounded.TouchApp`) with an OS `"Remove animations"` banner, collapsible pinned `Interactive Sandbox` (mini 3-page pager + morphing pill dock + live Button Physics Test Pad), per-device `Edge Guard` (`16/28/40dp`), and `Reset Gestures & Motion`.
+- **App-Wide Fluid Navigation & Gestures (`MainActivity.kt`, `HabitatNavChrome.kt`, `LockCommandScreen.kt`, `QuestsHubScreen.kt`, `LogHubScreen.kt`, `BossShowcaseViews.kt`, `SkillTreeScreen.kt`):** Wired real-time finger-tracking `HorizontalPager`s across top-level and sub-tab screens, continuous `pagerPositionProvider` morph on dock and rails, Home pull-down gesture (`QUICK_COMMAND | REFRESH_ALL | OFF`), dock double-tap/long-press actions, configurable task row `SwipeToDismissBox` actions (`defer`, `delete + undo`), vertical Boss stage swipe, and `CurboxTickRuler` / zoomed Boss / Skill Tree lock arbitration.
+
+### Changed & Fixed
+- **Deleted Legacy `Modifier.bouncyPress` (`HabitatShapes.kt`):** Migrated all 5 former callers (`TimeBankHeroCard`, `CurboxSetupWizard`, `SettingsHubSections`, `ThemePickerSheet` ×3) plus `HabitatExpressiveKit` to `Modifier.habitatButtonPhysics`. Zero references remain.
+- **M3 Expressive MotionScheme & Dual Reduced Motion (`ThemeSpec.kt`, `AndroidManifest.xml`):** Wired `MotionScheme.expressive()` / `MotionScheme.standard()`, combined `inAppReduceMotion || OS ANIMATOR_DURATION_SCALE == 0f`, and enabled `android:enableOnBackInvokedCallback="true"` on `<application>` and `.app.MainActivity`.
+- **JVM 255-Argument Constructor Fix (`HabitatUiModels.kt`, `AppearanceStore.kt`, `HabitatViewModel.kt`, `SyncedAppearanceMapper.kt`, `SyncMergeEngine.kt`):** Grouped all 27 Phase 10 gesture/motion fields into `@Immutable data class GesturesMotionPrefs` with read-only delegating getters on `HabitatUiState` (fixing `ClassFormatError` on `Phase4UiAndEconomyTest`). Added `"edge_guard"` / `"edgeguard"` to `FORBIDDEN_PREF_TOKENS` so `edgeGuardDp` remains strictly per-device.
+- **De-duplicated Studio Controls (`AppearanceFeelStudio.kt`):** Moved shared motion/physics toggles out of `Appearance & Feel` behind a 1-tap cross-link to `Gestures & Motion`, leaving only Boss-specific idle/hit physics & particle bursts.
+
+### Verification
+- **Tests & Gates (`Phase10GesturesAndTransitionsTest.kt`):** **`234/234` passing** across **`35` suites** (`0` failures/errors/skipped); debug APK **`34,106,496` B**; release R8 `classes.dex` **`6,968,136` B** (`DEX_COUNT=1`, `missing_rules.txt` absent); release unsigned APK **`4,583,953` B** (`lintVitalRelease` passed). Static hygiene clean (`0` hits across `180` `.kt` files).
+
+---
+
 ## [Unreleased] — Phase 9: Sync & Device Registration Rebuild, Breathing/Dispersing Boss Art, Anki Accordions, Calendar Overhaul, Focus Tick Ruler & Haptics
 
 ### Fixed

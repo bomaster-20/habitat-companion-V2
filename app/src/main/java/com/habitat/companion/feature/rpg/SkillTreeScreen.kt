@@ -707,6 +707,11 @@ private fun AspectTreeCanvas(
         val subtleBorder = semantics.subtleBorder
         val selectedAccent = nodesById[selectedNodeId]?.let { branchAccentColor(it.branch) } ?: primaryColor
 
+        val childLock = com.habitat.companion.core.theme.LocalChildGestureLock.current
+        androidx.compose.runtime.DisposableEffect(childLock) {
+            childLock.acquire()
+            onDispose { childLock.release() }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()

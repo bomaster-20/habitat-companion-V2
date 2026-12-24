@@ -159,6 +159,7 @@ fun AppearanceFeelStudio(
     onToggleChallengesAndBosses: (Boolean) -> Unit,
     onOpenThemePicker: () -> Unit,
     onOpenBossCodex: () -> Unit,
+    onOpenGesturesMotion: () -> Unit = {},
     highlightKey: String? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -938,10 +939,10 @@ fun AppearanceFeelStudio(
             )
         }
 
-        // --- 5. Motion & Physics ---
+        // --- 4. Boss Reactions & Particle Bursts (Shared motion lives in Gestures & Motion) ---
         CollapsibleStudioCard(
-            title = "4 · Motion & Physics",
-            subtitle = "${activeCalibration.label} · Bursts: ${activeBurstMode.label} · ${activeTransition.label}",
+            title = "4 · Boss Motion & Particle Bursts",
+            subtitle = "Bursts: ${activeBurstMode.label} · Boss sway ${(state.bossIdleAmplitude * 100).toInt()}%",
             expanded = motionExpanded,
             onToggle = { motionExpanded = !motionExpanded },
             highlighted = highlightKey == "appearance_motion",
@@ -949,14 +950,40 @@ fun AppearanceFeelStudio(
             toggleTestTag = "appearance_motion_toggle",
             modifier = Modifier.walkthroughTarget(WalkthroughTarget.APPEARANCE_MOTION_CARD, cornerRadius = cardCorner, padding = 4.dp),
         ) {
-            HabitatDropdownRow(
-                title = "Motion Calibration",
-                subtitle = activeCalibration.subtitle,
-                options = calibrationOptions,
-                selected = activeCalibration,
-                onSelect = { viewModel.setMotionCalibration(it) },
-                testTag = "appearance_motion_cal_dropdown",
-            )
+            Surface(
+                onClick = onOpenGesturesMotion,
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("appearance_open_gestures_motion"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Gestures, Tab Transitions & Button Physics",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        Text(
+                            text = "Single source of truth for swipes, springs, haptics & Reduce Motion",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        )
+                    }
+                    Text(
+                        text = "Open →",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             HabitatDropdownRow(
                 title = "Particle Effects",
                 subtitle = "Fires selectively on Boss hits & earned victories",
@@ -964,28 +991,6 @@ fun AppearanceFeelStudio(
                 selected = activeBurstMode,
                 onSelect = { viewModel.setParticleBurstMode(it) },
                 testTag = "appearance_particle_burst_dropdown",
-            )
-            HabitatDropdownRow(
-                title = "Transition Style",
-                options = transitionOptions,
-                selected = activeTransition,
-                onSelect = { viewModel.setTransitionStyle(it) },
-                testTag = "appearance_transition_style_dropdown",
-            )
-            HabitatDropdownRow(
-                title = "Haptic Strength",
-                options = hapticOptions,
-                selected = activeHaptics,
-                onSelect = { viewModel.setHapticStrength(it) },
-                testTag = "appearance_haptic_strength_dropdown",
-            )
-
-            StudioSwitchRow(
-                title = "Reduce Motion",
-                subtitle = "Calms springs, pauses waves, and disables bursts",
-                checked = state.accessibility.reduceMotion,
-                onCheckedChange = { viewModel.setReduceMotion(it) },
-                testTag = "appearance_reduce_motion",
             )
             HabitatDottedSlider(
                 label = "Boss Idle Amplitude",
@@ -1005,37 +1010,6 @@ fun AppearanceFeelStudio(
                 onReset = { viewModel.setBossHitReactionIntensity(0.85f) },
                 testTag = "appearance_boss_hit_amp",
             )
-
-            HorizontalDivider(color = semantics.subtleBorder.copy(alpha = 0.6f))
-            AdvancedAccordionHeader(
-                title = "Fine-Tune Spring Physics (Advanced)",
-                subtitle = "Bounce, morph, vibrancy, roundness, magnetic pull & jiggle",
-                expanded = advancedMotionExpanded,
-                onToggle = { advancedMotionExpanded = !advancedMotionExpanded },
-                testTag = "appearance_advanced_motion_toggle",
-            )
-            AnimatedVisibility(visible = advancedMotionExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HabitatDottedSlider("Bounce Intensity", state.bounceIntensity, 0f..1f, "${(state.bounceIntensity * 100).toInt()}%", { viewModel.setBounceIntensity(it) }, { viewModel.setBounceIntensity(0.72f) })
-                    HabitatDottedSlider("Shape Morph Amount", state.shapeMorphAmount, 0f..1f, "${(state.shapeMorphAmount * 100).toInt()}%", { viewModel.setShapeMorphAmount(it) }, { viewModel.setShapeMorphAmount(0.72f) })
-                    HabitatDottedSlider("Color Vibrancy", state.colorVibrancy, 0f..1f, "${(state.colorVibrancy * 100).toInt()}%", { viewModel.setColorVibrancy(it) }, { viewModel.setColorVibrancy(0.70f) })
-                    HabitatDottedSlider("Corner Roundness", state.cornerRoundness, 0f..1f, "${(state.cornerRoundness * 100).toInt()}%", { viewModel.setCornerRoundness(it) }, { viewModel.setCornerRoundness(0.65f) })
-                    HabitatDottedSlider("Magnetic Pull Depth", state.magneticPullDepth, 0f..1f, "${(state.magneticPullDepth * 100).toInt()}%", { viewModel.setMagneticPullDepth(it) }, { viewModel.setMagneticPullDepth(0.65f) })
-                    StudioSwitchRow(
-                        title = "Touch Jiggle Tilt",
-                        subtitle = "Subtle rotational spring on press",
-                        checked = state.buttonJiggleTiltEnabled,
-                        onCheckedChange = { viewModel.setButtonJiggleTiltEnabled(it) },
-                    )
-                    OutlinedButton(
-                        onClick = { viewModel.resetMotionTuningToPreset() },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("appearance_reset_physics"),
-                    ) {
-                        Text("Reset to Preset")
-                    }
-                }
-            }
         }
 
         // --- 6. Modes & App Icon ---

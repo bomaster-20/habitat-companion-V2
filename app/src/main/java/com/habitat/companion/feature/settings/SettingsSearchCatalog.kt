@@ -9,7 +9,11 @@ enum class SettingsCategoryId(
 ) {
     APPEARANCE_FEEL(
         title = "Appearance & Feel",
-        purpose = "Customize colors, Home card artwork, tactile motion, Abyssal mode, and your app icon.",
+        purpose = "Customize colors, Home card artwork, fonts, Abyssal mode, and your app icon.",
+    ),
+    GESTURES_MOTION(
+        title = "Gestures & Motion",
+        purpose = "Tune swipe tab switching, 8 GPU transitions, 120Hz button physics, app-wide gestures, and live sandbox.",
     ),
     LOCKDOWN_CURBOX(
         title = "Lockdown & Curbox",
@@ -90,11 +94,36 @@ object SettingsSearchCatalog {
         ),
         SettingsSearchEntry(
             id = "motion_feel",
-            title = "Motion, Particles & Boss Physics",
-            description = "Calm/Expressive/Maximum springs, particle effects, transitions, sway & hit intensity",
+            title = "Boss Motion & Particle Bursts",
+            description = "Visual particle effects, boss sway amplitude, and hit reaction intensity",
             category = SettingsCategoryId.APPEARANCE_FEEL,
             highlightKey = "appearance_motion",
-            keywords = listOf("motion", "bounce", "morph", "spring", "vibrancy", "roundness", "physics", "reduce", "haptic", "calm", "particle", "burst", "teleport", "sway", "rig", "poke", "recoil", "amplitude"),
+            keywords = listOf("particle", "burst", "sway", "rig", "poke", "recoil", "amplitude"),
+        ),
+        // Gestures & Motion (dedicated Phase 10 studio with live sandbox)
+        SettingsSearchEntry(
+            id = "gm_tab_transitions",
+            title = "Tab Swiping, Transitions & Indicators",
+            description = "8 GPU tab transitions, 4 morphing indicators, swipe speed, tap glide & wrap-around",
+            category = SettingsCategoryId.GESTURES_MOTION,
+            highlightKey = "gm_tabs",
+            keywords = listOf("gesture", "swipe", "tab", "transition", "fold", "cube", "iris", "stipple", "parallax", "rubber band", "wrap", "sandbox", "fluid", "expressive"),
+        ),
+        SettingsSearchEntry(
+            id = "gm_button_physics",
+            title = "Button Physics & Haptic Feel",
+            description = "Off / Tactile Crisp / Magnetic Vibrant / Arcade Elastic, squash, tilt, rim glow & neighbor ripple",
+            category = SettingsCategoryId.GESTURES_MOTION,
+            highlightKey = "gm_physics",
+            keywords = listOf("button physics", "squash", "bounce", "magnetic", "edge tilt", "rim glow", "neighbor", "shake", "spring", "motion scheme", "physics"),
+        ),
+        SettingsSearchEntry(
+            id = "gm_app_gestures",
+            title = "App-Wide Gestures & Edge Guard",
+            description = "Pull-down, top strip swipe, double-tap/long-press tabs, task swipes & per-device edge guard",
+            category = SettingsCategoryId.GESTURES_MOTION,
+            highlightKey = "gm_gestures",
+            keywords = listOf("double tap", "long press", "edge guard", "pull down", "task swipe", "remove animations", "reduce", "haptic", "calm"),
         ),
         SettingsSearchEntry(
             id = "abyssal_mode",

@@ -61,7 +61,8 @@ import com.habitat.companion.core.sync.LogicalLockTier
 import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTheme
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
-import com.habitat.companion.core.theme.bouncyPress
+import com.habitat.companion.core.theme.ButtonPhysicsRole
+import com.habitat.companion.core.theme.habitatButtonPhysics
 import kotlinx.coroutines.delay
 
 /**
@@ -337,7 +338,7 @@ private fun CurboxLiveSyncInspectorCard(
             ) {
                 OutlinedButton(
                     onClick = onReSyncNow,
-                    modifier = Modifier.weight(1f).height(48.dp).bouncyPress(onClick = onReSyncNow).testTag("curbox_resync_now"),
+                    modifier = Modifier.weight(1f).height(48.dp).habitatButtonPhysics(role = ButtonPhysicsRole.SECONDARY).testTag("curbox_resync_now"),
                 ) {
                     Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))

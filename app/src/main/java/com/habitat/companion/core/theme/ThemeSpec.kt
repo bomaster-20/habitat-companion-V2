@@ -1431,6 +1431,15 @@ fun HabitatCompanionTheme(
     }
 
     val copyDeck = HabitatCopy.forTone(tone)
+    val osAnimatorScale = androidx.compose.runtime.remember(context) {
+        readOsAnimatorDurationScale(context)
+    }
+    val effectiveTuning = motionTuning.copy(osAnimatorScale = osAnimatorScale)
+    val motionScheme = if (effectiveTuning.effectiveReduceMotion || effectiveTuning.calibration == MotionCalibration.CALM) {
+        androidx.compose.material3.MotionScheme.standard()
+    } else {
+        androidx.compose.material3.MotionScheme.expressive()
+    }
 
     CompositionLocalProvider(
         LocalHabitatColors provides finalResolved.semantics,
@@ -1440,8 +1449,9 @@ fun HabitatCompanionTheme(
         LocalHabitatCopy provides copyDeck,
         LocalHabitatAppearance provides appearanceConfig,
         LocalHabitatDensity provides appearanceConfig.uiDensity,
-        LocalHabitatMotionTuning provides motionTuning,
+        LocalHabitatMotionTuning provides effectiveTuning,
     ) {
+        @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
         MaterialTheme(
             colorScheme = if (effectiveAmoled) {
                 finalResolved.colorScheme.copy(
@@ -1451,6 +1461,7 @@ fun HabitatCompanionTheme(
             } else {
                 finalResolved.colorScheme
             },
+            motionScheme = motionScheme,
             typography = typographyOverride ?: HabitatTypography,
             shapes = HabitatShapes,
             content = content,

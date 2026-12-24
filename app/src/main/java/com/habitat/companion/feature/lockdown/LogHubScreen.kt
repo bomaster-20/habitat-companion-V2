@@ -54,10 +54,16 @@ import com.habitat.companion.feature.rpg.SkillTreeScreen
 import com.habitat.companion.ui.components.DotMatrixAnchorRegistry
 import com.habitat.companion.ui.state.HabitatUiState
 import com.habitat.companion.ui.state.HabitatViewModel
-import androidx.compose.animation.AnimatedContent
-import com.habitat.companion.core.theme.HabitatMotion
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.habitat.companion.core.theme.LocalChildGestureLock
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
-import com.habitat.companion.core.theme.TransitionStyle
+import com.habitat.companion.core.theme.effectiveTabTransitionStyle
+import com.habitat.companion.core.theme.habitatTabTransition
+import com.habitat.companion.core.theme.resolveSpatialSpring
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -211,19 +217,61 @@ fun LogHubScreen(
         }
 
         val tuning = LocalHabitatMotionTuning.current
-        AnimatedContent(
-            targetState = effectiveSection,
-            transitionSpec = {
-                HabitatMotion.teleportMorphTransition(
-                    style = tuning.transitionStyle,
-                    reduceMotion = tuning.reduceMotion,
-                    forward = targetState.ordinal >= initialState.ordinal,
-                )
-            },
-            label = "log_hub_section_transition",
+        val childLock = LocalChildGestureLock.current
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val effIdx = availableSections.indexOf(effectiveSection).coerceAtLeast(0)
+        val sectionPager = rememberPagerState(initialPage = effIdx, pageCount = { availableSections.size })
+
+        LaunchedEffect(effIdx) {
+            if (sectionPager.currentPage != effIdx) {
+                if (tuning.effectiveReduceMotion) {
+                    sectionPager.scrollToPage(effIdx)
+                } else {
+                    sectionPager.animateScrollToPage(
+                        page = effIdx,
+                        animationSpec = resolveSpatialSpring(
+                            snappiness = tuning.springSnappiness,
+                            speed = tuning.tabSwitchSpeed,
+                        ),
+                    )
+                }
+            }
+        }
+        LaunchedEffect(sectionPager.settledPage) {
+            val settled = availableSections.getOrNull(sectionPager.settledPage)
+            if (settled != null && settled != section) {
+                section = settled
+            }
+        }
+
+        val effStyle = effectiveTabTransitionStyle(
+            requested = tuning.tabTransitionStyle,
+            inAppReduceMotion = tuning.reduceMotion,
+            osAnimatorScale = tuning.osAnimatorScale,
+        )
+        HorizontalPager(
+            state = sectionPager,
+            userScrollEnabled = tuning.swipeSubTabsEnabled && !childLock.isLocked,
+            beyondViewportPageCount = 1,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-        ) { currentSection ->
-        when (currentSection) {
+        ) { page ->
+            val currentSection = availableSections[page]
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .habitatTabTransition(
+                        style = effStyle,
+                        pageOffsetProvider = {
+                            (sectionPager.currentPage - page) + sectionPager.currentPageOffsetFraction
+                        },
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        isRtl = isRtl,
+                        parallaxDepth = tuning.parallaxDepth,
+                        tiltIntensity = tuning.tiltIntensity,
+                        reduceMotion = tuning.effectiveReduceMotion,
+                    ),
+            ) {
+                when (currentSection) {
             LogHubSection.SKILL_TREE -> {
                 if (state != null && viewModel != null && anchorRegistry != null) {
                     SkillTreeScreen(
@@ -484,6 +532,7 @@ fun LogHubScreen(
                     }
                 }
             }
+        }
         }
         }
         }

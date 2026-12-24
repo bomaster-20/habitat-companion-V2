@@ -20,17 +20,17 @@ app/src/main/
 │   │   ├── runtime/                # FocusSessionForegroundService, coordinator, OemBatteryHelper, SyncWorker
 │   │   ├── shizuku/                # Independent Shizuku API 13.1.5 manager & ShizukuUserService
 │   │   ├── sync/                   # SyncModels, 6-layer SyncMergeEngine, LanSyncEngine/Crypto, PairingKeyVault, Drive/SAF/.jsonl, coordinator
-│   │   └── theme/                  # ThemeSpec (8 presets), typography, motion physics, haptics, copy
+│   │   └── theme/                  # ThemeSpec (M3 Expressive MotionScheme, 8 presets), typography, HabitatTabTransitions, HabitatButtonPhysics, haptics, copy
 │   ├── feature/
 │   │   ├── anki/                   # AnkiContract, AnkiModels (two-stage evaluator), AnkiRepository (read-only FlashCardsContract)
 │   │   ├── lockdown/               # TimeBankEngine (rollover, Piggy Bank, caps), TimeBankStore, SettingsChangeDelayStore, LockdownPolicyCards, VacationPassCrossCheck, QuestsHub, LogHub
 │   │   ├── proofs/                 # CameraX 1.7.0, ProofFileStore, GeminiProofVerifier, EndOfUnitBlockStore, ProofPlugin, overlays, ProofGallerySheet
 │   │   ├── rpg/                    # BossScreen, SkillTreeScreen, AspectTreeInspector, ShopScreen, BossGenerator, 30 stipple art builders, audio
-│   │   ├── settings/               # SettingsScreen (Master-Detail hub), SettingsDashboard, SettingsSearchCatalog, AppearanceFeelStudio, SettingHint, WalkthroughEngine, AppIconSwitcher, Sync/System sheets
+│   │   ├── settings/               # SettingsScreen (Master-Detail hub, 6 categories), SettingsDashboard, SettingsSearchCatalog, AppearanceFeelStudio, GesturesMotionStudio, SettingHint, AppIconSwitcher, Sync/System sheets
 │   │   └── tasks/                  # Calendar read/write/observer, GoogleTasksClient, AgendaRepository, AgendaScreen, UnifiedTaskModels ([CAT:...]), ScheduleImport / Sheet
 │   └── ui/
 │       ├── components/             # Shared Compose widgets, HabitatTokens, navigation chrome, dot-matrix/pixel chrome
-│       └── state/                  # HabitatContracts, HabitatUiModels, HabitatViewModel, HabitatRepositories
+│       └── state/                  # HabitatContracts, HabitatUiModels (incl. GesturesMotionPrefs), HabitatViewModel, HabitatRepositories
 └── kotlin/com/habitat/companion/
     ├── ledger/                     # Pure-JVM LedgerModels, LedgerFolder, RpgEngine, PassTargets, DerivedUiState
     └── plugin/                     # Pure-JVM PluginContracts & PluginRegistry
@@ -100,6 +100,7 @@ Treat the following interfaces as binary/compatibility-frozen unless performing 
 3. **Android `applicationId` & `namespace`** — `com.habitat.companion` (`namespace`) and `com.habitat.companion.mcodot` (`applicationId`).
 4. **SQLite schema versions & backup exclusions** — `habitat_companion_ledger.db` (v2), `habitat_tasks_proofs.db` (v4), and the 4 excluded XML preference files in `backup_rules.xml` / `data_extraction_rules.xml`.
 5. **Append-only `eventId` deduplication** — Ledger and Time Bank entries are never destructively rewritten; balances derive deterministically from deduplicated events.
+6. **Per-device exclusions & `GesturesMotionPrefs`** — `LocalCurboxGroupMap` and `edgeGuardDp` (`FORBIDDEN_PREF_TOKENS` includes `"edge_guard"` / `"edgeguard"`) are strictly per-device and excluded from cross-device sync. All 27 Phase 10 gesture/motion fields live inside `@Immutable data class GesturesMotionPrefs` on `HabitatUiState` (with read-only delegating getters) to keep the generated JVM constructor/copy signature well under the 255-argument limit.
 
 ---
 

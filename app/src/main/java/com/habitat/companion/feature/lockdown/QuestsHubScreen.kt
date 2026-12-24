@@ -17,9 +17,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import com.habitat.companion.core.theme.LocalChildGestureLock
+import com.habitat.companion.core.theme.LocalHabitatMotionTuning
+import com.habitat.companion.core.theme.TaskSwipeLeftAction
+import com.habitat.companion.core.theme.TaskSwipeRightAction
+import com.habitat.companion.core.theme.effectiveTabTransitionStyle
+import com.habitat.companion.core.theme.habitatTabTransition
+import com.habitat.companion.core.theme.resolveSpatialSpring
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -165,9 +181,33 @@ fun QuestsHubScreen(
         }
     }
     val allItems = state.unifiedTasksSnapshot.items
+    val motionTuning = LocalHabitatMotionTuning.current
+    val childLock = LocalChildGestureLock.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val subTabs = QuestsSubTab.entries
+    val selectedIdx = subTabs.indexOf(selectedSubTab).coerceAtLeast(0)
+    val subPagerState = rememberPagerState(initialPage = selectedIdx, pageCount = { subTabs.size })
 
-    val filteredItems = remember(allItems, selectedSubTab, todayDate) {
-        filterQuestsForSubTab(allItems, selectedSubTab, todayDate)
+    LaunchedEffect(selectedIdx) {
+        if (subPagerState.currentPage != selectedIdx) {
+            if (motionTuning.effectiveReduceMotion) {
+                subPagerState.scrollToPage(selectedIdx)
+            } else {
+                subPagerState.animateScrollToPage(
+                    page = selectedIdx,
+                    animationSpec = resolveSpatialSpring(
+                        snappiness = motionTuning.springSnappiness,
+                        speed = motionTuning.tabSwitchSpeed,
+                    ),
+                )
+            }
+        }
+    }
+    LaunchedEffect(subPagerState.settledPage) {
+        val settled = subTabs.getOrNull(subPagerState.settledPage)
+        if (settled != null && settled != selectedSubTab) {
+            onSelectSubTab(settled)
+        }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize().testTag("quests_hub_screen")) {
@@ -232,98 +272,202 @@ fun QuestsHubScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
 
-            if (selectedSubTab == QuestsSubTab.ANKI) {
-                AnkiTabContent(
-                    accessState = ankiAccessState,
-                    decks = ankiDecks,
-                    reviewedToday = ankiReviewedToday,
-                    prefs = ankiPrefs,
-                    lastSyncedAtMs = ankiLastSyncedAtMs,
-                    lastSnapshot = ankiLastSnapshot,
-                    errorMessage = ankiError,
-                    rules = rules,
-                    isTwoPane = isTwoPane,
-                    contentBottomPadding = contentBottomPadding,
-                    onRequestPermission = onRequestAnkiPermission,
-                    onRefresh = { viewModel.refreshAnki() },
-                    onToggleDeck = { deckId -> viewModel.ankiRepository?.toggleTrackedDeck(deckId) },
-                    onSetTrackedDecks = { ids, tracked -> viewModel.ankiRepository?.setTrackedDecks(ids, tracked) },
-                    onToggleCollapsedGroup = { path -> viewModel.ankiRepository?.toggleCollapsedGroup(path) },
-                    onSetCollapsedGroups = { paths -> viewModel.ankiRepository?.setCollapsedGroups(paths) },
-                    onUpdatePrefs = { transform -> viewModel.ankiRepository?.updatePrefs(transform) },
-                    onVerifyAndClaim = { viewModel.verifyAnkiTwoStageAndClaim() },
+            HorizontalPager(
+                state = subPagerState,
+                userScrollEnabled = motionTuning.swipeSubTabsEnabled && !childLock.isLocked,
+                beyondViewportPageCount = 1,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) { page ->
+                val pageTab = subTabs[page]
+                val pageItems = remember(allItems, pageTab, todayDate) {
+                    filterQuestsForSubTab(allItems, pageTab, todayDate)
+                }
+                val effStyle = effectiveTabTransitionStyle(
+                    requested = motionTuning.tabTransitionStyle,
+                    inAppReduceMotion = motionTuning.reduceMotion,
+                    osAnimatorScale = motionTuning.osAnimatorScale,
                 )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 4.dp,
-                        bottom = contentBottomPadding.calculateBottomPadding() + 16.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .habitatTabTransition(
+                            style = effStyle,
+                            pageOffsetProvider = {
+                                (subPagerState.currentPage - page) + subPagerState.currentPageOffsetFraction
+                            },
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            isRtl = isRtl,
+                            parallaxDepth = motionTuning.parallaxDepth,
+                            tiltIntensity = motionTuning.tiltIntensity,
+                            reduceMotion = motionTuning.effectiveReduceMotion,
+                        ),
                 ) {
-                    if (selectedSubTab == QuestsSubTab.TODAY) {
-                        item(key = "category_caps", contentType = "category_caps") {
-                            CategoryCapBarsCard(
-                                categoryEarnedToday = categoryEarnedToday,
-                                rules = rules,
-                            )
-                        }
-                        item(key = "end_of_unit_block", contentType = "end_of_unit_block") {
-                            EndOfUnitBlockCard(
-                                block = endOfUnitBlock,
-                                onStartBlock = onStartEndOfUnitBlock,
-                                onCompleteWithProof = onCompleteEndOfUnitBlock,
-                                onCancelBlock = onDiscardEndOfUnitBlock,
-                            )
-                        }
-                    }
-                    if (filteredItems.isEmpty()) {
-                        item(key = "empty_state_${selectedSubTab.name}", contentType = "empty_state") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Text(
-                                    text = when (selectedSubTab) {
-                                        QuestsSubTab.TODAY -> "Nothing due today"
-                                        QuestsSubTab.UPCOMING -> "No upcoming tasks"
-                                        QuestsSubTab.ANYTIME -> "No anytime backlog tasks"
-                                        else -> "No completed tasks yet"
-                                    },
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = "Open Calendar & Tasks or tap Import to load study blocks.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = semantics.mutedCaption,
-                                )
-                                Spacer(Modifier.height(12.dp))
-                                Button(onClick = onOpenFullAgenda, modifier = Modifier.height(48.dp)) {
-                                    Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Open Calendar & Add")
+                    if (pageTab == QuestsSubTab.ANKI) {
+                        AnkiTabContent(
+                            accessState = ankiAccessState,
+                            decks = ankiDecks,
+                            reviewedToday = ankiReviewedToday,
+                            prefs = ankiPrefs,
+                            lastSyncedAtMs = ankiLastSyncedAtMs,
+                            lastSnapshot = ankiLastSnapshot,
+                            errorMessage = ankiError,
+                            rules = rules,
+                            isTwoPane = isTwoPane,
+                            contentBottomPadding = contentBottomPadding,
+                            onRequestPermission = onRequestAnkiPermission,
+                            onRefresh = { viewModel.refreshAnki() },
+                            onToggleDeck = { deckId -> viewModel.ankiRepository?.toggleTrackedDeck(deckId) },
+                            onSetTrackedDecks = { ids, tracked -> viewModel.ankiRepository?.setTrackedDecks(ids, tracked) },
+                            onToggleCollapsedGroup = { path -> viewModel.ankiRepository?.toggleCollapsedGroup(path) },
+                            onSetCollapsedGroups = { paths -> viewModel.ankiRepository?.setCollapsedGroups(paths) },
+                            onUpdatePrefs = { transform -> viewModel.ankiRepository?.updatePrefs(transform) },
+                            onVerifyAndClaim = { viewModel.verifyAnkiTwoStageAndClaim() },
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 4.dp,
+                                bottom = contentBottomPadding.calculateBottomPadding() + 16.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (pageTab == QuestsSubTab.TODAY) {
+                                item(key = "category_caps", contentType = "category_caps") {
+                                    CategoryCapBarsCard(
+                                        categoryEarnedToday = categoryEarnedToday,
+                                        rules = rules,
+                                    )
+                                }
+                                item(key = "end_of_unit_block", contentType = "end_of_unit_block") {
+                                    EndOfUnitBlockCard(
+                                        block = endOfUnitBlock,
+                                        onStartBlock = onStartEndOfUnitBlock,
+                                        onCompleteWithProof = onCompleteEndOfUnitBlock,
+                                        onCancelBlock = onDiscardEndOfUnitBlock,
+                                    )
                                 }
                             }
-                        }
-                    } else {
-                        items(filteredItems, key = { it.id }, contentType = { "quest_item" }) { item ->
-                            QuestItemCard(
-                                item = item,
-                                rules = rules,
-                                onVerifyPhoto = { viewModel.openCameraProofForTask(item.id) },
-                                onOpenAnki = { onSelectSubTab(QuestsSubTab.ANKI) },
-                                onStartFocus = {
-                                    viewModel.selectDuration(item.durationMinutes.coerceIn(5, 180))
-                                    viewModel.startFocus()
-                                },
-                            )
+                            if (pageItems.isEmpty()) {
+                                item(key = "empty_state_${pageTab.name}", contentType = "empty_state") {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(24.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Text(
+                                            text = when (pageTab) {
+                                                QuestsSubTab.TODAY -> "Nothing due today"
+                                                QuestsSubTab.UPCOMING -> "No upcoming tasks"
+                                                QuestsSubTab.ANYTIME -> "No anytime backlog tasks"
+                                                else -> "No completed tasks yet"
+                                            },
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = "Open Calendar & Tasks or tap Import to load study blocks.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = semantics.mutedCaption,
+                                        )
+                                        Spacer(Modifier.height(12.dp))
+                                        Button(onClick = onOpenFullAgenda, modifier = Modifier.height(48.dp)) {
+                                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Open Calendar & Add")
+                                        }
+                                    }
+                                }
+                            } else {
+                                items(pageItems, key = { it.id }, contentType = { "quest_item" }) { item ->
+                                    val rightAction = motionTuning.taskSwipeRightAction
+                                    val leftAction = motionTuning.taskSwipeLeftAction
+                                    val swipeEnabled = pageTab != QuestsSubTab.DONE &&
+                                        (rightAction != TaskSwipeRightAction.OFF || leftAction != TaskSwipeLeftAction.OFF)
+                                    val cardContent: @Composable () -> Unit = {
+                                        QuestItemCard(
+                                            item = item,
+                                            rules = rules,
+                                            onVerifyPhoto = { viewModel.openCameraProofForTask(item.id) },
+                                            onOpenAnki = { onSelectSubTab(QuestsSubTab.ANKI) },
+                                            onStartFocus = {
+                                                viewModel.selectDuration(item.durationMinutes.coerceIn(5, 180))
+                                                viewModel.startFocus()
+                                            },
+                                        )
+                                    }
+                                    if (!swipeEnabled) {
+                                        cardContent()
+                                    } else {
+                                        val dismissState = rememberSwipeToDismissBoxState(
+                                            confirmValueChange = { value ->
+                                                when (value) {
+                                                    SwipeToDismissBoxValue.StartToEnd -> when (rightAction) {
+                                                        TaskSwipeRightAction.COMPLETE -> { viewModel.completeUnifiedTask(item); false }
+                                                        TaskSwipeRightAction.SET_AS_FROG -> { viewModel.setFrogTitle(item.title); false }
+                                                        TaskSwipeRightAction.START_FOCUS -> {
+                                                            viewModel.selectDuration(item.durationMinutes.coerceIn(5, 180))
+                                                            viewModel.startFocus()
+                                                            false
+                                                        }
+                                                        TaskSwipeRightAction.OFF -> false
+                                                    }
+                                                    SwipeToDismissBoxValue.EndToStart -> when (leftAction) {
+                                                        TaskSwipeLeftAction.DEFER_ONE_DAY -> { viewModel.deferUnifiedTaskOneDay(item); false }
+                                                        TaskSwipeLeftAction.DELETE_UNDO -> { viewModel.deleteUnifiedTaskWithUndo(item); false }
+                                                        TaskSwipeLeftAction.OFF -> false
+                                                    }
+                                                    SwipeToDismissBoxValue.Settled -> false
+                                                }
+                                            },
+                                        )
+                                        SwipeToDismissBox(
+                                            state = dismissState,
+                                            enableDismissFromStartToEnd = rightAction != TaskSwipeRightAction.OFF,
+                                            enableDismissFromEndToStart = leftAction != TaskSwipeLeftAction.OFF,
+                                            backgroundContent = {
+                                                val dir = dismissState.dismissDirection
+                                                val label = when (dir) {
+                                                    SwipeToDismissBoxValue.StartToEnd -> rightAction.label
+                                                    SwipeToDismissBoxValue.EndToStart -> leftAction.label
+                                                    else -> ""
+                                                }
+                                                val bgColor = when (dir) {
+                                                    SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.primaryContainer
+                                                    SwipeToDismissBoxValue.EndToStart -> if (leftAction == TaskSwipeLeftAction.DELETE_UNDO) {
+                                                        MaterialTheme.colorScheme.errorContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.secondaryContainer
+                                                    }
+                                                    else -> semantics.cardElevated
+                                                }
+                                                val align = if (dir == SwipeToDismissBoxValue.EndToStart) Alignment.CenterEnd else Alignment.CenterStart
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(RoundedCornerShape(16.dp))
+                                                        .background(bgColor)
+                                                        .padding(horizontal = 16.dp),
+                                                    contentAlignment = align,
+                                                ) {
+                                                    if (label.isNotBlank()) {
+                                                        Text(
+                                                            text = label,
+                                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            content = { cardContent() },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -64,7 +64,8 @@ import com.habitat.companion.core.theme.LocalHabitatMotionTuning
 import com.habitat.companion.core.theme.ThemeCatalog
 import com.habitat.companion.core.theme.ThemeCatalogItem
 import com.habitat.companion.core.theme.ThemeFilterTag
-import com.habitat.companion.core.theme.bouncyPress
+import com.habitat.companion.core.theme.ButtonPhysicsRole
+import com.habitat.companion.core.theme.habitatButtonPhysics
 import com.habitat.companion.ui.state.HabitatUiState
 import com.habitat.companion.ui.state.HabitatViewModel
 
@@ -124,7 +125,7 @@ fun CompactThemePickerCard(
             ) {
                 OutlinedButton(
                     onClick = { viewModel.rerollThemeCatalog() },
-                    modifier = Modifier.weight(1f).height(48.dp).bouncyPress { viewModel.rerollThemeCatalog() }.testTag("theme_reroll_button"),
+                    modifier = Modifier.weight(1f).height(48.dp).habitatButtonPhysics(role = ButtonPhysicsRole.SECONDARY).testTag("theme_reroll_button"),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
                     Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -154,7 +155,7 @@ fun CompactThemePickerCard(
 
             Button(
                 onClick = onOpenBrowser,
-                modifier = Modifier.fillMaxWidth().height(48.dp).bouncyPress(onClick = onOpenBrowser).testTag("theme_browse_all_button"),
+                modifier = Modifier.fillMaxWidth().height(48.dp).habitatButtonPhysics(role = ButtonPhysicsRole.PRIMARY_CTA).testTag("theme_browse_all_button"),
             ) {
                 Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
@@ -288,7 +289,7 @@ private fun ThemeSwatchCard(
             width = if (selected) 2.dp else 0.75.dp,
             color = if (selected) primary else text.copy(alpha = 0.14f),
         ),
-        modifier = Modifier.fillMaxWidth().bouncyPress(onClick = onClick).testTag("theme_card_${item.id}"),
+        modifier = Modifier.fillMaxWidth().habitatButtonPhysics(role = ButtonPhysicsRole.CONNECTED_GROUP).testTag("theme_card_${item.id}"),
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(

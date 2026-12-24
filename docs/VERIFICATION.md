@@ -92,16 +92,14 @@ Before purchasing `PassType.DAY` in `ShopScreen`, `VacationPassCrossCheckEngine.
 
 ---
 
-## 8. Verified Phase 8 & Phase 9 Build & Test Metrics
+## 8. Verified Phase 8, Phase 9 & Phase 10 Build & Test Metrics
 
-| Metric | Phase 8 | Phase 9 |
-| :--- | :--- | :--- |
-| JVM unit tests (`TEST-*.xml`) | `217/217` (`33` suites) | **`225/225`** (`34` suites, `0` failed/errors/skipped) |
-| Debug APK (`app-debug.apk`) | `31,175,680` B | **`34,007,192` B** |
-| Release R8 `classes.dex` | `6,764,848` B (`DEX_COUNT=1`) | **`6,853,024` B** (`DEX_COUNT=1`, `+88,176` B) |
-| Release unsigned APK | `4,469,237` B | **`4,518,389` B** (`+49,152` B, `lintVitalRelease` passed) |
-| `missing_rules.txt` | Absent | **Absent** |
-| Merged manifest contracts | `targetSdk=36`, 9 aliases (`ENABLED_COUNT=1`) | **Verified** (`minSdk=26`, `targetSdk=36`, 9 aliases, `ENABLED_COUNT=1` `LauncherHMatrix`, `CurboxUnlockConditionActivity`, `ShizukuProvider`, `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`, 4 backup/device-transfer XML exclusions verbatim) |
-| Static hygiene (`!!`, `TODO(`, `NotImplementedError`, empty `catch {}`, stale files, `res/raw/` audio) | Clean | **0 hits** |
-
-
+| Metric | Phase 8 | Phase 9 | Phase 10 |
+| :--- | :--- | :--- | :--- |
+| JVM unit tests (`TEST-*.xml`) | `217/217` (`33` suites) | `225/225` (`34` suites) | **`234/234`** (`35` suites, `0` failed/errors/skipped) |
+| Debug APK (`app-debug.apk`) | `31,175,680` B | `34,007,192` B | **`34,106,496` B** |
+| Release R8 `classes.dex` | `6,764,848` B (`DEX_COUNT=1`) | `6,853,024` B (`DEX_COUNT=1`) | **`6,968,136` B** (`DEX_COUNT=1`, `+115,112` B) |
+| Release unsigned APK | `4,469,237` B | `4,518,389` B | **`4,583,953` B** (`+65,564` B, `lintVitalRelease` passed) |
+| `missing_rules.txt` | Absent | Absent | **Absent** |
+| Merged manifest contracts | `targetSdk=36`, 9 aliases (`ENABLED_COUNT=1`) | Verified (`targetSdk=36`, 9 aliases, `ENABLED_COUNT=1`) | **Verified** (`minSdk=26`, `targetSdk=36`, `enableOnBackInvokedCallback=true`, 9 aliases, `ENABLED_COUNT=1` `LauncherHMatrix`, `CurboxUnlockConditionActivity`, `ShizukuProvider`, `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`, 4 backup/device-transfer XML exclusions verbatim) |
+| Static hygiene (`!!`, `TODO(`, `NotImplementedError`, empty `catch {}`, `*V2.kt`, stale files, `res/raw/` audio, `bouncyPress` refs) | Clean | `0` hits | **`0` hits** (`180` `.kt` files, `LICENSE=False`) |

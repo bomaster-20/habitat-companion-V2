@@ -261,12 +261,22 @@ fun SettingsScreen(
         syncHealthOk,
         styleState.challengesAndBossesEnabled,
         dismissedTipsCount,
+        state.tabTransitionStyle,
+        state.buttonPhysicsProfile,
+        state.swipeMainTabsEnabled,
     ) {
+        val tabStyleLabel = com.habitat.companion.core.theme.TabTransitionStyle.fromName(state.tabTransitionStyle).label
+        val physicsLabel = com.habitat.companion.core.theme.ButtonPhysicsProfile.fromName(state.buttonPhysicsProfile).label
         listOf(
             SettingsCategoryCardData(
                 id = SettingsCategoryId.APPEARANCE_FEEL,
-                summary = "${state.themePreset.label} · ${if (state.bumTimeShowArt) "Art On" else "Clean"} · Icons & Motion",
+                summary = "${state.themePreset.label} · ${if (state.bumTimeShowArt) "Art On" else "Clean"} · Fonts & Icons",
                 icon = SettingsCategoryId.APPEARANCE_FEEL.defaultIcon(),
+            ),
+            SettingsCategoryCardData(
+                id = SettingsCategoryId.GESTURES_MOTION,
+                summary = "$tabStyleLabel · $physicsLabel · Swipe ${if (state.swipeMainTabsEnabled) "On" else "Off"}",
+                icon = SettingsCategoryId.GESTURES_MOTION.defaultIcon(),
             ),
             SettingsCategoryCardData(
                 id = SettingsCategoryId.LOCKDOWN_CURBOX,
@@ -343,6 +353,16 @@ fun SettingsScreen(
                             onRestoreBossesEverywhere()
                             onJumpToTab(HabitatTabId.LEDGER)
                         },
+                        onOpenGesturesMotion = {
+                            setCategory(SettingsCategoryId.GESTURES_MOTION, null)
+                        },
+                        highlightKey = highlightKey,
+                    )
+                }
+                SettingsCategoryId.GESTURES_MOTION -> {
+                    GesturesMotionStudio(
+                        state = state,
+                        viewModel = viewModel,
                         highlightKey = highlightKey,
                     )
                 }

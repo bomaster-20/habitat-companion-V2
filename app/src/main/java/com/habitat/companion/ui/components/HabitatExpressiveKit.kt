@@ -115,17 +115,23 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.runtime.DisposableEffect
 import com.habitat.companion.core.theme.BurstKinematics
+import com.habitat.companion.core.theme.ButtonPhysicsRole
+import com.habitat.companion.core.theme.HabitatConnectedGroupScope
 import com.habitat.companion.core.theme.HabitatHaptics
 import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTheme
 import com.habitat.companion.core.theme.HapticStrength
+import com.habitat.companion.core.theme.LocalChildGestureLock
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
 import com.habitat.companion.core.theme.ParticleBurstMode
 import com.habitat.companion.core.theme.SurfaceContrastStyle
 import com.habitat.companion.core.theme.burstKinematicsFor
 import com.habitat.companion.core.theme.clampSliderThicknessDp
 import com.habitat.companion.core.theme.cookieScallopShape
+import com.habitat.companion.core.theme.habitatButtonPhysics
 import com.habitat.companion.core.theme.metrolistGroupShape
 import kotlin.math.PI
 import kotlin.math.cos
@@ -555,105 +561,84 @@ fun HabitatConnectedButtonGroup(
     val haptics = LocalHapticFeedback.current
     var pressedIndex by remember { mutableStateOf<Int?>(null) }
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        actions.forEachIndexed { idx, action ->
-            val isPressed = pressedIndex == idx
-            val interaction = remember { MutableInteractionSource() }
-            val down by interaction.collectIsPressedAsState()
-            LaunchedEffect(down) {
-                if (down) pressedIndex = idx else if (pressedIndex == idx) pressedIndex = null
-            }
+    HabitatConnectedGroupScope(itemCount = actions.size) {
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            actions.forEachIndexed { idx, action ->
+                val isPressed = pressedIndex == idx
+                val cornerTarget by animateDpAsState(
+                    targetValue = when {
+                        isPressed -> 24.dp
+                        action.isPrimary -> 22.dp
+                        else -> 12.dp
+                    },
+                    animationSpec = tuning.dpSpring(),
+                    label = "connected_corner_$idx",
+                )
+                val innerCorner by animateDpAsState(
+                    targetValue = if (isPressed) 14.dp else 6.dp,
+                    animationSpec = tuning.dpSpring(),
+                    label = "connected_inner_$idx",
+                )
+                val shape = metrolistGroupShape(
+                    index = idx,
+                    count = actions.size,
+                    outerCorner = cornerTarget,
+                    innerCorner = innerCorner,
+                )
+                var centerRoot by remember { mutableStateOf(Offset.Zero) }
+                val container = if (action.isPrimary) {
+                    if (action.enabled) accentColor else accentColor.copy(alpha = 0.28f)
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (action.enabled) 0.95f else 0.45f)
+                }
+                val fg = if (action.isPrimary) {
+                    MaterialTheme.colorScheme.onPrimary.copy(alpha = if (action.enabled) 1f else 0.65f)
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = if (action.enabled) 1f else 0.55f)
+                }
 
-            val neighborShiftPx by animateFloatAsState(
-                targetValue = when {
-                    tuning.reduceMotion || pressedIndex == null || pressedIndex == idx -> 0f
-                    idx < (pressedIndex ?: 0) -> -4f * tuning.magneticPullDepth
-                    else -> 4f * tuning.magneticPullDepth
-                },
-                animationSpec = tuning.floatSpring(),
-                label = "connected_yield_$idx",
-            )
-            val cornerTarget by animateDpAsState(
-                targetValue = when {
-                    isPressed -> 24.dp
-                    action.isPrimary -> 22.dp
-                    else -> 12.dp
-                },
-                animationSpec = tuning.dpSpring(),
-                label = "connected_corner_$idx",
-            )
-            val innerCorner by animateDpAsState(
-                targetValue = if (isPressed) 14.dp else 6.dp,
-                animationSpec = tuning.dpSpring(),
-                label = "connected_inner_$idx",
-            )
-            val shape = metrolistGroupShape(
-                index = idx,
-                count = actions.size,
-                outerCorner = cornerTarget,
-                innerCorner = innerCorner,
-            )
-            val scale by animateFloatAsState(
-                targetValue = if (isPressed && !tuning.reduceMotion) 0.94f else 1f,
-                animationSpec = tuning.floatSpring(),
-                label = "connected_scale_$idx",
-            )
-            var centerRoot by remember { mutableStateOf(Offset.Zero) }
-            val container = if (action.isPrimary) {
-                if (action.enabled) accentColor else accentColor.copy(alpha = 0.28f)
-            } else {
-                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (action.enabled) 0.95f else 0.45f)
-            }
-            val fg = if (action.isPrimary) {
-                MaterialTheme.colorScheme.onPrimary.copy(alpha = if (action.enabled) 1f else 0.65f)
-            } else {
-                MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = if (action.enabled) 1f else 0.55f)
-            }
-
-            val secondaryBurstColor = MaterialTheme.colorScheme.secondary
-            Surface(
-                shape = shape,
-                color = container,
-                modifier = Modifier
-                    .weight(action.weight)
-                    .height(50.dp)
-                    .onGloballyPositioned { coords ->
-                        val p = coords.positionInRoot()
-                        centerRoot = Offset(p.x + coords.size.width * 0.5f, p.y + coords.size.height * 0.5f)
-                    }
-                    .graphicsLayer {
-                        translationX = neighborShiftPx
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .clip(shape)
-                    .clickable(
-                        enabled = action.enabled,
-                        interactionSource = interaction,
-                        indication = ripple(bounded = true),
-                        onClick = {
-                            if (tuning.hapticStrength != HapticStrength.OFF) {
-                                HabitatHaptics.tick(haptics, strong = action.isPrimary, reduceMotion = tuning.reduceMotion)
-                            }
-                            if (action.burstKind != null) {
-                                burstController.fire(
-                                    rootPosition = centerRoot,
-                                    color = if (action.isPrimary) accentColor else secondaryBurstColor,
-                                    kind = action.burstKind,
-                                    mode = tuning.particleBurstMode,
-                                    kinematics = burstKinematicsFor(tuning.paletteStyleMode),
-                                    reduceMotion = tuning.reduceMotion,
-                                )
-                            }
-                            action.onClick()
-                        },
-                    )
-                    .let { if (action.testTag != null) it.testTag(action.testTag) else it },
-            ) {
+                val secondaryBurstColor = MaterialTheme.colorScheme.secondary
+                val isLightSurf = !HabitatTheme.feel.isDark
+                Surface(
+                    shape = shape,
+                    color = container,
+                    modifier = Modifier
+                        .weight(action.weight)
+                        .height(50.dp)
+                        .onGloballyPositioned { coords ->
+                            val p = coords.positionInRoot()
+                            centerRoot = Offset(p.x + coords.size.width * 0.5f, p.y + coords.size.height * 0.5f)
+                        }
+                        .clip(shape)
+                        .habitatButtonPhysics(
+                            role = if (action.isPrimary) ButtonPhysicsRole.PRIMARY_CTA else ButtonPhysicsRole.CONNECTED_GROUP,
+                            enabled = action.enabled,
+                            groupIndex = idx,
+                            rimColor = if (action.isPrimary) accentColor else secondaryBurstColor,
+                            isLightSurface = isLightSurf,
+                            onClick = {
+                                if (tuning.hapticStrength != HapticStrength.OFF) {
+                                    HabitatHaptics.tick(haptics, strong = action.isPrimary, reduceMotion = tuning.effectiveReduceMotion)
+                                }
+                                if (action.burstKind != null) {
+                                    burstController.fire(
+                                        rootPosition = centerRoot,
+                                        color = if (action.isPrimary) accentColor else secondaryBurstColor,
+                                        kind = action.burstKind,
+                                        mode = tuning.particleBurstMode,
+                                        kinematics = burstKinematicsFor(tuning.paletteStyleMode),
+                                        reduceMotion = tuning.effectiveReduceMotion,
+                                    )
+                                }
+                                action.onClick()
+                            },
+                        )
+                        .let { if (action.testTag != null) it.testTag(action.testTag) else it },
+                ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -668,6 +653,7 @@ fun HabitatConnectedButtonGroup(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
                 }
             }
         }
@@ -707,19 +693,25 @@ fun HabitatMorphPrimaryButton(
                 centerRoot = Offset(p.x + coords.size.width * 0.5f, p.y + coords.size.height * 0.5f)
             }
             .clip(shape)
-            .clickable(enabled = enabled) {
-                if (burstKind != null) {
-                    burstController.fire(
-                        rootPosition = centerRoot,
-                        color = accentColor,
-                        kind = burstKind,
-                        mode = tuning.particleBurstMode,
-                        kinematics = burstKinematicsFor(tuning.paletteStyleMode),
-                        reduceMotion = tuning.reduceMotion,
-                    )
-                }
-                onClick()
-            },
+            .habitatButtonPhysics(
+                role = ButtonPhysicsRole.PRIMARY_CTA,
+                enabled = enabled,
+                rimColor = accentColor,
+                isLightSurface = !HabitatTheme.feel.isDark,
+                onClick = {
+                    if (burstKind != null) {
+                        burstController.fire(
+                            rootPosition = centerRoot,
+                            color = accentColor,
+                            kind = burstKind,
+                            mode = tuning.particleBurstMode,
+                            kinematics = burstKinematicsFor(tuning.paletteStyleMode),
+                            reduceMotion = tuning.effectiveReduceMotion,
+                        )
+                    }
+                    onClick()
+                },
+            ),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 18.dp),
@@ -1404,11 +1396,18 @@ fun CurboxTickRuler(
             }
         }
 
-        // Precision horizontal-drag lane (tap or drag anywhere; locked horizontally so scroll containers behave cleanly)
+        // Precision horizontal-drag lane (locks parent pager + excludes system back edge strictly on this 64dp lane)
+        val childGestureLock = LocalChildGestureLock.current
+        DisposableEffect(childGestureLock) {
+            onDispose {
+                if (isDragging) childGestureLock.release()
+            }
+        }
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp)
+                .systemGestureExclusion()
                 .clip(RoundedCornerShape(18.dp))
                 .background(trackBg.copy(alpha = 0.78f))
                 .pointerInput(safeMin, safeMax) {
@@ -1422,6 +1421,9 @@ fun CurboxTickRuler(
                 .pointerInput(safeMin, safeMax) {
                     detectHorizontalDragGestures(
                         onDragStart = { offset ->
+                            if (!isDragging) {
+                                childGestureLock.acquire()
+                            }
                             isDragging = true
                             val pad = 18.dp.toPx()
                             val usable = (size.width - pad * 2f).coerceAtLeast(1f)
@@ -1433,10 +1435,12 @@ fun CurboxTickRuler(
                             onSelectMinutes(rounded)
                         },
                         onDragEnd = {
+                            if (isDragging) childGestureLock.release()
                             isDragging = false
                             snapAndCommit(animatedMinutes.value)
                         },
                         onDragCancel = {
+                            if (isDragging) childGestureLock.release()
                             isDragging = false
                             snapAndCommit(animatedMinutes.value)
                         },

@@ -294,10 +294,44 @@ data class HabitatMotionTuning(
     val bossHitReactionIntensity: Float = 0.85f,
     val artAnimationsEnabled: Boolean = true,
     val monochromeControls: Boolean = false,
+    // Phase 10: Industry-standard fluid gestures, 8 tab transitions & 120Hz button physics
+    val osAnimatorScale: Float = 1f,
+    val swipeMainTabsEnabled: Boolean = true,
+    val swipeSubTabsEnabled: Boolean = true,
+    val tabTransitionStyle: TabTransitionStyle = TabTransitionStyle.ELASTIC_SLIDE,
+    val tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.RUBBER_BAND_PILL,
+    val tabSwitchSpeed: TabSwitchSpeed = TabSwitchSpeed.BALANCED,
+    val animateTabOnTap: Boolean = true,
+    val wrapAroundTabs: Boolean = false,
+    val buttonPhysicsProfile: ButtonPhysicsProfile = ButtonPhysicsProfile.MAGNETIC_VIBRANT,
+    val touchPointRimGlowEnabled: Boolean = true,
+    val neighborMagneticRippleEnabled: Boolean = true,
+    val lockedShakeEnabled: Boolean = true,
+    val homePullDownAction: HomePullDownAction = HomePullDownAction.QUICK_COMMAND,
+    val topStripSwipeAction: TopStripSwipeAction = TopStripSwipeAction.QUICK_COMMAND,
+    val tabDoubleTapAction: TabDoubleTapAction = TabDoubleTapAction.SCROLL_TOP_OR_RESET,
+    val tabLongPressAction: TabLongPressAction = TabLongPressAction.QUICK_ACTION,
+    val bossStageVerticalSwipeEnabled: Boolean = true,
+    val taskSwipeRightAction: TaskSwipeRightAction = TaskSwipeRightAction.COMPLETE,
+    val taskSwipeLeftAction: TaskSwipeLeftAction = TaskSwipeLeftAction.DEFER_ONE_DAY,
+    val showGestureHints: Boolean = true,
+    val swipeResistance: Float = 1.0f,
+    val springSnappiness: SpringSnappiness = SpringSnappiness.BALANCED,
+    val parallaxDepth: Float = 0.55f,
+    val tiltIntensity: Float = 0.70f,
+    val buttonPressDepth: Float = 0.94f,
+    val reboundBounce: Float = 0.65f,
+    val magneticPullDp: Float = 4.0f,
+    val vibranceRimGlow: Float = 0.85f,
+    val edgeGuardDp: Int = 28,
 ) {
+    /** True when either in-app Reduce Motion OR Android OS "Remove animations" is active. */
+    val effectiveReduceMotion: Boolean
+        get() = isEffectiveReduceMotion(reduceMotion, osAnimatorScale)
+
     /** Effective spring damping ratio blended cleanly by [bounceIntensity] and [springBounceDamping]. */
     val effectiveDamping: Float
-        get() = if (reduceMotion) {
+        get() = if (effectiveReduceMotion) {
             1.0f
         } else {
             val base = (calibration.dampingRatio * 0.55f + springBounceDamping.coerceIn(0.28f, 0.95f) * 0.45f)
@@ -412,71 +446,7 @@ fun metrolistGroupShape(
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
-/**
- * Lightweight GPU-only tactile press physics modifier delivering Metrolist-style squash-on-down,
- * spring overshoot-on-release, and optional haptic tick while strictly honoring `reduceMotion`.
- */
-@Composable
-fun Modifier.bouncyPress(
-    enabled: Boolean = true,
-    strongHaptic: Boolean = false,
-    onClick: (() -> Unit)? = null,
-): Modifier {
-    if (!enabled) return this
-    val tuning = LocalHabitatMotionTuning.current
-    val haptics = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val scaleX = remember { Animatable(1f) }
-    val scaleY = remember { Animatable(1f) }
 
-    return this
-        .graphicsLayer {
-            this.scaleX = scaleX.value
-            this.scaleY = scaleY.value
-        }
-        .then(
-            if (onClick != null) {
-                Modifier.pointerInput(tuning.effectiveDamping, tuning.reduceMotion, onClick, enabled) {
-                    detectTapGestures(
-                        onPress = {
-                            if (tuning.reduceMotion) {
-                                val released = tryAwaitRelease()
-                                if (released) onClick()
-                                return@detectTapGestures
-                            }
-                            scope.launch { scaleX.animateTo(tuning.effectivePressScaleX, tween(60)) }
-                            scope.launch { scaleY.animateTo(tuning.effectivePressScaleY, tween(60)) }
-                            val released = tryAwaitRelease()
-                            if (released) {
-                                if (tuning.hapticStrength != HapticStrength.OFF) {
-                                    HabitatHaptics.tick(
-                                        haptics,
-                                        strong = strongHaptic || tuning.hapticStrength == HapticStrength.HEAVY,
-                                        reduceMotion = tuning.reduceMotion,
-                                    )
-                                }
-                                val peak = tuning.effectiveOvershoot
-                                scope.launch {
-                                    scaleX.animateTo(1f + (peak - 1f) * 0.25f, tween(55))
-                                    scaleX.animateTo(1f, tuning.floatSpring())
-                                }
-                                scope.launch {
-                                    scaleY.animateTo(peak, tween(55))
-                                    scaleY.animateTo(1f, tuning.floatSpring())
-                                }
-                                onClick()
-                            } else {
-                                scope.launch { scaleX.animateTo(1f, tuning.floatSpring()) }
-                                scope.launch { scaleY.animateTo(1f, tuning.floatSpring()) }
-                            }
-                        },
-                    )
-                }
-            } else {
-                Modifier
-            },
-        )
-}
 
 /**
  * Computes a live spring-safe corner radius for morphing buttons/chips between idle and pressed/selected states.

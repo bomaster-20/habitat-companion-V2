@@ -47,7 +47,8 @@ import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTheme
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
 import com.habitat.companion.core.theme.MotionCalibration
-import com.habitat.companion.core.theme.bouncyPress
+import com.habitat.companion.core.theme.ButtonPhysicsRole
+import com.habitat.companion.core.theme.habitatButtonPhysics
 import com.habitat.companion.core.theme.metrolistGroupShape
 import com.habitat.companion.feature.lockdown.TimeBankHeroCard
 import com.habitat.companion.ui.state.HabitatUiState
@@ -385,7 +386,7 @@ fun ExpressiveMotionAndHomeCardSection(
                 }
                 OutlinedButton(
                     onClick = onOpenBossCodex,
-                    modifier = Modifier.fillMaxWidth().height(48.dp).bouncyPress(onClick = onOpenBossCodex).testTag("open_boss_codex_button"),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).habitatButtonPhysics(role = ButtonPhysicsRole.SECONDARY).testTag("open_boss_codex_button"),
                 ) {
                     Text("Open Boss Codex")
                 }

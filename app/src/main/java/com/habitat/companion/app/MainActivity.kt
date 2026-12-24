@@ -109,6 +109,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.habitat.companion.ui.components.AmbientDustParticlesCanvas
 import com.habitat.companion.ui.components.DotMatrixAnchorRegistry
 import com.habitat.companion.ui.components.DotMatrixController
+import com.habitat.companion.core.theme.habitatEdgeBackGuard
+import com.habitat.companion.core.theme.habitatTabTransition
 import com.habitat.companion.ui.components.HabitatBottomDock
 import com.habitat.companion.ui.components.HabitatHintOverlay
 import com.habitat.companion.ui.components.HabitatNavDestination
@@ -682,6 +684,7 @@ private fun HabitatAppShell(
         LocalHabitatStyle provides styleState,
         LocalHabitatHapticsEnabled provides styleState.hapticsEnabled,
         LocalSpotlightTourController provides tourController,
+        com.habitat.companion.core.theme.LocalChildGestureLock provides remember { com.habitat.companion.core.theme.ChildGestureLockState() },
     ) {
         Box(
             modifier = Modifier
@@ -752,6 +755,7 @@ private fun HabitatAppShell(
                             onSelect = jumpToTab,
                             showLabels = navConfig.showTabLabels,
                             barStyle = navConfig.compactBarStyle,
+                            pagerPositionProvider = { livePagerPosition },
                             footer = {
                                 // Level / Rank pill anchored at bottom of NavigationRail (Settings owns Tune now)
                                 Box(
@@ -800,17 +804,39 @@ private fun HabitatAppShell(
 
                     // Keyed by activeTabs list so mutating tabs resets pager internals cleanly without String allocation
                     key(activeTabs) {
+                        val childGestureLock = com.habitat.companion.core.theme.LocalChildGestureLock.current
+                        val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                        val motionTuning = com.habitat.companion.core.theme.LocalHabitatMotionTuning.current
+                        val effTabTransition = com.habitat.companion.core.theme.effectiveTabTransitionStyle(
+                            requested = motionTuning.tabTransitionStyle,
+                            inAppReduceMotion = motionTuning.reduceMotion,
+                            osAnimatorScale = motionTuning.osAnimatorScale,
+                        )
                         val pagerState = rememberPagerState(
                             initialPage = safeSelectedIndex,
                             pageCount = { activeTabs.size.coerceAtLeast(1) },
                         )
 
+                        var lastDetentPage by remember { androidx.compose.runtime.mutableIntStateOf(safeSelectedIndex) }
+                        val rootView = androidx.compose.ui.platform.LocalView.current
+                        val rootHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
                         LaunchedEffect(pagerState, activeTabs) {
                             snapshotFlow { pagerState.currentPage + pagerState.currentPageOffsetFraction }
                                 .collect { pos ->
                                     val maxP = (activeTabs.size - 1).coerceAtLeast(0).toFloat()
                                     if (pos.isFinite()) {
-                                        livePagerPosition = pos.coerceIn(0f, maxP)
+                                        val clampedPos = pos.coerceIn(0f, maxP)
+                                        livePagerPosition = clampedPos
+                                        val nearest = kotlin.math.round(clampedPos).toInt()
+                                        if (pagerState.isScrollInProgress && nearest != lastDetentPage) {
+                                            lastDetentPage = nearest
+                                            com.habitat.companion.core.theme.HabitatFeedback.rulerDetent(
+                                                view = rootView,
+                                                haptics = rootHaptics,
+                                                major = false,
+                                                reduceMotion = motionTuning.effectiveReduceMotion,
+                                            )
+                                        }
                                     }
                                 }
                         }
@@ -818,6 +844,7 @@ private fun HabitatAppShell(
                         LaunchedEffect(pagerState, activeTabs) {
                             snapshotFlow { pagerState.settledPage }
                                 .collect { page ->
+                                    lastDetentPage = page
                                     if (pendingScrollTab == null) {
                                         activeTabs.getOrNull(page)?.let { settledId ->
                                             selectedTabId = settledId
@@ -830,10 +857,17 @@ private fun HabitatAppShell(
                             val target = pendingScrollTab ?: return@LaunchedEffect
                             val idx = activeTabs.indexOf(target)
                             if (idx in activeTabs.indices) {
-                                if (pendingInstantScroll) {
+                                val instant = pendingInstantScroll || !motionTuning.animateTabOnTap || motionTuning.effectiveReduceMotion
+                                if (instant) {
                                     pagerState.scrollToPage(idx)
                                 } else {
-                                    pagerState.animateScrollToPage(idx)
+                                    pagerState.animateScrollToPage(
+                                        page = idx,
+                                        animationSpec = com.habitat.companion.core.theme.resolveSpatialSpring(
+                                            snappiness = motionTuning.springSnappiness,
+                                            speed = motionTuning.tabSwitchSpeed,
+                                        ),
+                                    )
                                 }
                                 selectedTabId = target
                             }
@@ -852,12 +886,33 @@ private fun HabitatAppShell(
 
                         HorizontalPager(
                             state = pagerState,
-                            userScrollEnabled = activeTabId != HabitatTabId.LEDGER,
+                            beyondViewportPageCount = 1,
+                            userScrollEnabled = motionTuning.swipeMainTabsEnabled &&
+                                !childGestureLock.isLocked &&
+                                activeTabId != HabitatTabId.LEDGER &&
+                                !(windowSizeTier == WindowSizeTier.EXPANDED && activeTabId == HabitatTabId.SETTINGS),
                             key = { page -> activeTabs.getOrNull(page)?.name ?: "fallback_$page" },
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight(),
+                                .fillMaxHeight()
+                                .habitatEdgeBackGuard(edgeGuardDp = motionTuning.edgeGuardDp),
                         ) { page ->
+                            val pageAccent = MaterialTheme.colorScheme.primary
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .habitatTabTransition(
+                                        style = effTabTransition,
+                                        pageOffsetProvider = {
+                                            (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                                        },
+                                        accentColor = pageAccent,
+                                        isRtl = isRtl,
+                                        parallaxDepth = motionTuning.parallaxDepth,
+                                        tiltIntensity = motionTuning.tiltIntensity,
+                                        reduceMotion = motionTuning.effectiveReduceMotion,
+                                    ),
+                            ) {
                             when (activeTabs.getOrNull(page) ?: HabitatTabId.FOCUS) {
                                 HabitatTabId.FOCUS -> LockCommandScreen(
                                     state = state,
@@ -887,6 +942,12 @@ private fun HabitatAppShell(
                                     onOpenSync = { viewModel.setShowSyncSheet(true) },
                                     timeBankSummary = timeBankSummary,
                                     challengesAndBossesEnabled = styleState.challengesAndBossesEnabled,
+                                    onTriggerQuickCommand = { showTimeBankSheet = true },
+                                    onRefreshAll = {
+                                        viewModel.refreshUnifiedTasks()
+                                        viewModel.refreshCalendarFromDevice()
+                                        viewModel.refreshAnki()
+                                    },
                                 )
                                 HabitatTabId.PLUGINS -> QuestsHubScreen(
                                     state = state,
@@ -1141,6 +1202,7 @@ private fun HabitatAppShell(
                                     walkthroughRequesters = walkthroughRequesters,
                                 )
                             }
+                            }
                         }
                     }
 
@@ -1151,6 +1213,7 @@ private fun HabitatAppShell(
                             onSelect = jumpToTab,
                             showLabels = navConfig.showTabLabels,
                             barStyle = navConfig.compactBarStyle,
+                            pagerPositionProvider = { livePagerPosition },
                         )
                     }
                 }
@@ -1187,6 +1250,27 @@ private fun HabitatAppShell(
                         showLabels = navConfig.showTabLabels,
                         barStyle = navConfig.compactBarStyle,
                         navigationChromeStyle = chromeStyle,
+                        pagerPositionProvider = { livePagerPosition },
+                        onDoubleTapActive = { tab ->
+                            when (com.habitat.companion.core.theme.TabDoubleTapAction.fromName(state.tabDoubleTapAction)) {
+                                com.habitat.companion.core.theme.TabDoubleTapAction.SCROLL_TOP_OR_RESET -> {
+                                    if (tab == HabitatTabId.SHOP) {
+                                        shellScope.launch { shopListState.animateScrollToItem(0) }
+                                    }
+                                }
+                                com.habitat.companion.core.theme.TabDoubleTapAction.QUICK_ACTION -> {
+                                    viewModel.setShowCommandPalette(true)
+                                }
+                                com.habitat.companion.core.theme.TabDoubleTapAction.OFF -> Unit
+                            }
+                        },
+                        onLongPressTab = {
+                            if (com.habitat.companion.core.theme.TabLongPressAction.fromName(state.tabLongPressAction) ==
+                                com.habitat.companion.core.theme.TabLongPressAction.QUICK_ACTION
+                            ) {
+                                viewModel.setShowCommandPalette(true)
+                            }
+                        },
                         modifier = Modifier.align(if (dockOnTop) Alignment.TopCenter else Alignment.BottomCenter),
                     )
                 }

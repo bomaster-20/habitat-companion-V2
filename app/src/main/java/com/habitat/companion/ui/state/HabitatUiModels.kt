@@ -246,6 +246,39 @@ data class SessionReceipt(
 )
 
 @Immutable
+data class GesturesMotionPrefs(
+    val swipeMainTabsEnabled: Boolean = true,
+    val swipeSubTabsEnabled: Boolean = true,
+    val tabTransitionStyle: String = "ELASTIC_SLIDE",
+    val tabIndicatorStyle: String = "RUBBER_BAND_PILL",
+    val tabSwitchSpeed: String = "BALANCED",
+    val animateTabOnTap: Boolean = true,
+    val wrapAroundTabs: Boolean = false,
+    val buttonPhysicsProfile: String = "MAGNETIC_VIBRANT",
+    val touchPointRimGlowEnabled: Boolean = true,
+    val neighborMagneticRippleEnabled: Boolean = true,
+    val lockedShakeEnabled: Boolean = true,
+    val homePullDownAction: String = "QUICK_COMMAND",
+    val topStripSwipeAction: String = "QUICK_COMMAND",
+    val tabDoubleTapAction: String = "SCROLL_TOP_OR_RESET",
+    val tabLongPressAction: String = "QUICK_ACTION",
+    val bossStageVerticalSwipeEnabled: Boolean = true,
+    val taskSwipeRightAction: String = "COMPLETE",
+    val taskSwipeLeftAction: String = "DEFER_ONE_DAY",
+    val showGestureHints: Boolean = true,
+    val swipeResistance: Float = 1.0f,
+    val springSnappiness: String = "BALANCED",
+    val parallaxDepth: Float = 0.55f,
+    val tiltIntensity: Float = 0.70f,
+    val buttonPressDepth: Float = 0.94f,
+    val reboundBounce: Float = 0.65f,
+    val magneticPullDp: Float = 4.0f,
+    val vibranceRimGlow: Float = 0.85f,
+    // STRICTLY PER-DEVICE (never synced!)
+    val edgeGuardDp: Int = 28,
+)
+
+@Immutable
 data class FocusSession(
     val groupName: String,
     val loadoutLabel: String,
@@ -504,7 +537,8 @@ data class HabitatUiState(
     val bossIdleAmplitude: Float = 0.75f,
     val bossHitReactionIntensity: Float = 0.85f,
     val artAnimationsEnabled: Boolean = true,
-    // STRICTLY PER-DEVICE (never synced!)
+    // Phase 10 grouped gestures, transitions & 120Hz button physics (avoids JVM 255-arg constructor limit)
+    val gesturesMotion: GesturesMotionPrefs = GesturesMotionPrefs(),
     val landscapeScaling: Boolean = false,
     val customFontPath: String? = null,
     val customFontDisplayName: String? = null,
@@ -748,6 +782,36 @@ data class HabitatUiState(
     val effectiveReduceMotion: Boolean
         get() = accessibility.reduceMotion || motionPreset == MotionPreset.REDUCED
 
+    // Source-compatible read-only delegates into gesturesMotion (keeps JVM constructor < 255 args)
+    val swipeMainTabsEnabled: Boolean get() = gesturesMotion.swipeMainTabsEnabled
+    val swipeSubTabsEnabled: Boolean get() = gesturesMotion.swipeSubTabsEnabled
+    val tabTransitionStyle: String get() = gesturesMotion.tabTransitionStyle
+    val tabIndicatorStyle: String get() = gesturesMotion.tabIndicatorStyle
+    val tabSwitchSpeed: String get() = gesturesMotion.tabSwitchSpeed
+    val animateTabOnTap: Boolean get() = gesturesMotion.animateTabOnTap
+    val wrapAroundTabs: Boolean get() = gesturesMotion.wrapAroundTabs
+    val buttonPhysicsProfile: String get() = gesturesMotion.buttonPhysicsProfile
+    val touchPointRimGlowEnabled: Boolean get() = gesturesMotion.touchPointRimGlowEnabled
+    val neighborMagneticRippleEnabled: Boolean get() = gesturesMotion.neighborMagneticRippleEnabled
+    val lockedShakeEnabled: Boolean get() = gesturesMotion.lockedShakeEnabled
+    val homePullDownAction: String get() = gesturesMotion.homePullDownAction
+    val topStripSwipeAction: String get() = gesturesMotion.topStripSwipeAction
+    val tabDoubleTapAction: String get() = gesturesMotion.tabDoubleTapAction
+    val tabLongPressAction: String get() = gesturesMotion.tabLongPressAction
+    val bossStageVerticalSwipeEnabled: Boolean get() = gesturesMotion.bossStageVerticalSwipeEnabled
+    val taskSwipeRightAction: String get() = gesturesMotion.taskSwipeRightAction
+    val taskSwipeLeftAction: String get() = gesturesMotion.taskSwipeLeftAction
+    val showGestureHints: Boolean get() = gesturesMotion.showGestureHints
+    val swipeResistance: Float get() = gesturesMotion.swipeResistance
+    val springSnappiness: String get() = gesturesMotion.springSnappiness
+    val parallaxDepth: Float get() = gesturesMotion.parallaxDepth
+    val tiltIntensity: Float get() = gesturesMotion.tiltIntensity
+    val buttonPressDepth: Float get() = gesturesMotion.buttonPressDepth
+    val reboundBounce: Float get() = gesturesMotion.reboundBounce
+    val magneticPullDp: Float get() = gesturesMotion.magneticPullDp
+    val vibranceRimGlow: Float get() = gesturesMotion.vibranceRimGlow
+    val edgeGuardDp: Int get() = gesturesMotion.edgeGuardDp
+
     val motionTuning: com.habitat.companion.core.theme.HabitatMotionTuning
         get() = com.habitat.companion.core.theme.HabitatMotionTuning(
             calibration = com.habitat.companion.core.theme.MotionCalibration.fromName(motionCalibration),
@@ -773,6 +837,34 @@ data class HabitatUiState(
             bossHitReactionIntensity = bossHitReactionIntensity.coerceIn(0f, 1f),
             artAnimationsEnabled = artAnimationsEnabled,
             monochromeControls = monochromeControls,
+            swipeMainTabsEnabled = swipeMainTabsEnabled,
+            swipeSubTabsEnabled = swipeSubTabsEnabled,
+            tabTransitionStyle = com.habitat.companion.core.theme.TabTransitionStyle.fromName(tabTransitionStyle),
+            tabIndicatorStyle = com.habitat.companion.core.theme.TabIndicatorStyle.fromName(tabIndicatorStyle),
+            tabSwitchSpeed = com.habitat.companion.core.theme.TabSwitchSpeed.fromName(tabSwitchSpeed),
+            animateTabOnTap = animateTabOnTap,
+            wrapAroundTabs = wrapAroundTabs,
+            buttonPhysicsProfile = com.habitat.companion.core.theme.ButtonPhysicsProfile.fromName(buttonPhysicsProfile),
+            touchPointRimGlowEnabled = touchPointRimGlowEnabled,
+            neighborMagneticRippleEnabled = neighborMagneticRippleEnabled,
+            lockedShakeEnabled = lockedShakeEnabled,
+            homePullDownAction = com.habitat.companion.core.theme.HomePullDownAction.fromName(homePullDownAction),
+            topStripSwipeAction = com.habitat.companion.core.theme.TopStripSwipeAction.fromName(topStripSwipeAction),
+            tabDoubleTapAction = com.habitat.companion.core.theme.TabDoubleTapAction.fromName(tabDoubleTapAction),
+            tabLongPressAction = com.habitat.companion.core.theme.TabLongPressAction.fromName(tabLongPressAction),
+            bossStageVerticalSwipeEnabled = bossStageVerticalSwipeEnabled,
+            taskSwipeRightAction = com.habitat.companion.core.theme.TaskSwipeRightAction.fromName(taskSwipeRightAction),
+            taskSwipeLeftAction = com.habitat.companion.core.theme.TaskSwipeLeftAction.fromName(taskSwipeLeftAction),
+            showGestureHints = showGestureHints,
+            swipeResistance = swipeResistance.coerceIn(0.7f, 1.4f),
+            springSnappiness = com.habitat.companion.core.theme.SpringSnappiness.fromName(springSnappiness),
+            parallaxDepth = parallaxDepth.coerceIn(0f, 1f),
+            tiltIntensity = tiltIntensity.coerceIn(0f, 1f),
+            buttonPressDepth = buttonPressDepth.coerceIn(0.88f, 0.98f),
+            reboundBounce = reboundBounce.coerceIn(0f, 1f),
+            magneticPullDp = magneticPullDp.coerceIn(0f, 6f),
+            vibranceRimGlow = vibranceRimGlow.coerceIn(0f, 1f),
+            edgeGuardDp = edgeGuardDp.coerceIn(16, 40),
         )
 
     val curboxStatusSnapshot: CurboxStatusSnapshot

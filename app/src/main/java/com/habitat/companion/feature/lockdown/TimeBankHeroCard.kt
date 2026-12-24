@@ -39,7 +39,8 @@ import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTheme
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
 import com.habitat.companion.core.theme.RollingTabularInt
-import com.habitat.companion.core.theme.bouncyPress
+import com.habitat.companion.core.theme.ButtonPhysicsRole
+import com.habitat.companion.core.theme.habitatButtonPhysics
 import com.habitat.companion.feature.rpg.BossRigRenderer
 import com.habitat.companion.feature.settings.WalkthroughTarget
 import com.habitat.companion.feature.settings.walkthroughTarget
@@ -135,7 +136,11 @@ fun TimeBankHeroCard(
         modifier = modifier
             .fillMaxWidth()
             .then(tourModifier)
-            .bouncyPress(enabled = onOpenLedger != null, onClick = onOpenLedger)
+            .habitatButtonPhysics(
+                role = ButtonPhysicsRole.SECONDARY,
+                enabled = onOpenLedger != null,
+                onClick = onOpenLedger,
+            )
             .testTag(if (compactPreview) "preview_time_bank_hero" else "home_time_bank_hero"),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {

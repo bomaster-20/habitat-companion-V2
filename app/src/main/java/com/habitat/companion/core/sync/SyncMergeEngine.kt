@@ -57,6 +57,8 @@ object SyncMergeEngine {
         "curbox_tier_2",
         "tier_1_mapping",
         "tier_2_mapping",
+        "edge_guard",
+        "edgeguard",
     )
 
     private const val SOURCE_GOOGLE_TASK = "GOOGLE_TASK"

@@ -78,14 +78,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.habitat.companion.core.theme.ButtonPhysicsRole
+import com.habitat.companion.core.theme.HabitatConnectedGroupScope
+import com.habitat.companion.core.theme.HabitatFeedback
 import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatMotion
 import com.habitat.companion.core.theme.HabitatTheme
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
 import com.habitat.companion.core.theme.MotionPreset
 import com.habitat.companion.core.theme.NavigationChromeStyle
+import com.habitat.companion.core.theme.TabIndicatorStyle
 import com.habitat.companion.core.theme.burstKinematicsFor
+import com.habitat.companion.core.theme.computeIndicatorSpan
 import com.habitat.companion.core.theme.cookieScallopShape
+import com.habitat.companion.core.theme.habitatButtonPhysics
 import com.habitat.companion.core.theme.performHabitatHaptic
 
 /** Top-level navigation destination pairing a tab identifier with its label and icon states. */
@@ -110,6 +121,9 @@ fun HabitatBottomDock(
     barStyle: BarStyle = BarStyle.COMPACT_PILL,
     navigationChromeStyle: NavigationChromeStyle = NavigationChromeStyle.FLOATING_PILL,
     onOpenCommandPalette: (() -> Unit)? = null,
+    pagerPositionProvider: (() -> Float)? = null,
+    onDoubleTapActive: ((HabitatTabId) -> Unit)? = null,
+    onLongPressTab: ((HabitatTabId) -> Unit)? = null,
 ) {
     val semantics = HabitatTheme.colors
     val feel = HabitatTheme.feel
@@ -179,7 +193,19 @@ fun HabitatBottomDock(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
+            val indicatorColor = if (visual.usesRazorNavRule) {
+                visual.crimsonGlowColor.copy(alpha = 0.22f)
+            } else {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+            }
+            val underlineColor = if (visual.usesRazorNavRule) visual.crimsonGlowColor else MaterialTheme.colorScheme.primary
+            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val indStyle = if (tuning.effectiveReduceMotion) TabIndicatorStyle.INSTANT else tuning.tabIndicatorStyle
+            val selectedPrimaryIdx = primaryDestinations.indexOfFirst { it.id == selectedTabId }
+            val hasContinuousTrack = pagerPositionProvider != null && primaryDestinations.isNotEmpty() &&
+                (settingsDest == null || selectedPrimaryIdx >= 0)
+
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = if (showLabels) 64.dp else 54.dp)
@@ -202,42 +228,93 @@ fun HabitatBottomDock(
                             else -> Modifier
                         },
                     )
-                    .padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                primaryDestinations.forEach { dest ->
-                    NavChromeItem(
-                        destination = dest,
-                        selected = dest.id == selectedTabId,
-                        showLabel = showLabels,
-                        barStyle = barStyle,
-                        onClick = { itemCenter ->
-                            rippleController.triggerAtRoot(
-                                offset = itemCenter,
-                                strength = 0.85f,
-                                tint = if (visual.usesRazorNavRule) visual.crimsonGlowColor else null,
-                            )
-                            onSelect(dest.id)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .let { m ->
-                                val wt = when (dest.id) {
-                                    HabitatTabId.PLUGINS -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_TASKS
-                                    HabitatTabId.SHOP -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SHOP
-                                    HabitatTabId.LEDGER -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_MORE
-                                    HabitatTabId.SETTINGS -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SETTINGS
-                                    else -> null
+                    .then(
+                        if (hasContinuousTrack) {
+                            Modifier.drawWithCache {
+                                val padPx = 6.dp.toPx()
+                                val barH = if (indStyle == TabIndicatorStyle.UNDERLINE_GLIDE) 3.dp.toPx() else (size.height - 14.dp.toPx()).coerceAtLeast(28.dp.toPx())
+                                val barTop = if (indStyle == TabIndicatorStyle.UNDERLINE_GLIDE) size.height - 6.dp.toPx() else (size.height - barH) * 0.5f
+                                val corner = if (visual.usesRazorNavRule) 2.dp.toPx() else barH * 0.5f
+                                onDrawBehind {
+                                    val usableW = (size.width - padPx * 2f).coerceAtLeast(1f)
+                                    val rawPos = pagerPositionProvider?.invoke() ?: selectedPrimaryIdx.coerceAtLeast(0).toFloat()
+                                    val clampedForPrimary = rawPos.coerceIn(0f, (primaryDestinations.size - 1).coerceAtLeast(0).toFloat())
+                                    if (settingsDest == null || rawPos <= primaryDestinations.size - 0.55f) {
+                                        val span = computeIndicatorSpan(
+                                            position = clampedForPrimary,
+                                            tabCount = primaryDestinations.size,
+                                            style = indStyle,
+                                            isRtl = isRtl,
+                                        )
+                                        val x0 = padPx + span.start * usableW + 3.dp.toPx()
+                                        val x1 = padPx + span.end * usableW - 3.dp.toPx()
+                                        val w = (x1 - x0).coerceAtLeast(6.dp.toPx())
+                                        drawRoundRect(
+                                            color = if (indStyle == TabIndicatorStyle.UNDERLINE_GLIDE) underlineColor else indicatorColor,
+                                            topLeft = Offset(x0, barTop),
+                                            size = Size(w, barH),
+                                            cornerRadius = CornerRadius(corner, corner),
+                                        )
+                                    }
                                 }
-                                if (wt != null) m.walkthroughTarget(wt, cornerRadius = 18.dp, padding = 4.dp) else m
                             }
-                            .testTag("nav_tab_${dest.id.name.lowercase()}"),
-                    )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                HabitatConnectedGroupScope(itemCount = primaryDestinations.size) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = if (showLabels) 64.dp else 54.dp)
+                            .padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        primaryDestinations.forEachIndexed { idx, dest ->
+                            NavChromeItem(
+                                destination = dest,
+                                selected = dest.id == selectedTabId,
+                                showLabel = showLabels,
+                                barStyle = barStyle,
+                                drawOwnPill = !hasContinuousTrack,
+                                groupIndex = idx,
+                                onClick = { itemCenter ->
+                                    rippleController.triggerAtRoot(
+                                        offset = itemCenter,
+                                        strength = 0.85f,
+                                        tint = if (visual.usesRazorNavRule) visual.crimsonGlowColor else null,
+                                    )
+                                    if (dest.id == selectedTabId) {
+                                        onDoubleTapActive?.invoke(dest.id)
+                                    } else {
+                                        onSelect(dest.id)
+                                    }
+                                },
+                                onLongClick = {
+                                    onLongPressTab?.invoke(dest.id) ?: onOpenCommandPalette?.invoke()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .let { m ->
+                                        val wt = when (dest.id) {
+                                            HabitatTabId.PLUGINS -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_TASKS
+                                            HabitatTabId.SHOP -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SHOP
+                                            HabitatTabId.LEDGER -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_MORE
+                                            HabitatTabId.SETTINGS -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SETTINGS
+                                            else -> null
+                                        }
+                                        if (wt != null) m.walkthroughTarget(wt, cornerRadius = 18.dp, padding = 4.dp) else m
+                                    }
+                                    .testTag("nav_tab_${dest.id.name.lowercase()}"),
+                            )
+                        }
+                    }
                 }
             }
 
-            // Detached circular Settings quick button (FLOATING_PILL mode)
+            // Detached circular Settings quick button (FLOATING_PILL mode) with 120Hz button physics
             if (settingsDest != null) {
                 val isSelected = selectedTabId == HabitatTabId.SETTINGS
                 val boundsHolder = remember { NavItemBoundsHolder() }
@@ -257,9 +334,12 @@ fun HabitatBottomDock(
                             boundsHolder.size = coords.size
                         }
                         .clip(CircleShape)
-                        .clickable {
-                            onSelect(HabitatTabId.SETTINGS)
-                        }
+                        .habitatButtonPhysics(
+                            role = ButtonPhysicsRole.ICON_FAB,
+                            rimColor = primaryColor,
+                            isLightSurface = !feel.isDark,
+                            onClick = { onSelect(HabitatTabId.SETTINGS) },
+                        )
                         .walkthroughTarget(
                             com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SETTINGS,
                             cornerRadius = 30.dp,
@@ -425,6 +505,7 @@ fun HabitatNavRail(
     modifier: Modifier = Modifier,
     showLabels: Boolean = true,
     barStyle: BarStyle = BarStyle.COMPACT_PILL,
+    pagerPositionProvider: (() -> Float)? = null,
     footer: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val semantics = HabitatTheme.colors
@@ -432,6 +513,7 @@ fun HabitatNavRail(
     val visual = HabitatTheme.visual
     val frameCfg = LocalFrameConfig.current
     val rippleController = LocalDotMatrixController.current
+    val tuning = LocalHabitatMotionTuning.current
     val railShape = when {
         visual.usesRazorNavRule -> PixelFrameShape(com.habitat.companion.ui.state.CornerStyle.SHARP_SQUARE)
         barStyle == BarStyle.PIXEL_FRAMED -> frameCfg.shapeFor(isHero = true)
@@ -444,6 +526,15 @@ fun HabitatNavRail(
     } else {
         semantics.subtleBorder
     }
+    val indStyle = if (tuning.effectiveReduceMotion) TabIndicatorStyle.INSTANT else tuning.tabIndicatorStyle
+    val indicatorColor = if (visual.usesRazorNavRule) {
+        visual.crimsonGlowColor.copy(alpha = 0.22f)
+    } else {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+    }
+    val underlineColor = if (visual.usesRazorNavRule) visual.crimsonGlowColor else MaterialTheme.colorScheme.primary
+    val selectedIdx = destinations.indexOfFirst { it.id == selectedTabId }.coerceAtLeast(0)
+    val hasContinuousTrack = pagerPositionProvider != null && destinations.isNotEmpty()
 
     Column(
         modifier = modifier
@@ -470,16 +561,50 @@ fun HabitatNavRail(
                         Modifier.border(0.75.dp, borderColor, railShape)
                     },
                 )
+                .then(
+                    if (hasContinuousTrack) {
+                        Modifier.drawWithCache {
+                            val padY = 14.dp.toPx()
+                            val barW = if (indStyle == TabIndicatorStyle.UNDERLINE_GLIDE) 3.dp.toPx() else (size.width - 14.dp.toPx()).coerceAtLeast(48.dp.toPx())
+                            val barLeft = if (indStyle == TabIndicatorStyle.UNDERLINE_GLIDE) 6.dp.toPx() else (size.width - barW) * 0.5f
+                            val corner = if (visual.usesRazorNavRule) 2.dp.toPx() else 16.dp.toPx()
+                            onDrawBehind {
+                                val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
+                                val rawPos = (pagerPositionProvider?.invoke() ?: selectedIdx.toFloat())
+                                    .coerceIn(0f, (destinations.size - 1).coerceAtLeast(0).toFloat())
+                                val span = computeIndicatorSpan(
+                                    position = rawPos,
+                                    tabCount = destinations.size,
+                                    style = indStyle,
+                                    isRtl = false,
+                                )
+                                val y0 = padY + span.start * usableH + 3.dp.toPx()
+                                val y1 = padY + span.end * usableH - 3.dp.toPx()
+                                val h = (y1 - y0).coerceAtLeast(12.dp.toPx())
+                                drawRoundRect(
+                                    color = if (indStyle == TabIndicatorStyle.UNDERLINE_GLIDE) underlineColor else indicatorColor,
+                                    topLeft = Offset(barLeft, y0),
+                                    size = Size(barW, h),
+                                    cornerRadius = CornerRadius(corner, corner),
+                                )
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(vertical = 14.dp, horizontal = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            destinations.forEach { dest ->
+            destinations.forEachIndexed { idx, dest ->
                 NavChromeItem(
                     destination = dest,
                     selected = dest.id == selectedTabId,
                     showLabel = showLabels,
                     barStyle = barStyle,
+                    drawOwnPill = !hasContinuousTrack,
+                    groupIndex = idx,
                     onClick = { itemCenter ->
                         rippleController.triggerAtRoot(
                             offset = itemCenter,
@@ -525,6 +650,8 @@ private fun NavChromeItem(
     barStyle: BarStyle,
     onClick: (Offset) -> Unit,
     onLongClick: (() -> Unit)? = null,
+    drawOwnPill: Boolean = true,
+    groupIndex: Int = -1,
     modifier: Modifier = Modifier,
 ) {
     val semantics = HabitatTheme.colors
@@ -641,7 +768,7 @@ private fun NavChromeItem(
                     scaleY = capsuleScale.value
                 }
                 .clip(indicatorShape)
-                .background(pillBg, indicatorShape),
+                .background(if (drawOwnPill) pillBg else Color.Transparent, indicatorShape),
             contentAlignment = Alignment.Center,
         ) {
             Crossfade(

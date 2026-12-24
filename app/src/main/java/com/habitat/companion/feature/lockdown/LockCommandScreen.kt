@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,6 +107,8 @@ fun LockCommandScreen(
     modifier: Modifier = Modifier,
     timeBankSummary: TimeBankSummary? = null,
     challengesAndBossesEnabled: Boolean = false,
+    onTriggerQuickCommand: (() -> Unit)? = null,
+    onRefreshAll: (() -> Unit)? = null,
 ) {
     var showStopConfirm by remember { mutableStateOf(false) }
     var showEmergencyConfirm by remember { mutableStateOf(false) }
@@ -135,6 +138,58 @@ fun LockCommandScreen(
     ) {
         val isTwoPane = maxWidth >= 600.dp
         val scrollState = rememberScrollState()
+        val motionTuning = LocalHabitatMotionTuning.current
+        val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+        val pullAction = motionTuning.homePullDownAction
+        var pullOffsetPx by remember { mutableStateOf(0f) }
+        var pullArmed by remember { mutableStateOf(false) }
+        val pullThresholdPx = 150f
+        val pullNestedScroll = remember(pullAction, scrollState) {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                override fun onPostScroll(
+                    consumed: androidx.compose.ui.geometry.Offset,
+                    available: androidx.compose.ui.geometry.Offset,
+                    source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+                ): androidx.compose.ui.geometry.Offset {
+                    if (pullAction == com.habitat.companion.core.theme.HomePullDownAction.OFF) return androidx.compose.ui.geometry.Offset.Zero
+                    if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput &&
+                        scrollState.value == 0 && available.y > 0f
+                    ) {
+                        val next = (pullOffsetPx + available.y * 0.42f).coerceIn(0f, 220f)
+                        pullOffsetPx = next
+                        val nowArmed = next >= pullThresholdPx
+                        if (nowArmed && !pullArmed) {
+                            pullArmed = true
+                            com.habitat.companion.core.theme.HabitatHaptics.tick(
+                                haptics,
+                                strong = false,
+                                reduceMotion = motionTuning.effectiveReduceMotion,
+                            )
+                        } else if (!nowArmed) {
+                            pullArmed = false
+                        }
+                        return androidx.compose.ui.geometry.Offset(0f, available.y)
+                    }
+                    return androidx.compose.ui.geometry.Offset.Zero
+                }
+
+                override suspend fun onPostFling(
+                    consumed: androidx.compose.ui.unit.Velocity,
+                    available: androidx.compose.ui.unit.Velocity,
+                ): androidx.compose.ui.unit.Velocity {
+                    if (pullArmed) {
+                        when (pullAction) {
+                            com.habitat.companion.core.theme.HomePullDownAction.QUICK_COMMAND -> onTriggerQuickCommand?.invoke()
+                            com.habitat.companion.core.theme.HomePullDownAction.REFRESH_ALL -> onRefreshAll?.invoke()
+                            com.habitat.companion.core.theme.HomePullDownAction.OFF -> Unit
+                        }
+                    }
+                    pullArmed = false
+                    pullOffsetPx = 0f
+                    return androidx.compose.ui.unit.Velocity.Zero
+                }
+            }
+        }
 
         val heroCard: @Composable () -> Unit = {
             val isDarkNow = androidx.compose.foundation.isSystemInDarkTheme().let { sys ->
@@ -283,10 +338,35 @@ fun LockCommandScreen(
             }
         }
 
+        if (pullOffsetPx > 8f && pullAction != com.habitat.companion.core.theme.HomePullDownAction.OFF) {
+            Surface(
+                shape = CircleShape,
+                color = if (pullArmed) MaterialTheme.colorScheme.primaryContainer else HabitatTheme.colors.cardElevated,
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (pullArmed) 0.7f else 0.3f)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp),
+            ) {
+                Text(
+                    text = if (pullArmed) "Release · ${pullAction.label}" else "Pull · ${pullAction.label}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (pullArmed) MaterialTheme.colorScheme.onPrimaryContainer else HabitatTheme.colors.mutedCaption,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+
         if (isTwoPane) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(
+                        if (pullAction != com.habitat.companion.core.theme.HomePullDownAction.OFF) {
+                            Modifier.nestedScroll(pullNestedScroll)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .verticalScroll(scrollState)
                     .padding(horizontal = 20.dp, vertical = 14.dp)
                     .padding(contentBottomPadding),
@@ -304,6 +384,13 @@ fun LockCommandScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(
+                        if (pullAction != com.habitat.companion.core.theme.HomePullDownAction.OFF) {
+                            Modifier.nestedScroll(pullNestedScroll)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .verticalScroll(scrollState)
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .padding(contentBottomPadding),

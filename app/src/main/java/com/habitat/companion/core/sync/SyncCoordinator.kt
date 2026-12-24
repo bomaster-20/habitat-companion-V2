@@ -71,6 +71,7 @@ class SyncCoordinator(
                 else -> "Ready"
             },
             registeredDevices = prefsStore.getKnownDeviceHeartbeats(),
+            recentReceipts = prefsStore.getRecentSyncReceipts(),
             needsAuthReconnect = authNeeded,
         )
     }
@@ -94,8 +95,14 @@ class SyncCoordinator(
             pendingOutboxCount = pending,
             lastSyncedAtMs = prefsStore.getLastSyncedAtMs(),
             registeredDevices = prefsStore.getKnownDeviceHeartbeats(),
+            recentReceipts = prefsStore.getRecentSyncReceipts(),
             needsAuthReconnect = authNeeded,
         )
+    }
+
+    fun clearReceipts() {
+        prefsStore.clearSyncReceipts()
+        _status.value = _status.value.copy(recentReceipts = emptyList())
     }
 
     private fun activeTransport(): SyncTransport? = when (prefsStore.getTransport()) {
@@ -201,7 +208,30 @@ class SyncCoordinator(
         val now = System.currentTimeMillis()
         prefsStore.setLastSyncedAtMs(now)
         val pendingLeft = withContext(Dispatchers.IO) { tasksDb.countOutbox() }
-        val msg = "LAN synced · ↓${mergeRes.mergedTasks}t ↓${mergeRes.mergedTimeBank}tb"
+        val peerName = remoteEnvelope.originDeviceLabel.ifBlank { null }
+        val msg = formatSyncDeltaMessage(
+            peerLabel = peerName,
+            pulledFiles = 1,
+            pushedFiles = 0,
+            mergedTasks = mergeRes.mergedTasks,
+            mergedTimeBank = mergeRes.mergedTimeBank,
+            appearanceChanged = mergeRes.appearanceChanged,
+            focusChanged = mergeRes.focusChanged,
+            lockdownChanged = mergeRes.lockdownChanged,
+            photosDownloaded = 0,
+            photosUploaded = 0,
+            conflictsResolved = mergeRes.conflicts,
+        )
+        prefsStore.appendSyncReceipt(
+            SyncReceiptEntry(
+                id = "lan_$now",
+                timestampMs = now,
+                transportLabel = "Wi-Fi LAN",
+                peerSummary = peerName ?: "Paired device",
+                deltaSummary = msg,
+                ok = true,
+            ),
+        )
         _status.value = _status.value.copy(
             health = if (pendingLeft > 0) SyncHealthState.OFFLINE_PENDING else SyncHealthState.IDLE_SYNCED,
             pendingOutboxCount = pendingLeft,
@@ -209,6 +239,7 @@ class SyncCoordinator(
             lastMergedCount = mergeRes.mergedTasks,
             lastConflictCount = mergeRes.conflicts,
             statusMessage = msg,
+            recentReceipts = prefsStore.getRecentSyncReceipts(),
         )
         SyncRunSummary(
             ok = true,
@@ -246,6 +277,9 @@ class SyncCoordinator(
         var conflicts = 0
         var photosDownloaded = 0
         var photosUploaded = 0
+        var appearanceChanged = false
+        var focusChanged = false
+        var lockdownChanged = false
 
         try {
             // 1. Pull peer device heartbeats
@@ -280,6 +314,7 @@ class SyncCoordinator(
                                 if (mergedFocus != null && mergedFocus != prefsStore.getActiveFocusSyncState()) {
                                     prefsStore.setActiveFocusSyncState(mergedFocus)
                                     onRemoteFocusUpdated(mergedFocus)
+                                    focusChanged = true
                                 }
                             }
                             val remoteLockdown = dev.lockdownState
@@ -293,6 +328,7 @@ class SyncCoordinator(
                                 if (mergedLockdown != null && mergedLockdown != prefsStore.getLockdownSyncState()) {
                                     prefsStore.setLockdownSyncState(mergedLockdown)
                                     onRemoteLockdownUpdated(mergedLockdown)
+                                    lockdownChanged = true
                                 }
                             }
                         }
@@ -337,6 +373,9 @@ class SyncCoordinator(
                 mergedTasks = mergeRes.mergedTasks
                 mergedTimeBank = mergeRes.mergedTimeBank
                 conflicts = mergeRes.conflicts
+                appearanceChanged = appearanceChanged || mergeRes.appearanceChanged
+                focusChanged = focusChanged || mergeRes.focusChanged
+                lockdownChanged = lockdownChanged || mergeRes.lockdownChanged
                 prefsStore.addAppliedDeltaFileNames(newlyApplied)
                 if (mergedTasks > 0) onTasksChanged()
             }
@@ -438,8 +477,33 @@ class SyncCoordinator(
 
             prefsStore.setLastSyncedAtMs(now)
             val pendingLeft = withContext(Dispatchers.IO) { tasksDb.countOutbox() }
-            val msg = "Synced · ↓$pulledFiles ↑$pushedFiles" +
-                if (photosDownloaded + photosUploaded > 0) " · 📷${photosDownloaded + photosUploaded}" else ""
+            val allDevices = prefsStore.getKnownDeviceHeartbeats()
+            val peerLabel = allDevices
+                .firstOrNull { it.deviceId != prefsStore.deviceId }
+                ?.deviceLabel
+                ?.ifBlank { null }
+            val msg = formatSyncDeltaMessage(
+                peerLabel = peerLabel,
+                pulledFiles = pulledFiles,
+                pushedFiles = pushedFiles,
+                mergedTasks = mergedTasks,
+                mergedTimeBank = mergedTimeBank,
+                appearanceChanged = appearanceChanged,
+                focusChanged = focusChanged,
+                lockdownChanged = lockdownChanged,
+                photosDownloaded = photosDownloaded,
+                photosUploaded = photosUploaded,
+                conflictsResolved = conflicts,
+            )
+            val receipt = SyncReceiptEntry(
+                id = "sync_${now}_${prefsStore.currentLamportClock()}",
+                timestampMs = now,
+                transportLabel = transport.kind.label,
+                peerSummary = peerLabel ?: "Local backup",
+                deltaSummary = msg,
+                ok = true,
+            )
+            prefsStore.appendSyncReceipt(receipt)
             _status.value = _status.value.copy(
                 health = if (pendingLeft > 0) SyncHealthState.OFFLINE_PENDING else SyncHealthState.IDLE_SYNCED,
                 pendingOutboxCount = pendingLeft,
@@ -447,7 +511,8 @@ class SyncCoordinator(
                 lastMergedCount = mergedTasks,
                 lastConflictCount = conflicts,
                 statusMessage = msg,
-                registeredDevices = prefsStore.getKnownDeviceHeartbeats(),
+                registeredDevices = allDevices,
+                recentReceipts = prefsStore.getRecentSyncReceipts(),
                 needsAuthReconnect = false,
             )
             SyncRunSummary(
@@ -471,6 +536,9 @@ class SyncCoordinator(
         val mergedTasks: Int,
         val mergedTimeBank: Int,
         val conflicts: Int,
+        val appearanceChanged: Boolean = false,
+        val focusChanged: Boolean = false,
+        val lockdownChanged: Boolean = false,
     )
 
     private suspend fun applyRemoteEnvelopes(
@@ -480,6 +548,9 @@ class SyncCoordinator(
         var mergedTasks = 0
         var mergedTimeBankCount = 0
         var conflicts = 0
+        var appearanceChanged = false
+        var focusChanged = false
+        var lockdownChanged = false
         val now = System.currentTimeMillis()
         val auditRecords = mutableListOf<ConflictAuditRecord>()
         val existingById = tasksDb.getAllTasksIncludingTombstones().associateBy { it.id }.toMutableMap()
@@ -519,6 +590,7 @@ class SyncCoordinator(
                 if (mergedFocus != null && mergedFocus != prefsStore.getActiveFocusSyncState()) {
                     prefsStore.setActiveFocusSyncState(mergedFocus)
                     onRemoteFocusUpdated(mergedFocus)
+                    focusChanged = true
                 }
             }
             if (toggles.lockdown && env.lockdownState != null) {
@@ -529,6 +601,7 @@ class SyncCoordinator(
                 if (mergedLockdown != null && mergedLockdown != prefsStore.getLockdownSyncState()) {
                     prefsStore.setLockdownSyncState(mergedLockdown)
                     onRemoteLockdownUpdated(mergedLockdown)
+                    lockdownChanged = true
                 }
             }
             if (toggles.appearancePrefs && env.appearanceState != null) {
@@ -539,6 +612,7 @@ class SyncCoordinator(
                 if (changed && winnerAppearance != null) {
                     prefsStore.setSyncedAppearanceState(winnerAppearance)
                     onRemoteAppearanceUpdated(winnerAppearance)
+                    appearanceChanged = true
                 }
             }
         }
@@ -577,6 +651,9 @@ class SyncCoordinator(
             mergedTasks = mergedTasks,
             mergedTimeBank = mergedTimeBankCount,
             conflicts = conflicts,
+            appearanceChanged = appearanceChanged,
+            focusChanged = focusChanged,
+            lockdownChanged = lockdownChanged,
         )
     }
 
@@ -698,9 +775,21 @@ class SyncCoordinator(
     }
 
     private fun handleError(message: String): SyncRunSummary {
+        val now = System.currentTimeMillis()
+        prefsStore.appendSyncReceipt(
+            SyncReceiptEntry(
+                id = "err_$now",
+                timestampMs = now,
+                transportLabel = prefsStore.getTransport().label,
+                peerSummary = "Sync error",
+                deltaSummary = message.take(120),
+                ok = false,
+            ),
+        )
         _status.value = _status.value.copy(
             health = SyncHealthState.ERROR,
             statusMessage = message.take(96),
+            recentReceipts = prefsStore.getRecentSyncReceipts(),
         )
         return SyncRunSummary(ok = false, message = message)
     }

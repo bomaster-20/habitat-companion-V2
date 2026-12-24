@@ -386,12 +386,20 @@ fun SettingsScreen(
                     )
                 }
                 SettingsCategoryId.DEVICES_SYNC -> {
-                    DataLedgerBackupSection(
-                        state = state,
-                        ledgerSha256 = ledgerSha256,
-                        viewModel = viewModel,
-                        walkthroughRequesters = walkthroughRequesters,
-                    )
+                    if (isWide) {
+                        SyncDevicesFullContent(
+                            state = state,
+                            viewModel = viewModel,
+                            embeddedInSettingsPane = true,
+                        )
+                    } else {
+                        DataLedgerBackupSection(
+                            state = state,
+                            ledgerSha256 = ledgerSha256,
+                            viewModel = viewModel,
+                            walkthroughRequesters = walkthroughRequesters,
+                        )
+                    }
                 }
                 SettingsCategoryId.LAYOUT_HELP_TOOLS -> {
                     LayoutReorderSettingsSection(

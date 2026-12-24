@@ -436,13 +436,75 @@ class DriveAppDataTransport(
         withToken { token ->
             val payload = json.encodeToString(DeviceHeartbeat.serializer(), heartbeat)
                 .toByteArray(StandardCharsets.UTF_8)
-            uploadOrUpdateMultipart(
+            val hbRes = uploadOrUpdateMultipart(
                 token,
                 SyncDeltaEnvelope.deviceFileName(heartbeat.deviceId),
                 "application/json",
                 payload,
             )
+            if (hbRes is SyncTransport.Result.Ok) {
+                runCatching { upsertDeviceRegistryEntryLocked(token, heartbeat) }
+            }
+            hbRes
         }
+
+    /** Reads the compact shared `devices.json` registry from Drive `appDataFolder`. */
+    suspend fun readDeviceRegistry(): SyncTransport.Result<DeviceRegistryDocument> =
+        withToken { token ->
+            val id = findFileIdByExactName(token, DEVICE_REGISTRY_FILE)
+                ?: return@withToken SyncTransport.Result.Ok(DeviceRegistryDocument())
+            val res = executeWithBackoff("$API_BASE/files/$id?alt=media", "GET", token)
+            if (res.code == 401 || res.code == 403) {
+                return@withToken SyncTransport.Result.AuthNeeded("Google Drive access expired — reconnect.")
+            }
+            if (res.code !in 200..299) {
+                return@withToken SyncTransport.Result.Error("Drive registry read failed (${res.code})")
+            }
+            val doc = runCatching {
+                json.decodeFromString(
+                    DeviceRegistryDocument.serializer(),
+                    res.bytes.toString(StandardCharsets.UTF_8),
+                )
+            }.getOrElse { DeviceRegistryDocument() }
+            SyncTransport.Result.Ok(doc)
+        }
+
+    private suspend fun upsertDeviceRegistryEntryLocked(token: String, heartbeat: DeviceHeartbeat) {
+        val existingId = findFileIdByExactName(token, DEVICE_REGISTRY_FILE)
+        val currentDoc = if (existingId != null) {
+            val res = executeWithBackoff("$API_BASE/files/$existingId?alt=media", "GET", token)
+            if (res.code in 200..299) {
+                runCatching {
+                    json.decodeFromString(
+                        DeviceRegistryDocument.serializer(),
+                        res.bytes.toString(StandardCharsets.UTF_8),
+                    )
+                }.getOrElse { DeviceRegistryDocument() }
+            } else {
+                DeviceRegistryDocument()
+            }
+        } else {
+            DeviceRegistryDocument()
+        }
+        val nextEntry = DeviceRegistryEntry(
+            deviceId = heartbeat.deviceId,
+            deviceName = heartbeat.deviceLabel.ifBlank { heartbeat.model },
+            model = heartbeat.model,
+            vclock = heartbeat.latestLamportClock,
+            lastSyncedAtMs = heartbeat.lastSeenMs,
+        )
+        val merged = (listOf(nextEntry) + currentDoc.devices.filterNot { it.deviceId == nextEntry.deviceId })
+            .sortedByDescending { it.lastSyncedAtMs }
+            .take(24)
+        val updated = DeviceRegistryDocument(
+            schemaVersion = 1,
+            updatedAtMs = heartbeat.lastSeenMs,
+            devices = merged,
+        )
+        val bytes = json.encodeToString(DeviceRegistryDocument.serializer(), updated)
+            .toByteArray(StandardCharsets.UTF_8)
+        uploadOrUpdateMultipart(token, DEVICE_REGISTRY_FILE, "application/json", bytes)
+    }
 
     override suspend fun uploadProofPhotoIfMissing(sha256: String, file: File): SyncTransport.Result<Boolean> =
         withToken { token ->
@@ -557,6 +619,7 @@ class DriveAppDataTransport(
 
     companion object {
         const val DRIVE_APPDATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
+        const val DEVICE_REGISTRY_FILE = "devices.json"
         internal const val API_BASE = "https://www.googleapis.com/drive/v3"
         internal const val UPLOAD_BASE = "https://www.googleapis.com/upload/drive/v3"
         internal const val FIELDS_LIST_FILES = "files(id,name,modifiedTime,size)"

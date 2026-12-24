@@ -624,18 +624,17 @@ fun AppearanceFeelStudio(
 
             HorizontalDivider(color = semantics.subtleBorder.copy(alpha = 0.6f))
             StudioSwitchRow(
-                title = "Material You Dynamic Colors",
-                subtitle = "Pull wallpaper accent palette on Android 12+",
-                checked = state.materialYouEnabled,
-                onCheckedChange = { viewModel.setMaterialYouEnabled(it) },
-                testTag = "appearance_material_you",
-            )
-            StudioSwitchRow(
-                title = "Colors from Active Artwork",
-                subtitle = "Tint controls gently to match Home engraving",
-                checked = state.colorsFromArtwork,
-                onCheckedChange = { viewModel.setColorsFromArtwork(it) },
-                testTag = "appearance_colors_from_art",
+                title = "Subtle Click Feedback",
+                subtitle = "Uses Android system click sound (honors Silent / Vibrate)",
+                checked = com.habitat.companion.core.theme.HabitatFeedback.subtleClickEnabled,
+                onCheckedChange = { enabled ->
+                    com.habitat.companion.core.theme.HabitatFeedback.subtleClickEnabled = enabled
+                    context.getSharedPreferences(
+                        com.habitat.companion.core.database.HabitatStyleStore.PREFS_NAME,
+                        android.content.Context.MODE_PRIVATE,
+                    ).edit().putBoolean("subtle_click_feedback_enabled", enabled).apply()
+                },
+                testTag = "appearance_subtle_click_feedback",
             )
             StudioSwitchRow(
                 title = "Sync Theme Across Devices",
@@ -937,13 +936,6 @@ fun AppearanceFeelStudio(
                 onCheckedChange = { viewModel.setImmersiveHeroEnabled(it) },
                 testTag = "appearance_immersive_hero",
             )
-            StudioSwitchRow(
-                title = "Tablet Split-Pane Scaling",
-                subtitle = "Keep split-pane controls generous when rotated on tablets",
-                checked = state.landscapeScaling,
-                onCheckedChange = { viewModel.setLandscapeScaling(it) },
-                testTag = "appearance_landscape_scaling",
-            )
         }
 
         // --- 5. Motion & Physics ---
@@ -1049,7 +1041,14 @@ fun AppearanceFeelStudio(
         // --- 6. Modes & App Icon ---
         CollapsibleStudioCard(
             title = "5 · Modes & App Icon",
-            subtitle = "${if (styleState.isAbyssal) "Abyssal" else "Paper"} · Bosses ${if (styleState.challengesAndBossesEnabled) "On" else "Off"} · ${state.selectedIconVariant.label}",
+            subtitle = formatModesSummarySubtitle(
+                themeLabel = state.themePreset.name,
+                displayMode = displayMode,
+                isDark = isDark,
+                isAbyssal = styleState.isAbyssal,
+                bossesEnabled = styleState.challengesAndBossesEnabled,
+                iconLabel = state.selectedIconVariant.label,
+            ),
             expanded = modesExpanded,
             onToggle = { modesExpanded = !modesExpanded },
             highlighted = highlightKey == "appearance_modes",
@@ -1322,4 +1321,32 @@ private fun StudioSwitchRow(
             modifier = if (testTag != null) Modifier.testTag(testTag) else Modifier,
         )
     }
+}
+
+/** Pure-JVM dynamic summary subtitle for `5 · Modes & App Icon`. */
+fun formatModesSummarySubtitle(
+    themeLabel: String,
+    displayMode: ThemeDisplayMode,
+    isDark: Boolean,
+    isAbyssal: Boolean,
+    bossesEnabled: Boolean,
+    iconLabel: String,
+): String {
+    val polarity = when (displayMode) {
+        ThemeDisplayMode.PURE_BLACK_AMOLED -> "AMOLED"
+        ThemeDisplayMode.PAPER_LIGHT -> "Paper"
+        ThemeDisplayMode.DARK_SLATE -> "Dark"
+        ThemeDisplayMode.AUTO -> if (isDark) "Dark" else "Light"
+    }
+    val stylePrefix = if (isAbyssal) "Abyssal · $polarity" else polarity
+    val bosses = if (bossesEnabled) "Bosses On" else "Bosses Off"
+    val cleanTheme = themeLabel
+        .replace('_', ' ')
+        .trim()
+        .lowercase()
+        .split(' ')
+        .filter { it.isNotBlank() }
+        .joinToString(" ") { word -> word.replaceFirstChar { it.uppercaseChar() } }
+        .ifBlank { "Default" }
+    return "$cleanTheme · $stylePrefix · $bosses · $iconLabel"
 }

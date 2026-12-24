@@ -253,6 +253,47 @@ object BossRigMath {
             shockwaveProgress = (u * 1.25f).coerceIn(0f, 1f),
         )
     }
+
+    /** Continuous gentle radial breathing scale (~4.4s cycle inside Curbox 3.8–5.2s spec). */
+    fun evaluateBreathingScale(timeSec: Float, amplitude: Float, reduceMotion: Boolean): Float {
+        if (reduceMotion || !timeSec.isFinite()) return 1f
+        val amp = amplitude.coerceIn(0f, 1f)
+        val phase = (timeSec % 4.4f) / 4.4f * TWO_PI
+        return (1f + sin(phase) * 0.028f * amp).coerceIn(0.95f, 1.05f)
+    }
+
+    /**
+     * Localized **damped spring-back** radial dispersion + curl displacement for a poked dot/curve.
+     * Returns `(dx, dy)` in normalized `0..1` coordinates. Strictly finite and settles to `(0, 0)` in `~0.75s`.
+     */
+    fun evaluatePokeDisplacement(
+        px: Float,
+        py: Float,
+        tapX: Float,
+        tapY: Float,
+        progress: Float,
+        intensity: Float,
+        influenceRadius: Float = 0.28f,
+    ): Pair<Float, Float> {
+        val u = progress.coerceIn(0f, 1f)
+        if (u >= 0.995f || intensity <= 0.001f) return 0f to 0f
+        if (!px.isFinite() || !py.isFinite() || !tapX.isFinite() || !tapY.isFinite()) return 0f to 0f
+        val vx = px - tapX
+        val vy = py - tapY
+        val dist = kotlin.math.hypot(vx, vy)
+        if (dist >= influenceRadius || dist < 0.0001f) return 0f to 0f
+        val falloff = (1f - dist / influenceRadius).let { it * it }
+        // Quick radial burst then smooth damped harmonic spring return (600–900ms window)
+        val env = kotlin.math.exp(-5.0f * u) * kotlin.math.cos(u * 10.5f) * sin(u * PI.toFloat()).coerceAtLeast(0.18f * (1f - u))
+        val mag = (0.095f * intensity.coerceIn(0f, 1f) * falloff * env).coerceIn(-0.14f, 0.14f)
+        val nx = vx / dist
+        val ny = vy / dist
+        // Subtle tangential curl swirl for organic liquid dispersion
+        val swirl = mag * 0.28f
+        val dx = nx * mag - ny * swirl
+        val dy = ny * mag + nx * swirl
+        return if (dx.isFinite() && dy.isFinite()) dx to dy else 0f to 0f
+    }
 }
 
 /**
@@ -428,11 +469,122 @@ fun computeStippleLayerComposition(spec: EngravingSpec, targetDots: Int): Stippl
     )
 }
 
-/** Tunes dot count cleanly for container size so phones & tablets stay crisp and fast. */
-private fun resolveDotBudget(sidePx: Int): Pair<Int, Int> = when {
-    sidePx <= 220 -> 5_400 to 144    // THUMB (~4.5-7k)
-    sidePx <= 520 -> 13_200 to 192   // HALF_SCREEN (~11-17k)
-    else -> 25_000 to 224            // FULL_SCREEN (~22-36k)
+/**
+ * Curbox-inspired **80/10/10** dot & curving hairline budgets:
+ * - THUMB (`<= 220`): `2,200` dots (`1,800–2,800`) + `22` curving lines (`18–30`)
+ * - HALF_SCREEN (`<= 520`): `4,400` dots (`3,500–5,500`) + `38` curving lines (`30–50`)
+ * - FULL_SCREEN (`> 520`): `7,600` dots (`6,000–9,500`) + `58` curving lines (`45–75`)
+ */
+fun resolveDotBudget(sidePx: Int): Pair<Int, Int> = when {
+    sidePx <= 220 -> 2_200 to 128    // THUMB
+    sidePx <= 520 -> 4_400 to 160    // HALF_SCREEN
+    else -> 7_600 to 192             // FULL_SCREEN
+}
+
+fun resolveCurveLineBudget(sidePx: Int): Int = when {
+    sidePx <= 220 -> 22
+    sidePx <= 520 -> 38
+    else -> 58
+}
+
+/**
+ * Pre-allocated typed primitive buffer for live zero-allocation 120Hz rendering:
+ * - ~80% sculpted Halton(2,3) dots
+ * - ~10% curving hairline orbital/contour segments
+ * - ~10%+ intentional breathing voids
+ * - 12 slow-drifting ambient specks behind the boss
+ */
+class RigPrimitiveBuffer(
+    val stipple: StippleEngravingData,
+    val layerOf: ByteArray,
+    val curveCount: Int,
+    val curveX0: FloatArray,
+    val curveY0: FloatArray,
+    val curveCX: FloatArray,
+    val curveCY: FloatArray,
+    val curveX1: FloatArray,
+    val curveY1: FloatArray,
+    val curveIsAccent: BooleanArray,
+    val ambientCount: Int,
+    val ambX: FloatArray,
+    val ambY: FloatArray,
+    val ambSpeed: FloatArray,
+    val ambRadius: FloatArray,
+)
+
+/** Builds one deterministic [RigPrimitiveBuffer] off the main thread. */
+fun buildRigPrimitiveBuffer(spec: EngravingSpec, sidePx: Int): RigPrimitiveBuffer {
+    val (targetDots, maskSize) = resolveDotBudget(sidePx)
+    val stipple = EngravingMaskEngine.rasterizeStipple(spec, targetDots = targetDots, maskSize = maskSize)
+    val layerOf = ByteArray(stipple.count)
+    for (i in 0 until stipple.count) {
+        val isAccent = (stipple.flags[i].toInt() and 1) != 0
+        layerOf[i] = classifyStippleLayer(spec, stipple.x[i], stipple.y[i], isAccent).ordinal.toByte()
+    }
+
+    val curveTotal = resolveCurveLineBudget(sidePx)
+    val cx0 = FloatArray(curveTotal)
+    val cy0 = FloatArray(curveTotal)
+    val ccx = FloatArray(curveTotal)
+    val ccy = FloatArray(curveTotal)
+    val cx1 = FloatArray(curveTotal)
+    val cy1 = FloatArray(curveTotal)
+    val cAcc = BooleanArray(curveTotal)
+    val twoPi = (2.0 * PI).toFloat()
+    val seedBase = (abs(spec.seed) % 991L).toFloat() * 0.01f
+    for (i in 0 until curveTotal) {
+        val t = i.toFloat() / curveTotal.toFloat()
+        val ring = when {
+            i % 4 == 0 -> 0.435f
+            i % 3 == 0 -> 0.365f
+            else -> 0.295f + (i % 5) * 0.022f
+        }
+        val a0 = t * twoPi + seedBase
+        val span = 0.28f + (i % 3) * 0.14f
+        val a1 = a0 + span
+        val aMid = (a0 + a1) * 0.5f
+        val ctrlR = ring + (if (i % 2 == 0) 0.038f else -0.028f)
+        cx0[i] = 0.5f + cos(a0) * ring
+        cy0[i] = 0.5f + sin(a0) * ring
+        ccx[i] = 0.5f + cos(aMid) * ctrlR
+        ccy[i] = 0.5f + sin(aMid) * ctrlR
+        cx1[i] = 0.5f + cos(a1) * ring
+        cy1[i] = 0.5f + sin(a1) * ring
+        cAcc[i] = (i % 5 == 0) || (spec.plateFrameTier >= 2 && i % 3 == 0)
+    }
+
+    // 12 slow-drifting ambient specks behind boss (Curbox 8–15 range)
+    val ambientCount = 12
+    val ax = FloatArray(ambientCount)
+    val ay = FloatArray(ambientCount)
+    val aSpd = FloatArray(ambientCount)
+    val aRad = FloatArray(ambientCount)
+    for (i in 0 until ambientCount) {
+        val ang = (i.toFloat() / ambientCount) * twoPi + seedBase * 2.3f
+        val r = 0.34f + (i % 4) * 0.042f
+        ax[i] = (0.5f + cos(ang) * r).coerceIn(0.06f, 0.94f)
+        ay[i] = (0.5f + sin(ang) * r).coerceIn(0.06f, 0.94f)
+        aSpd[i] = 0.16f + (i % 3) * 0.09f
+        aRad[i] = 0.8f + (i % 3) * 0.45f
+    }
+
+    return RigPrimitiveBuffer(
+        stipple = stipple,
+        layerOf = layerOf,
+        curveCount = curveTotal,
+        curveX0 = cx0,
+        curveY0 = cy0,
+        curveCX = ccx,
+        curveCY = ccy,
+        curveX1 = cx1,
+        curveY1 = cy1,
+        curveIsAccent = cAcc,
+        ambientCount = ambientCount,
+        ambX = ax,
+        ambY = ay,
+        ambSpeed = aSpd,
+        ambRadius = aRad,
+    )
 }
 
 /**
@@ -639,10 +791,12 @@ private fun DrawScope.drawWhisperOrbitalFrame(
     }
 }
 
-/** Simple thread-safe LRU cache holding baked multi-layer rig [ImageBitmap]s. */
+/** Simple thread-safe LRU cache holding baked multi-layer rig bitmaps & live primitive buffers. */
 object BossRigLayerCache {
     private const val MAX_LAYER_SETS = 12
+    private const val MAX_PRIMITIVE_SETS = 16
     private val map = LinkedHashMap<String, Map<BossRigLayerType, ImageBitmap>>(MAX_LAYER_SETS + 2, 0.75f, true)
+    private val primitiveMap = LinkedHashMap<String, RigPrimitiveBuffer>(MAX_PRIMITIVE_SETS + 2, 0.75f, true)
     private val lock = Any()
 
     fun get(key: String): Map<BossRigLayerType, ImageBitmap>? = synchronized(lock) { map[key] }
@@ -655,7 +809,20 @@ object BossRigLayerCache {
         }
     }
 
-    fun clearAll() = synchronized(lock) { map.clear() }
+    fun getPrimitives(key: String): RigPrimitiveBuffer? = synchronized(lock) { primitiveMap[key] }
+
+    fun putPrimitives(key: String, buf: RigPrimitiveBuffer) = synchronized(lock) {
+        primitiveMap[key] = buf
+        while (primitiveMap.size > MAX_PRIMITIVE_SETS) {
+            val eldest = primitiveMap.entries.iterator().next().key
+            primitiveMap.remove(eldest)
+        }
+    }
+
+    fun clearAll() = synchronized(lock) {
+        map.clear()
+        primitiveMap.clear()
+    }
 }
 
 /**
@@ -706,12 +873,17 @@ fun BossRigRenderer(
     val effectiveAnimate = artAnimationsEnabled && !reduceMotion && !lockedSilhouette
     var clockSec by remember { mutableFloatStateOf(0f) }
     var actionProgress by remember { mutableFloatStateOf(1f) }
+    var tapNormX by remember { mutableFloatStateOf(0.5f) }
+    var tapNormY by remember { mutableFloatStateOf(0.5f) }
     var localTrigger by remember { mutableStateOf(0L) }
     var rigCenterRoot by remember { mutableStateOf(Offset.Zero) }
+    val reusableCurvePath = remember { Path() }
 
     // Trigger hit reaction when external Poke/Strike/Focus action increments actionTriggerKey
     LaunchedEffect(actionTriggerKey) {
         if (actionTriggerKey > 0L && !reduceMotion) {
+            tapNormX = 0.5f
+            tapNormY = 0.48f
             actionProgress = 0f
             localTrigger = actionTriggerKey
             burstController.fire(
@@ -736,7 +908,8 @@ fun BossRigRenderer(
                     lastNs = ns
                     if (effectiveAnimate) clockSec = (clockSec + dt) % 120f
                     if (actionProgress < 1f) {
-                        actionProgress = (actionProgress + dt * 2.1f).coerceAtMost(1f)
+                        // ~750ms damped spring-back window (inside 600–900ms Curbox spec)
+                        actionProgress = (actionProgress + dt * 1.33f).coerceAtMost(1f)
                     }
                 }
             }
@@ -751,59 +924,59 @@ fun BossRigRenderer(
                 val p = coords.positionInRoot()
                 rigCenterRoot = Offset(p.x + coords.size.width * 0.5f, p.y + coords.size.height * 0.5f)
             }
-            .then(
-                if (onTapRig != null) {
-                    Modifier.pointerInput(onTapRig, reduceMotion, accentColor) {
-                        detectTapGestures { offset ->
-                            HabitatHaptics.tick(haptics, strong = true, reduceMotion = reduceMotion)
-                            if (!reduceMotion) {
-                                actionProgress = 0f
-                                localTrigger++
-                                val p = rigCenterRoot
-                                burstController.fire(
-                                    rootPosition = Offset(p.x + (offset.x - size.width * 0.5f), p.y + (offset.y - size.height * 0.5f)),
-                                    color = effectiveAccent,
-                                    kind = BurstKind.BOSS_IMPACT,
-                                    mode = tuning.particleBurstMode,
-                                    kinematics = burstKinematicsFor(tuning.paletteStyleMode),
-                                    reduceMotion = reduceMotion,
-                                )
-                            }
-                            onTapRig()
-                        }
+            .pointerInput(onTapRig, reduceMotion, accentColor) {
+                detectTapGestures { offset ->
+                    val w = size.width.coerceAtLeast(1).toFloat()
+                    val h = size.height.coerceAtLeast(1).toFloat()
+                    tapNormX = (offset.x / w).coerceIn(0.05f, 0.95f)
+                    tapNormY = (offset.y / h).coerceIn(0.05f, 0.95f)
+                    HabitatHaptics.tick(haptics, strong = true, reduceMotion = reduceMotion)
+                    if (!reduceMotion) {
+                        actionProgress = 0f
+                        localTrigger++
+                        val p = rigCenterRoot
+                        burstController.fire(
+                            rootPosition = Offset(p.x + (offset.x - w * 0.5f), p.y + (offset.y - h * 0.5f)),
+                            color = effectiveAccent,
+                            kind = BurstKind.BOSS_IMPACT,
+                            mode = tuning.particleBurstMode,
+                            kinematics = burstKinematicsFor(tuning.paletteStyleMode),
+                            reduceMotion = reduceMotion,
+                        )
                     }
-                } else {
-                    Modifier
-                },
-            ),
+                    onTapRig?.invoke()
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         val rawSidePx = with(density) { minOf(maxWidth, maxHeight).toPx() }.toInt().coerceIn(96, 960)
-        val cacheKey = remember(spec.assetKey, rawSidePx / 64, isDark, effectiveColorMode, effectiveAccent.value, lockedSilhouette) {
-            "ST_${spec.assetKey}_${(rawSidePx / 64) * 64}_${if (isDark) "D" else "L"}_${effectiveColorMode.name}_${effectiveAccent.value.toString(16)}_${if (lockedSilhouette) "X" else "O"}"
+        val bucketKey = remember(spec.assetKey, rawSidePx <= 220, rawSidePx <= 520) {
+            val tier = when {
+                rawSidePx <= 220 -> "T"
+                rawSidePx <= 520 -> "H"
+                else -> "F"
+            }
+            "PRIM_${spec.assetKey}_$tier"
         }
-        var layers by remember(cacheKey) { mutableStateOf(BossRigLayerCache.get(cacheKey)) }
+        var primBuffer by remember(bucketKey) { mutableStateOf(BossRigLayerCache.getPrimitives(bucketKey)) }
 
-        LaunchedEffect(cacheKey, density, layoutDirection) {
-            val cached = BossRigLayerCache.get(cacheKey)
+        LaunchedEffect(bucketKey) {
+            val cached = BossRigLayerCache.getPrimitives(bucketKey)
             if (cached != null) {
-                layers = cached
+                primBuffer = cached
                 return@LaunchedEffect
             }
-            val baked = withContext(Dispatchers.Default) {
-                bakeAllStippleLayers(
-                    spec = spec,
-                    sizePx = rawSidePx,
-                    isDark = isDark,
-                    palette = palette,
-                    lockedSilhouette = lockedSilhouette,
-                    density = density,
-                    layoutDirection = layoutDirection,
-                )
+            val built = withContext(Dispatchers.Default) {
+                buildRigPrimitiveBuffer(spec = spec, sidePx = rawSidePx)
             }
-            BossRigLayerCache.put(cacheKey, baked)
-            layers = baked
+            BossRigLayerCache.putPrimitives(bucketKey, built)
+            primBuffer = built
         }
+
+        val alphaMul = if (lockedSilhouette) 0.34f else 1f
+        val inkBase = palette.primaryInk.copy(alpha = palette.primaryInk.alpha * alphaMul)
+        val secBase = palette.secondaryInk.copy(alpha = palette.secondaryInk.alpha * alphaMul)
+        val accBase = (if (lockedSilhouette) palette.primaryInk else palette.accent).copy(alpha = alphaMul)
 
         // Strict 1:1 square container guarantees ZERO aspect distortion across collapse transitions!
         Box(
@@ -811,78 +984,168 @@ fun BossRigRenderer(
                 .aspectRatio(1f)
                 .fillMaxSize(),
         ) {
-            val currentLayers = layers
-            if (currentLayers != null) {
-                for (lt in BossRigLayerType.entries) {
-                    val bmp = currentLayers[lt] ?: continue
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val pose = BossRigMath.evaluateIdlePose(
-                                    archetype = spec.archetype,
-                                    layer = lt,
-                                    timeSec = clockSec,
-                                    amplitude = idleAmplitude,
-                                    reduceMotion = reduceMotion || !artAnimationsEnabled,
-                                    profile = profile,
-                                )
-                                val act = BossRigMath.evaluateActionState(
-                                    progress = actionProgress,
-                                    intensity = hitReactionIntensity,
-                                    reduceMotion = reduceMotion,
-                                )
-                                val splay = when (lt) {
-                                    BossRigLayerType.ARTICULATED_LEFT -> -act.limbSplayDeg
-                                    BossRigLayerType.ARTICULATED_RIGHT -> act.limbSplayDeg
-                                    else -> 0f
-                                }
-                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(pose.pivotX, pose.pivotY)
-                                translationX = (pose.txNorm + act.recoilX) * size.width
-                                translationY = (pose.tyNorm + act.recoilY) * size.height
-                                rotationZ = pose.rotDeg + splay
-                                scaleX = pose.scaleX * act.scalePulse
-                                scaleY = pose.scaleY * act.scalePulse
-                                alpha = pose.alpha
-                            },
-                    ) {
-                        val (dstOff, dstSz) = computeSquareFitPlacement(size.width.toInt(), size.height.toInt())
-                        drawImage(image = bmp, dstOffset = dstOff, dstSize = dstSz)
-                    }
-                }
-            }
+            val buffer = primBuffer
+            if (buffer != null) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val breath = BossRigMath.evaluateBreathingScale(
+                                timeSec = clockSec,
+                                amplitude = idleAmplitude,
+                                reduceMotion = reduceMotion || !artAnimationsEnabled,
+                            )
+                            val act = BossRigMath.evaluateActionState(
+                                progress = actionProgress,
+                                intensity = hitReactionIntensity,
+                                reduceMotion = reduceMotion,
+                            )
+                            translationX = act.recoilX * size.width * 0.45f
+                            translationY = act.recoilY * size.height * 0.45f
+                            scaleX = breath * act.scalePulse
+                            scaleY = breath * act.scalePulse
+                        },
+                ) {
+                    val side = min(size.width, size.height)
+                    val ox = (size.width - side) * 0.5f
+                    val oy = (size.height - side) * 0.5f
+                    val dotScale = (side / 270f).coerceIn(0.65f, 2.3f)
+                    val whisperStroke = (side * 0.0022f).coerceIn(0.75f, 1.45f)
+                    val pokeActive = !reduceMotion && actionProgress < 0.995f
+                    val act = BossRigMath.evaluateActionState(actionProgress, hitReactionIntensity, reduceMotion)
+                    val bodyPose = BossRigMath.evaluateIdlePose(
+                        archetype = spec.archetype,
+                        layer = BossRigLayerType.BODY_ANCHOR,
+                        timeSec = clockSec,
+                        amplitude = idleAmplitude,
+                        reduceMotion = reduceMotion || !artAnimationsEnabled,
+                        profile = profile,
+                    )
 
-            // Dotted shockwave ring & razor rim flash strictly in Draw phase
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val act = BossRigMath.evaluateActionState(actionProgress, hitReactionIntensity, reduceMotion)
-                if (!reduceMotion && act.isActive) {
-                    val cx = size.width * 0.5f
-                    val cy = size.height * 0.5f
-                    if (act.shockwaveProgress < 0.99f) {
-                        val maxR = min(size.width, size.height) * 0.46f
-                        val r = (maxR * act.shockwaveProgress).coerceAtLeast(4f)
-                        val dotCount = 32
-                        val dotR = (2.dp.toPx() * (1f - act.shockwaveProgress * 0.5f)).coerceAtLeast(1f)
-                        val a = (1f - act.shockwaveProgress) * 0.65f
-                        for (i in 0 until dotCount) {
-                            val theta = (i.toFloat() / dotCount) * (2f * PI.toFloat())
+                    // 1. Slow-drifting ambient specks behind boss (8–15 range; GPU-only)
+                    if (!lockedSilhouette) {
+                        for (i in 0 until buffer.ambientCount) {
+                            val phase = clockSec * buffer.ambSpeed[i] + i * 1.7f
+                            val driftX = if (effectiveAnimate) sin(phase) * 0.018f else 0f
+                            val driftY = if (effectiveAnimate) cos(phase * 0.85f) * 0.018f else 0f
+                            val ax = ox + (buffer.ambX[i] + driftX) * side
+                            val ay = oy + (buffer.ambY[i] + driftY) * side
                             drawCircle(
-                                color = effectiveAccent.copy(alpha = a),
-                                radius = dotR,
-                                center = Offset(cx + cos(theta) * r, cy + sin(theta) * r),
+                                color = if (i % 3 == 0) accBase.copy(alpha = 0.28f) else inkBase.copy(alpha = 0.16f),
+                                radius = (buffer.ambRadius[i] * dotScale).coerceIn(0.7f, 2.6f),
+                                center = Offset(ax, ay),
                             )
                         }
                     }
-                    if (act.rimFlashAlpha > 0.01f) {
-                        drawCircle(
-                            color = effectiveAccent.copy(alpha = act.rimFlashAlpha),
-                            radius = min(size.width, size.height) * 0.40f,
-                            center = Offset(cx, cy),
-                            style = Stroke(
-                                width = 1.6.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f), 0f),
-                            ),
+
+                    // 2. Soft recessed core halo
+                    val coreCenter = Offset(ox + spec.coreX * side, oy + spec.coreY * side)
+                    val coreR = side * spec.coreRadius.coerceIn(0.036f, 0.085f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            0f to accBase.copy(alpha = 0.34f),
+                            0.55f to accBase.copy(alpha = 0.10f),
+                            1f to Color.Transparent,
+                            center = coreCenter,
+                            radius = coreR * 2.8f,
+                        ),
+                        radius = coreR * 2.8f,
+                        center = coreCenter,
+                    )
+
+                    // 3. ~10% curving hairline orbital/contour segments (bowing away on poke!)
+                    val slowRot = if (effectiveAnimate) (clockSec * 0.08f * idleAmplitude) else 0f
+                    val cosR = cos(slowRot)
+                    val sinR = sin(slowRot)
+                    for (i in 0 until buffer.curveCount) {
+                        val x0n = 0.5f + (buffer.curveX0[i] - 0.5f) * cosR - (buffer.curveY0[i] - 0.5f) * sinR
+                        val y0n = 0.5f + (buffer.curveX0[i] - 0.5f) * sinR + (buffer.curveY0[i] - 0.5f) * cosR
+                        val cxn = 0.5f + (buffer.curveCX[i] - 0.5f) * cosR - (buffer.curveCY[i] - 0.5f) * sinR
+                        val cyn = 0.5f + (buffer.curveCX[i] - 0.5f) * sinR + (buffer.curveCY[i] - 0.5f) * cosR
+                        val x1n = 0.5f + (buffer.curveX1[i] - 0.5f) * cosR - (buffer.curveY1[i] - 0.5f) * sinR
+                        val y1n = 0.5f + (buffer.curveX1[i] - 0.5f) * sinR + (buffer.curveY1[i] - 0.5f) * cosR
+                        var bdx = 0f
+                        var bdy = 0f
+                        if (pokeActive) {
+                            val d = BossRigMath.evaluatePokeDisplacement(
+                                cxn, cyn, tapNormX, tapNormY, actionProgress, hitReactionIntensity * 1.15f, influenceRadius = 0.34f,
+                            )
+                            bdx = d.first
+                            bdy = d.second
+                        }
+                        reusableCurvePath.reset()
+                        reusableCurvePath.moveTo(ox + x0n * side, oy + y0n * side)
+                        reusableCurvePath.quadraticTo(
+                            ox + (cxn + bdx) * side,
+                            oy + (cyn + bdy) * side,
+                            ox + x1n * side,
+                            oy + y1n * side,
                         )
+                        drawPath(
+                            path = reusableCurvePath,
+                            color = if (buffer.curveIsAccent[i]) accBase.copy(alpha = 0.38f) else secBase.copy(alpha = 0.24f),
+                            style = Stroke(width = whisperStroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        )
+                    }
+
+                    // 4. ~80% sculpted blue-noise dots with live spring-displacement radial dispersion on poke
+                    val sData = buffer.stipple
+                    val bodyTx = bodyPose.txNorm
+                    val bodyTy = bodyPose.tyNorm
+                    for (i in 0 until sData.count) {
+                        val baseXn = sData.x[i] + bodyTx * 0.55f
+                        val baseYn = sData.y[i] + bodyTy * 0.55f
+                        var px = baseXn
+                        var py = baseYn
+                        if (pokeActive) {
+                            val disp = BossRigMath.evaluatePokeDisplacement(
+                                baseXn, baseYn, tapNormX, tapNormY, actionProgress, hitReactionIntensity,
+                            )
+                            px += disp.first
+                            py += disp.second
+                        }
+                        val flag = sData.flags[i].toInt()
+                        val isAccent = (flag and 1) != 0
+                        val isContour = (flag and 2) != 0
+                        val tone = sData.tone[i]
+                        val rad = (sData.radius[i] * dotScale).coerceIn(0.65f, 3.4f)
+                        val color = when {
+                            isAccent -> accBase.copy(alpha = (0.52f + tone * 0.46f).coerceIn(0.36f, 0.96f))
+                            isContour -> inkBase.copy(alpha = (0.50f + tone * 0.44f).coerceIn(0.36f, 0.94f))
+                            else -> inkBase.copy(alpha = (0.24f + tone * 0.64f).coerceIn(0.20f, 0.88f))
+                        }
+                        drawCircle(color = color, radius = rad, center = Offset(ox + px * side, oy + py * side))
+                    }
+
+                    // 5. Dotted shockwave ripple ring & rim flash at exact poke origin
+                    if (pokeActive) {
+                        val originX = ox + tapNormX * side
+                        val originY = oy + tapNormY * side
+                        if (act.shockwaveProgress < 0.99f) {
+                            val r = (side * 0.42f * act.shockwaveProgress).coerceAtLeast(4f)
+                            val dotCount = 28
+                            val dotR = (2.dp.toPx() * (1f - act.shockwaveProgress * 0.45f)).coerceAtLeast(1f)
+                            val a = (1f - act.shockwaveProgress) * 0.68f
+                            for (i in 0 until dotCount) {
+                                val theta = (i.toFloat() / dotCount) * (2f * PI.toFloat())
+                                drawCircle(
+                                    color = effectiveAccent.copy(alpha = a),
+                                    radius = dotR,
+                                    center = Offset(originX + cos(theta) * r, originY + sin(theta) * r),
+                                )
+                            }
+                        }
+                        if (act.rimFlashAlpha > 0.01f) {
+                            drawCircle(
+                                color = effectiveAccent.copy(alpha = act.rimFlashAlpha),
+                                radius = side * 0.40f,
+                                center = Offset(ox + side * 0.5f, oy + side * 0.5f),
+                                style = Stroke(
+                                    width = 1.6.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f), 0f),
+                                ),
+                            )
+                        }
                     }
                 }
             }

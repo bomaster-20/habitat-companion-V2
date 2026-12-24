@@ -166,12 +166,13 @@ fun TimeBankHeroCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(if (compactPreview) 136.dp else 168.dp)
+                        .size(if (compactPreview) 144.dp else 184.dp)
                         .background(
-                            Brush.horizontalGradient(
-                                0f to containerColor.copy(alpha = if (isDark) 0.94f else 0.96f),
-                                0.45f to containerColor.copy(alpha = if (isDark) 0.52f else 0.58f),
-                                1f to Color.Transparent,
+                            Brush.radialGradient(
+                                0f to Color.Transparent,
+                                0.52f to containerColor.copy(alpha = if (isDark) 0.42f else 0.48f),
+                                0.90f to containerColor.copy(alpha = if (isDark) 0.92f else 0.95f),
+                                1f to containerColor,
                             ),
                         ),
                 )
@@ -347,7 +348,7 @@ fun TimeBankHeroCard(
                 // Concise action row: Start Focus + Use Bum | Override
                 if (!compactPreview && (onUseBumTime != null || onStartFocus != null)) {
                     val primaryLabel = if (selectedFocusMinutes != null) {
-                        "Start Focus (${selectedFocusMinutes}m)"
+                        "Start Focus · ${selectedFocusMinutes}m"
                     } else {
                         "Start Focus"
                     }

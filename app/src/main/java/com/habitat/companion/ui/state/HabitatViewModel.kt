@@ -2097,6 +2097,16 @@ class HabitatViewModel(
         _uiState.update { state -> state.copy(frog = FrogQuest(SampleFrogQueue[frogQueueIndex]), frogHpFraction = 1f) }
     }
 
+    /** Assigns an Agenda task or Calendar event directly as today's Frog priority win. */
+    fun setFrogTitle(title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(frog = FrogQuest(clean), frogHpFraction = 1f)
+        }
+        emitSnackbar("Set as today's Frog: $clean")
+    }
+
     fun swapFrog() {
         val current = _uiState.value
         val fee = current.frogSwapFee
@@ -3448,6 +3458,7 @@ class HabitatViewModel(
                 "hideDeclined" -> { needsReload = true; snap.copy(filterHideDeclined = value) }
                 "showHidden" -> snap.copy(showHiddenCalendars = value)
                 "writeTasksToCalendar" -> snap.copy(writeTasksToCalendar = value)
+                "hideAccountEmails" -> snap.copy(hideAccountEmails = value)
                 else -> snap
             }
             prefsToSave = agendaController.buildPrefsFromSnapshot(nextSnap)

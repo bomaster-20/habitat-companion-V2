@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PushPin
@@ -543,6 +544,12 @@ fun AgendaInspectorContent(
                     Text(if (task.proofRequired) "AI Proof: ON" else "AI Proof: OFF")
                 }
 
+                OutlinedButton(onClick = { viewModel.setFrogTitle(task.title); onClose?.invoke() }) {
+                    Icon(Icons.Rounded.Flag, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Set as Frog")
+                }
+
                 TextButton(
                     onClick = { viewModel.deleteAgendaTask(task); onClose?.invoke() },
                     colors = ButtonDefaults.textButtonColors(contentColor = semantics.danger),
@@ -562,7 +569,12 @@ fun AgendaInspectorContent(
                 OutlinedButton(onClick = { viewModel.pinCalendarEventAsTask(event); onClose?.invoke() }) {
                     Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (entry.includedInHabitat) "Unpin" else "Pin Today")
+                    Text(if (entry.includedInHabitat) "Pinned to Home" else "Pin to Home")
+                }
+                OutlinedButton(onClick = { viewModel.setFrogTitle(event.title); onClose?.invoke() }) {
+                    Icon(Icons.Rounded.Flag, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Set as Frog")
                 }
                 OutlinedButton(onClick = { viewModel.markCalendarEventAttended(event); onClose?.invoke() }) {
                     Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -578,7 +590,9 @@ fun AgendaInspectorContent(
                     onClick = {
                         val uri = ContentUris.withAppendedId(CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build(), event.startMs.coerceAtLeast(System.currentTimeMillis()))
                         val intent = Intent(Intent.ACTION_VIEW).setData(uri)
-                        runCatching { context.startActivity(intent) }
+                        runCatching { context.startActivity(intent) }.onFailure {
+                            viewModel.emitSnackbar("No Calendar app found to open this event.")
+                        }
                     },
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -586,6 +600,11 @@ fun AgendaInspectorContent(
                     Text("Open in Calendar")
                 }
             }
+            Text(
+                text = "Pin to Home keeps this calendar event in your Home Focus queue for today (never edits your device calendar).",
+                style = MaterialTheme.typography.labelSmall,
+                color = semantics.mutedCaption,
+            )
         }
         Spacer(Modifier.height(8.dp))
     }

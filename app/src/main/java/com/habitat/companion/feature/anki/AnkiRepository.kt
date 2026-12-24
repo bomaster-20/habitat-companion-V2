@@ -48,6 +48,9 @@ class AnkiRepository(private val context: Context) {
     private val _focusBaselineReviewed = MutableStateFlow(prefs.getInt(KEY_FOCUS_BASELINE_REVIEWED, 0))
     val focusBaselineReviewed: StateFlow<Int> = _focusBaselineReviewed.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
     fun isAnkiInstalled(): Boolean = runCatching {
         context.packageManager.getPackageInfo(AnkiContract.PACKAGE_NAME, 0)
         true
@@ -59,27 +62,29 @@ class AnkiRepository(private val context: Context) {
             AnkiContract.READ_WRITE_DATABASE_PERMISSION,
         ) == PackageManager.PERMISSION_GRANTED
 
-    /** Re-checks installation, permission, decks, and `rated:1` reviewed count. */
+    /** Re-checks installation, permission, decks, and `rated:1` reviewed count without flashing `0` during refresh. */
     suspend fun refresh(): AnkiAccessState = withContext(Dispatchers.IO) {
-        if (!isAnkiInstalled()) {
-            _accessState.value = AnkiAccessState.NOT_INSTALLED
-            _decks.value = emptyList()
-            _reviewedToday.value = 0
-            _errorMessage.value = null
-            return@withContext AnkiAccessState.NOT_INSTALLED
-        }
-        if (!hasAnkiPermission()) {
-            _accessState.value = AnkiAccessState.PERMISSION_REQUIRED
-            _decks.value = emptyList()
-            _reviewedToday.value = 0
-            _errorMessage.value = null
-            return@withContext AnkiAccessState.PERMISSION_REQUIRED
-        }
+        _isRefreshing.value = true
         try {
+            if (!isAnkiInstalled()) {
+                _accessState.value = AnkiAccessState.NOT_INSTALLED
+                _decks.value = emptyList()
+                _reviewedToday.value = 0
+                _errorMessage.value = null
+                return@withContext AnkiAccessState.NOT_INSTALLED
+            }
+            if (!hasAnkiPermission()) {
+                _accessState.value = AnkiAccessState.PERMISSION_REQUIRED
+                _errorMessage.value = null
+                return@withContext AnkiAccessState.PERMISSION_REQUIRED
+            }
             val loadedDecks = queryDecks()
             val reviewed = queryNotesCount(AnkiVerifierEngine.buildReviewedTodayQuery(null))
             val now = System.currentTimeMillis()
-            _decks.value = loadedDecks
+            // Anti-flicker: preserve last non-empty snapshot if provider temporarily returns empty while connected
+            if (loadedDecks.isNotEmpty() || _decks.value.isEmpty()) {
+                _decks.value = loadedDecks
+            }
             _reviewedToday.value = reviewed
             _lastSyncedAtMs.value = now
             prefs.edit().putLong(KEY_LAST_SYNCED_MS, now).apply()
@@ -97,6 +102,8 @@ class AnkiRepository(private val context: Context) {
             _errorMessage.value = t.message ?: t.javaClass.simpleName
             HabitatDiag.log("ANKI", "refresh error: ${t.javaClass.simpleName}: ${t.message}")
             AnkiAccessState.READ_ERROR
+        } finally {
+            _isRefreshing.value = false
         }
     }
 
@@ -115,6 +122,34 @@ class AnkiRepository(private val context: Context) {
             }
             current.copy(trackedDeckIds = updated)
         }
+    }
+
+    /** Bulk-tracks or untracks an entire `::` deck group cleanly in one persisted update. */
+    fun setTrackedDecks(deckIds: Collection<Long>, tracked: Boolean) {
+        if (deckIds.isEmpty()) return
+        updatePrefs { current ->
+            val updated = if (tracked) {
+                current.trackedDeckIds + deckIds
+            } else {
+                current.trackedDeckIds - deckIds.toSet()
+            }
+            current.copy(trackedDeckIds = updated)
+        }
+    }
+
+    fun toggleCollapsedGroup(groupPath: String) {
+        updatePrefs { current ->
+            val updated = if (groupPath in current.collapsedGroupPaths) {
+                current.collapsedGroupPaths - groupPath
+            } else {
+                current.collapsedGroupPaths + groupPath
+            }
+            current.copy(collapsedGroupPaths = updated)
+        }
+    }
+
+    fun setCollapsedGroups(paths: Set<String>) {
+        updatePrefs { current -> current.copy(collapsedGroupPaths = paths) }
     }
 
     fun captureFocusBaseline() {
@@ -316,6 +351,7 @@ class AnkiRepository(private val context: Context) {
             bumMinutesPerStage2Clear = prefs.getInt(KEY_BUM_PER_STAGE2_CLEAR, 10).coerceIn(0, 120),
             goldPerVerify = prefs.getInt(KEY_GOLD_PER_VERIFY, 15).coerceIn(0, 200),
             xpPerVerify = prefs.getInt(KEY_XP_PER_VERIFY, 35).coerceIn(0, 500),
+            collapsedGroupPaths = prefs.getStringSet(KEY_COLLAPSED_GROUPS, emptySet()).orEmpty().toSet(),
         )
     }
 
@@ -331,6 +367,7 @@ class AnkiRepository(private val context: Context) {
             .putInt(KEY_BUM_PER_STAGE2_CLEAR, state.bumMinutesPerStage2Clear)
             .putInt(KEY_GOLD_PER_VERIFY, state.goldPerVerify)
             .putInt(KEY_XP_PER_VERIFY, state.xpPerVerify)
+            .putStringSet(KEY_COLLAPSED_GROUPS, state.collapsedGroupPaths.toSet())
             .apply()
     }
 
@@ -417,5 +454,6 @@ class AnkiRepository(private val context: Context) {
         private const val KEY_LAST_SYNCED_MS = "last_synced_ms"
         private const val KEY_LAST_SNAPSHOT_JSON = "last_snapshot_json"
         private const val KEY_FOCUS_BASELINE_REVIEWED = "focus_baseline_reviewed"
+        private const val KEY_COLLAPSED_GROUPS = "collapsed_group_paths"
     }
 }

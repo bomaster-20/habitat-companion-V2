@@ -27,6 +27,7 @@ import java.io.DataInputStream
 import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.Inet4Address
+import java.net.NetworkInterface
 import java.net.NoRouteToHostException
 import java.net.ServerSocket
 import java.net.Socket
@@ -35,6 +36,7 @@ import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.delay
 
 @Serializable
 private data class LanHealthResponse(
@@ -81,9 +83,12 @@ class LanSyncEngine(
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
+    private var scanCountdownJob: Job? = null
+    private var scanRemainingSec: Int = 0
     private var regListener: NsdManager.RegistrationListener? = null
     private var discListener: NsdManager.DiscoveryListener? = null
     private var localPort: Int = 0
+    private var localIp: String = ""
     private var registeredServiceName: String = ""
 
     fun refreshPairedPeers() {
@@ -97,13 +102,13 @@ class LanSyncEngine(
         )
     }
 
-    /** Starts the encrypted LAN server & `_habitat-sync._tcp.` NSD discovery if on Wi-Fi/Ethernet. */
+    /** Starts the encrypted LAN server on deterministic port 47821 & `_habitat-sync._tcp.` discovery if on Wi-Fi. */
     fun startIfOnWifi() {
         if (!isOnWifi()) {
             stop()
             publishSnapshot(
                 state = LanTransportState.NO_WIFI,
-                statusDetail = "LAN sync waits for Wi-Fi · Drive & SAF work anywhere",
+                statusDetail = "Waiting for Wi-Fi · Cloud Sync & Folder Sync work everywhere",
             )
             return
         }
@@ -113,27 +118,124 @@ class LanSyncEngine(
         }
         synchronized(lifecycleLock) {
             try {
-                val sock = ServerSocket(0)
+                // Deterministic fixed port so UI never flashes changing ephemeral numbers.
+                val sock = try {
+                    ServerSocket(DEFAULT_LAN_SYNC_PORT).also { it.reuseAddress = true }
+                } catch (_: java.net.BindException) {
+                    ServerSocket(DEFAULT_LAN_SYNC_PORT + 1).also { it.reuseAddress = true }
+                }
                 serverSocket = sock
                 localPort = sock.localPort
+                localIp = getLocalIpv4Address()
                 acceptJob = ioScope.launch { acceptLoop(sock) }
                 registerNsdService(localPort)
                 startNsdDiscovery()
+                startScanCountdown()
+                val endpoint = if (localIp.isNotBlank()) "$localIp:$localPort" else ":$localPort"
                 publishSnapshot(
                     state = LanTransportState.DISCOVERING,
-                    statusDetail = "Scanning Wi-Fi (_habitat-sync._tcp. :$localPort)…",
+                    statusDetail = "Scanning… ${SCAN_WINDOW_SECONDS}s left · Listening on $endpoint",
                 )
-                HabitatDiag.log("LAN", "Started _habitat-sync._tcp. on port=$localPort")
+                HabitatDiag.log("LAN", "Started _habitat-sync._tcp. on $endpoint")
             } catch (t: Throwable) {
                 HabitatDiag.log("LAN", "Start failed: ${t.javaClass.simpleName}: ${t.message}")
                 stopLocked()
                 publishSnapshot(
                     state = LanTransportState.ISOLATED_OR_UNAVAILABLE,
-                    statusDetail = "LAN unavailable (${t.javaClass.simpleName}) · Drive/SAF active",
+                    statusDetail = "LAN unavailable (${t.javaClass.simpleName}) · Try manual IP:Port or Cloud Sync",
                 )
             }
         }
     }
+
+    private fun startScanCountdown() {
+        scanCountdownJob?.cancel()
+        scanRemainingSec = SCAN_WINDOW_SECONDS
+        scanCountdownJob = ioScope.launch {
+            while (scanRemainingSec > 0 && running.get()) {
+                delay(1_000L)
+                scanRemainingSec = (scanRemainingSec - 1).coerceAtLeast(0)
+                if (_snapshot.value.state == LanTransportState.DISCOVERING) {
+                    val endpoint = if (localIp.isNotBlank()) "$localIp:$localPort" else ":$localPort"
+                    val detail = if (scanRemainingSec > 0) {
+                        "Scanning… ${scanRemainingSec}s left · Listening on $endpoint"
+                    } else {
+                        "No nearby peer replied yet · Enter IP:Port manually or use Cloud Sync"
+                    }
+                    publishSnapshot(LanTransportState.DISCOVERING, detail)
+                }
+            }
+        }
+    }
+
+    /** Manually probes a peer by `IP:Port` when routers block mDNS / multicast discovery. */
+    suspend fun connectManualPeer(rawHostPort: String): Result<LanDiscoveredPeer> = withContext(Dispatchers.IO) {
+        val parsed = parseManualHostPort(rawHostPort, defaultPort = DEFAULT_LAN_SYNC_PORT)
+            ?: return@withContext Result.failure(
+                IllegalArgumentException("Enter a valid address like 192.168.1.42:$DEFAULT_LAN_SYNC_PORT"),
+            )
+        try {
+            val conn = (URL("http://${parsed.host}:${parsed.port}/health").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+            }
+            try {
+                if (conn.responseCode !in 200..299) {
+                    return@withContext Result.failure(
+                        IllegalStateException("Device replied with HTTP ${conn.responseCode}. Check IP & port."),
+                    )
+                }
+                val body = conn.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+                val health = json.decodeFromString(LanHealthResponse.serializer(), body)
+                if (health.deviceId == prefsStore.deviceId) {
+                    return@withContext Result.failure(
+                        IllegalArgumentException("That address points to this device."),
+                    )
+                }
+                val paired = prefsStore.getPairedLanPeer(health.deviceId) != null
+                val key = "manual-${health.deviceId.take(8)}"
+                val peer = LanDiscoveredPeer(
+                    serviceName = key,
+                    deviceId = health.deviceId,
+                    deviceLabel = health.deviceLabel.ifBlank { parsed.host },
+                    host = parsed.host,
+                    port = parsed.port,
+                    isPaired = paired,
+                    lastSeenMs = System.currentTimeMillis(),
+                )
+                discoveredMap[key] = peer
+                publishSnapshot(
+                    state = LanTransportState.PEERS_FOUND,
+                    statusDetail = "Connected to ${peer.deviceLabel} (${peer.host}:${peer.port})",
+                )
+                Result.success(peer)
+            } finally {
+                conn.disconnect()
+            }
+        } catch (t: Throwable) {
+            val msg = if (isIsolationOrReachabilityError(t)) {
+                "Your Wi-Fi router may be blocking device-to-device discovery (AP isolation). Try Cloud Sync or confirm both devices are on the same network."
+            } else {
+                "Could not reach ${parsed.host}:${parsed.port} (${t.javaClass.simpleName})."
+            }
+            publishSnapshot(LanTransportState.ISOLATED_OR_UNAVAILABLE, msg)
+            Result.failure(IllegalStateException(msg, t))
+        }
+    }
+
+    /** Best-effort local LAN IPv4 address for display inside the pairing tab & QR payload. */
+    fun getLocalIpv4Address(): String = runCatching {
+        NetworkInterface.getNetworkInterfaces()?.toList()?.forEach { iface ->
+            if (!iface.isUp || iface.isLoopback) return@forEach
+            iface.inetAddresses?.toList()?.forEach { addr ->
+                if (addr is Inet4Address && !addr.isLoopbackAddress && addr.isSiteLocalAddress) {
+                    return@runCatching addr.hostAddress.orEmpty()
+                }
+            }
+        }
+        ""
+    }.getOrDefault("")
 
     /** Releases all NSD listeners, registrations, and the local server socket cleanly. */
     fun stop() {
@@ -156,11 +258,15 @@ class LanSyncEngine(
 
     private fun stopLocked() {
         running.set(false)
+        scanCountdownJob?.cancel()
+        scanCountdownJob = null
+        scanRemainingSec = 0
         acceptJob?.cancel()
         acceptJob = null
         runCatching { serverSocket?.close() }
         serverSocket = null
         localPort = 0
+        localIp = ""
 
         val mgr = nsdManager
         regListener?.let { l -> runCatching { mgr?.unregisterService(l) } }
@@ -619,6 +725,8 @@ class LanSyncEngine(
         _snapshot.value = LanSyncSnapshot(
             state = state,
             port = localPort,
+            localIp = localIp,
+            scanRemainingSeconds = scanRemainingSec,
             statusDetail = statusDetail,
             discoveredPeers = peers,
             pairedPeers = paired,
@@ -631,6 +739,7 @@ class LanSyncEngine(
 
     companion object {
         const val SERVICE_TYPE = "_habitat-sync._tcp."
+        private const val SCAN_WINDOW_SECONDS = 45
         private const val CONNECT_TIMEOUT_MS = 3_000
         private const val READ_TIMEOUT_MS = 8_000
         private const val SOCKET_TIMEOUT_MS = 8_000

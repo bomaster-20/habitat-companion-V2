@@ -81,6 +81,7 @@ class AgendaController(
         writeTasksToCalendar = snap.writeTasksToCalendar,
         defaultWriteCalendarKey = snap.defaultWriteCalendarKey,
         completionBehavior = snap.completionBehavior,
+        hideAccountEmails = snap.hideAccountEmails,
     )
 
     suspend fun loadAllTasks(): List<UnifiedTaskItem> = withContext(Dispatchers.IO) {

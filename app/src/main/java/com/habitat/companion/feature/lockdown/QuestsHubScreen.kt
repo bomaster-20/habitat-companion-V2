@@ -24,20 +24,30 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.UnfoldLess
+import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import com.habitat.companion.ui.components.HabitatProgressBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,10 +63,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitat.companion.feature.anki.AnkiAccessState
+import com.habitat.companion.feature.anki.AnkiDeckFilter
 import com.habitat.companion.feature.anki.AnkiDeckInfo
+import com.habitat.companion.feature.anki.AnkiDeckTreeNode
 import com.habitat.companion.feature.anki.AnkiPrefsState
 import com.habitat.companion.feature.anki.AnkiVerificationMode
 import com.habitat.companion.feature.anki.AnkiVerificationSnapshot
+import com.habitat.companion.feature.anki.ankiDeckCountLabel
+import com.habitat.companion.feature.anki.buildAnkiDeckTree
+import com.habitat.companion.feature.anki.filterAnkiDecks
 import com.habitat.companion.feature.proofs.EndOfUnitBlockState
 import com.habitat.companion.feature.proofs.EndOfUnitProofMode
 import com.habitat.companion.ui.state.HabitatUiState
@@ -232,6 +247,9 @@ fun QuestsHubScreen(
                     onRequestPermission = onRequestAnkiPermission,
                     onRefresh = { viewModel.refreshAnki() },
                     onToggleDeck = { deckId -> viewModel.ankiRepository?.toggleTrackedDeck(deckId) },
+                    onSetTrackedDecks = { ids, tracked -> viewModel.ankiRepository?.setTrackedDecks(ids, tracked) },
+                    onToggleCollapsedGroup = { path -> viewModel.ankiRepository?.toggleCollapsedGroup(path) },
+                    onSetCollapsedGroups = { paths -> viewModel.ankiRepository?.setCollapsedGroups(paths) },
                     onUpdatePrefs = { transform -> viewModel.ankiRepository?.updatePrefs(transform) },
                     onVerifyAndClaim = { viewModel.verifyAnkiTwoStageAndClaim() },
                 )
@@ -413,13 +431,45 @@ private fun AnkiTabContent(
     onRequestPermission: () -> Unit,
     onRefresh: () -> Unit,
     onToggleDeck: (Long) -> Unit,
+    onSetTrackedDecks: (Collection<Long>, Boolean) -> Unit,
+    onToggleCollapsedGroup: (String) -> Unit,
+    onSetCollapsedGroups: (Set<String>) -> Unit,
     onUpdatePrefs: ((AnkiPrefsState) -> AnkiPrefsState) -> Unit,
     onVerifyAndClaim: () -> Unit,
 ) {
     val semantics = HabitatTheme.colors
-    val trackedDue = remember(decks, prefs.trackedDeckIds) {
-        decks.filter { it.deckId in prefs.trackedDeckIds }.sumOf { it.dueTotal }
+    var searchQuery by remember { mutableStateOf("") }
+    var activeFilter by remember { mutableStateOf(AnkiDeckFilter.ALL) }
+
+    val trackedDecks = remember(decks, prefs.trackedDeckIds) {
+        decks.filter { it.deckId in prefs.trackedDeckIds }
     }
+    val trackedDue = remember(trackedDecks) {
+        trackedDecks.sumOf { it.dueTotal }
+    }
+    val trackedCount = remember(decks, prefs.trackedDeckIds) {
+        if (decks.isEmpty()) prefs.trackedDeckIds.size else trackedDecks.size
+    }
+    val filteredDecks = remember(decks, prefs.trackedDeckIds, searchQuery, activeFilter) {
+        filterAnkiDecks(decks, prefs.trackedDeckIds, searchQuery, activeFilter)
+    }
+    val deckTree = remember(filteredDecks, prefs.trackedDeckIds) {
+        buildAnkiDeckTree(filteredDecks, prefs.trackedDeckIds)
+    }
+    val allGroupPaths = remember(deckTree) {
+        buildSet {
+            fun collect(nodes: List<AnkiDeckTreeNode>) {
+                nodes.forEach { n ->
+                    if (n.isGroup) {
+                        add(n.path)
+                        collect(n.children)
+                    }
+                }
+            }
+            collect(deckTree)
+        }
+    }
+    val allCollapsed = allGroupPaths.isNotEmpty() && allGroupPaths.all { it in prefs.collapsedGroupPaths }
     val syncLabel = remember(lastSyncedAtMs) {
         if (lastSyncedAtMs <= 0L) "Never synced"
         else "Synced " + DateTimeFormatter.ofPattern("HH:mm").format(
@@ -484,7 +534,6 @@ private fun AnkiTabContent(
                     )
                 }
 
-                // Mode switcher
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AnkiVerificationMode.entries.forEach { mode ->
                         FilterChip(
@@ -496,10 +545,28 @@ private fun AnkiTabContent(
                     }
                 }
 
+                if (trackedCount == 0 && decks.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "0 of ${ankiDeckCountLabel(decks.size)} tracked — select decks below to enable payout.",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(10.dp),
+                        )
+                    }
+                }
+
                 if (prefs.mode == AnkiVerificationMode.DAILY_TARGET) {
                     val ratio = (reviewedToday.toFloat() / prefs.dailyTarget.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
                     Text(
-                        text = "Reviewed Today: $reviewedToday / ${prefs.dailyTarget}",
+                        text = "Reviewed today: $reviewedToday / ${prefs.dailyTarget}",
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum",
@@ -521,15 +588,19 @@ private fun AnkiTabContent(
                     }
                 } else {
                     Text(
-                        text = "$trackedDue due remaining across ${prefs.trackedDeckIds.size} tracked deck(s)",
+                        text = if (trackedCount == 0) {
+                            "No tracked decks selected"
+                        } else {
+                            "$trackedDue due across ${ankiDeckCountLabel(trackedCount)} tracked"
+                        },
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.Bold,
                             fontFeatureSettings = "tnum",
                         ),
                     )
                     Text(
-                        text = "Reviewed today: $reviewedToday cards",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "Reviewed today: $reviewedToday unique notes (rated:1)",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = semantics.mutedCaption,
                     )
                 }
@@ -541,17 +612,17 @@ private fun AnkiTabContent(
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Two-Stage Daily Payout (read-only · empty decks rejected)",
+                            text = "How two-stage payout works",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         )
                         Text(
-                            text = "• Stage 1 (Daily Target ${prefs.dailyTarget}): +${prefs.bumMinutesPerDailyTarget}m  (anki_daily_)\n" +
-                                "• Stage 2 (0 Due across tracked): +${prefs.bumMinutesPerStage2Clear}m extra  (anki_clear_)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = semantics.mutedCaption,
+                            text = "1. Hit ${prefs.dailyTarget} reviewed notes → +${prefs.bumMinutesPerDailyTarget}m\n" +
+                                "2. Clear all due cards in tracked decks → +${prefs.bumMinutesPerStage2Clear}m bonus",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "Habitat rolls over at ${rules.rolloverHour}:00 · AnkiDroid rolls over at ${prefs.rolloverHour}:00. Sync AnkiDroid first if reviewed on PC/tablet. reviewedToday uses rated:1 unique notes (not raw revlog presses).",
+                            text = "Read-only check · empty/suspended-only decks excluded. Rollover: Habitat ${rules.rolloverHour}:00, AnkiDroid ${prefs.rolloverHour}:00.",
                             style = MaterialTheme.typography.labelSmall,
                             color = semantics.mutedCaption,
                         )
@@ -560,12 +631,18 @@ private fun AnkiTabContent(
 
                 Button(
                     onClick = onVerifyAndClaim,
-                    enabled = accessState == AnkiAccessState.CONNECTED,
+                    enabled = accessState == AnkiAccessState.CONNECTED && trackedCount > 0,
                     modifier = Modifier.fillMaxWidth().height(48.dp).testTag("anki_verify_claim_button"),
                 ) {
                     Icon(Icons.Rounded.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Verify Two-Stage (+${prefs.bumMinutesPerDailyTarget}m / +${prefs.bumMinutesPerStage2Clear}m)")
+                    Text(
+                        if (trackedCount > 0) {
+                            "Verify & Claim (+${prefs.bumMinutesPerDailyTarget}m / +${prefs.bumMinutesPerStage2Clear}m)"
+                        } else {
+                            "Select decks to verify"
+                        },
+                    )
                 }
 
                 if (lastSnapshot != null) {
@@ -594,38 +671,194 @@ private fun AnkiTabContent(
         }
     }
 
-    val deckCard: @Composable (AnkiDeckInfo) -> Unit = { deck ->
-        val checked = deck.deckId in prefs.trackedDeckIds
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = semantics.cardElevated,
-            border = BorderStroke(
-                0.75.dp,
-                if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else semantics.subtleBorder,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onToggleDeck(deck.deckId) },
-        ) {
+    val controlsHeader: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(checked = checked, onCheckedChange = { onToggleDeck(deck.deckId) })
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = deck.name,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "New ${deck.newCount} · Learn ${deck.learnCount} · Rev ${deck.reviewCount}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = semantics.mutedCaption,
-                    )
+                Text(
+                    text = if (decks.isEmpty()) {
+                        "Deck Explorer"
+                    } else {
+                        "${trackedCount} of ${ankiDeckCountLabel(decks.size)} tracked"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = semantics.mutedCaption,
+                )
+                if (allGroupPaths.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            onSetCollapsedGroups(if (allCollapsed) emptySet() else allGroupPaths)
+                        },
+                        modifier = Modifier.height(48.dp).testTag("anki_expand_collapse_all"),
+                    ) {
+                        Icon(
+                            imageVector = if (allCollapsed) Icons.Rounded.UnfoldMore else Icons.Rounded.UnfoldLess,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (allCollapsed) "Expand all" else "Collapse all")
+                    }
                 }
-                PayoutPill("${deck.dueTotal} due")
+            }
+
+            if (decks.isNotEmpty()) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search decks…") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = "Search decks") },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("anki_deck_search_input"),
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AnkiDeckFilter.entries.forEach { filter ->
+                        FilterChip(
+                            selected = activeFilter == filter,
+                            onClick = { activeFilter = filter },
+                            label = { Text(filter.label) },
+                            modifier = Modifier.height(48.dp).testTag("anki_filter_${filter.name.lowercase()}"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val flattenedRows = remember(deckTree, prefs.collapsedGroupPaths, searchQuery) {
+        val out = mutableListOf<Pair<AnkiDeckTreeNode, Boolean>>()
+        val autoExpand = searchQuery.isNotBlank()
+        fun walk(nodes: List<AnkiDeckTreeNode>) {
+            nodes.forEach { node ->
+                val isCollapsed = !autoExpand && node.isGroup && node.path in prefs.collapsedGroupPaths
+                out.add(node to isCollapsed)
+                if (node.isGroup && !isCollapsed) {
+                    walk(node.children)
+                }
+            }
+        }
+        walk(deckTree)
+        out
+    }
+
+    val treeRow: @Composable (AnkiDeckTreeNode, Boolean) -> Unit = { node, isCollapsed ->
+        val indent = (node.depth * 14).dp
+        if (node.isGroup) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = semantics.cardHighest,
+                border = BorderStroke(
+                    0.75.dp,
+                    if (node.allTracked) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else semantics.subtleBorder,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = indent)
+                    .clickable { onToggleCollapsedGroup(node.path) }
+                    .testTag("anki_group_${node.path.replace("::", "_")}"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isCollapsed) Icons.Rounded.ExpandMore else Icons.Rounded.ExpandLess,
+                        contentDescription = if (isCollapsed) "Expand group" else "Collapse group",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Folder,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = node.segmentLabel,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${node.trackedCount}/${ankiDeckCountLabel(node.totalLeafCount)} tracked · ${node.dueTotal} due",
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = semantics.mutedCaption,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    TextButton(
+                        onClick = { onSetTrackedDecks(node.memberDeckIds, !node.allTracked) },
+                        modifier = Modifier.height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text(
+                            text = if (node.allTracked) "Untrack group" else "Track group",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        } else {
+            val deck = node.leafDeck
+            if (deck != null) {
+                val checked = deck.deckId in prefs.trackedDeckIds
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = semantics.cardElevated,
+                    border = BorderStroke(
+                        0.75.dp,
+                        if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else semantics.subtleBorder,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = indent)
+                        .clickable { onToggleDeck(deck.deckId) }
+                        .testTag("anki_deck_${deck.deckId}"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = checked, onCheckedChange = { onToggleDeck(deck.deckId) })
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = node.segmentLabel,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "New ${deck.newCount} · Learn ${deck.learnCount} · Rev ${deck.reviewCount}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = semantics.mutedCaption,
+                            )
+                        }
+                        PayoutPill("${deck.dueTotal} due")
+                    }
+                }
             }
         }
     }
@@ -652,24 +885,29 @@ private fun AnkiTabContent(
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item(key = "anki_decks_hdr", contentType = "section_header") {
-                    Text(
-                        text = "Tracked Decks (check decks you must clear)",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = semantics.mutedCaption,
-                    )
+                item(key = "anki_decks_controls", contentType = "section_header") {
+                    controlsHeader()
                 }
-                if (decks.isEmpty()) {
+                if (flattenedRows.isEmpty()) {
                     item(key = "anki_decks_empty", contentType = "empty_state") {
                         Text(
-                            text = "No decks loaded yet. Connect AnkiDroid above and tap Refresh.",
+                            text = if (decks.isEmpty()) {
+                                "No decks loaded yet. Connect AnkiDroid above and tap Refresh."
+                            } else {
+                                "No decks match this search or filter."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = semantics.mutedCaption,
+                            modifier = Modifier.padding(vertical = 16.dp),
                         )
                     }
                 } else {
-                    items(decks, key = { it.deckId }, contentType = { "anki_deck" }) { deck ->
-                        deckCard(deck)
+                    items(
+                        items = flattenedRows,
+                        key = { (node, _) -> if (node.isGroup) "grp_${node.path}" else "deck_${node.leafDeck?.deckId ?: node.path}" },
+                        contentType = { (node, _) -> if (node.isGroup) "anki_group" else "anki_deck" },
+                    ) { (node, collapsed) ->
+                        treeRow(node, collapsed)
                     }
                 }
             }
@@ -686,24 +924,27 @@ private fun AnkiTabContent(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "anki_summary_panel", contentType = "anki_summary") { summaryPanel() }
-            item(key = "anki_decks_hdr", contentType = "section_header") {
-                Text(
-                    text = "Tracked Decks",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = semantics.mutedCaption,
-                )
-            }
-            if (decks.isEmpty()) {
+            item(key = "anki_decks_controls", contentType = "section_header") { controlsHeader() }
+            if (flattenedRows.isEmpty()) {
                 item(key = "anki_decks_empty", contentType = "empty_state") {
                     Text(
-                        text = "No decks loaded yet. Connect AnkiDroid above and tap Refresh.",
+                        text = if (decks.isEmpty()) {
+                            "No decks loaded yet. Connect AnkiDroid above and tap Refresh."
+                        } else {
+                            "No decks match this search or filter."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = semantics.mutedCaption,
+                        modifier = Modifier.padding(vertical = 16.dp),
                     )
                 }
             } else {
-                items(decks, key = { it.deckId }, contentType = { "anki_deck" }) { deck ->
-                    deckCard(deck)
+                items(
+                    items = flattenedRows,
+                    key = { (node, _) -> if (node.isGroup) "grp_${node.path}" else "deck_${node.leafDeck?.deckId ?: node.path}" },
+                    contentType = { (node, _) -> if (node.isGroup) "anki_group" else "anki_deck" },
+                ) { (node, collapsed) ->
+                    treeRow(node, collapsed)
                 }
             }
         }

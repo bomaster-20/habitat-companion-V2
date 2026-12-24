@@ -1,6 +1,8 @@
 package com.habitat.companion.feature.settings
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,23 +10,32 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
@@ -33,14 +44,22 @@ import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,14 +68,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.documentfile.provider.DocumentFile
+import com.habitat.companion.core.curbox.CurboxClient
+import com.habitat.companion.core.runtime.OemBatteryHelper
 import com.habitat.companion.core.sync.ActivePairingSession
 import com.habitat.companion.core.sync.ConflictAuditKind
 import com.habitat.companion.core.sync.ConflictAuditRecord
+import com.habitat.companion.core.sync.DEFAULT_LAN_SYNC_PORT
 import com.habitat.companion.core.sync.DeviceHeartbeat
 import com.habitat.companion.core.sync.LanDiscoveredPeer
 import com.habitat.companion.core.sync.LanPairedPeer
@@ -68,14 +97,17 @@ import com.habitat.companion.core.sync.LogicalLockTier
 import com.habitat.companion.core.sync.PairingKeyVault
 import com.habitat.companion.core.sync.PairingVaultBlob
 import com.habitat.companion.core.sync.SyncCategoryToggles
+import com.habitat.companion.core.sync.SyncReceiptEntry
 import com.habitat.companion.core.sync.SyncTransportKind
-import com.habitat.companion.core.runtime.OemBatteryHelper
-import com.habitat.companion.ui.components.HabitatCard
-import com.habitat.companion.ui.components.HabitatPillButton
-import com.habitat.companion.ui.components.SectionHeader
+import com.habitat.companion.core.sync.formatLanPairingQrPayload
 import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTextTokens
 import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.ui.components.HabitatCard
+import com.habitat.companion.ui.components.HabitatDropdownOption
+import com.habitat.companion.ui.components.HabitatDropdownRow
+import com.habitat.companion.ui.components.HabitatPillButton
+import com.habitat.companion.ui.components.SectionHeader
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -179,13 +211,40 @@ fun SyncTransportPickerSection(
         }
 
         if (selected == SyncTransportKind.SAF_FOLDER) {
+            val context = LocalContext.current
+            val folderInfo = remember(safFolderUri) {
+                if (safFolderUri.isNullOrBlank()) null
+                else runCatching {
+                    val doc = DocumentFile.fromTreeUri(context, Uri.parse(safFolderUri))
+                    if (doc != null && doc.exists() && doc.canRead()) {
+                        val stamp = doc.lastModified().takeIf { it > 0L }?.let {
+                            HEARTBEAT_TIME_FMT.format(Date(it))
+                        } ?: "Ready"
+                        Triple(doc.name ?: "Linked folder", true, stamp)
+                    } else {
+                        Triple("Folder unreadable — re-select", false, "Check permissions")
+                    }
+                }.getOrElse { Triple("Folder unreadable — re-select", false, "Permission lost") }
+            }
             HabitatCard(contentPadding = PaddingValues(12.dp)) {
                 Text(
-                    text = if (!safFolderUri.isNullOrBlank()) {
-                        "Folder linked via SAF. SyncThing or Drive sync handles transport while Habitat merges delta files atomically."
+                    text = if (folderInfo != null) {
+                        "${folderInfo.first} · ${if (folderInfo.second) "Readable" else "Needs access"} · ${folderInfo.third}"
                     } else {
-                        "Pick a folder shared between your Galaxy S21 FE and Honor Pad 10 (e.g., via Syncthing)."
+                        "Pick a folder shared between your phone & tablet (e.g., via Syncthing)."
                     },
+                    style = HabitatTextTokens.RowSubtitle.copy(fontWeight = FontWeight.SemiBold),
+                    color = when {
+                        folderInfo == null -> semantics.mutedCaption
+                        folderInfo.second -> semantics.positive
+                        else -> semantics.warning
+                    },
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "1. Install Syncthing on both devices and share one empty folder.\n" +
+                        "2. Point both apps to that same folder below.\n" +
+                        "3. Habitat writes atomic delta files and merges changes safely.",
                     style = HabitatTextTokens.RowSubtitle,
                     color = semantics.mutedCaption,
                 )
@@ -210,11 +269,27 @@ fun RegisteredDevicesSection(
     localDeviceLabel: String,
     localLamportClock: Long,
     devices: List<DeviceHeartbeat>,
+    onRenameLocalDevice: (String) -> Unit = {},
+    onOpenRegisterPair: (() -> Unit)? = null,
 ) {
     val semantics = HabitatTheme.colors
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var draftName by remember(localDeviceLabel) { mutableStateOf(localDeviceLabel) }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeader(title = "REGISTERED DEVICES")
-        // Local device row
+        if (onOpenRegisterPair != null) {
+            HabitatPillButton(
+                onClick = onOpenRegisterPair,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("register_pair_device_button"),
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Register / Pair Device")
+            }
+        }
+        // Local device row with inline Rename pencil
         HabitatCard(
             contentPadding = PaddingValues(12.dp),
             borderTint = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
@@ -241,8 +316,22 @@ fun RegisteredDevicesSection(
                     )
                     Text(
                         text = "id=${localDeviceId.take(8)} · clock=$localLamportClock",
-                        style = HabitatTextTokens.MonoCaption,
+                        style = HabitatTextTokens.MonoCaption.copy(fontFeatureSettings = "tnum"),
                         color = semantics.mutedCaption,
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        draftName = localDeviceLabel
+                        showRenameDialog = true
+                    },
+                    modifier = Modifier.testTag("rename_local_device_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Rename this device",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
                 Box(
@@ -253,42 +342,473 @@ fun RegisteredDevicesSection(
                 )
             }
         }
-        devices.filter { it.deviceId != localDeviceId }.forEach { dev ->
-            val seen = remember(dev.lastSeenMs) {
-                if (dev.lastSeenMs > 0L) HEARTBEAT_TIME_FMT.format(Date(dev.lastSeenMs)) else "Never"
-            }
+        val otherDevices = devices.filter { it.deviceId != localDeviceId }
+        if (otherDevices.isEmpty()) {
             HabitatCard(contentPadding = PaddingValues(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = if (dev.deviceLabel.contains("pad", ignoreCase = true) ||
-                            dev.model.contains("pad", ignoreCase = true)
-                        ) Icons.Rounded.TabletAndroid else Icons.Rounded.PhoneAndroid,
-                        contentDescription = dev.deviceLabel,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = dev.deviceLabel.ifBlank { dev.model },
-                            style = HabitatTextTokens.RowTitle,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                Text(
+                    text = "No paired peer device seen yet. Tap \"Register / Pair Device\" above to connect your phone and tablet.",
+                    style = HabitatTextTokens.RowSubtitle,
+                    color = semantics.mutedCaption,
+                )
+            }
+        } else {
+            otherDevices.forEach { dev ->
+                val seen = remember(dev.lastSeenMs) {
+                    if (dev.lastSeenMs > 0L) HEARTBEAT_TIME_FMT.format(Date(dev.lastSeenMs)) else "Never"
+                }
+                HabitatCard(contentPadding = PaddingValues(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (dev.deviceLabel.contains("pad", ignoreCase = true) ||
+                                dev.model.contains("pad", ignoreCase = true)
+                            ) Icons.Rounded.TabletAndroid else Icons.Rounded.PhoneAndroid,
+                            contentDescription = dev.deviceLabel,
+                            tint = MaterialTheme.colorScheme.primary,
                         )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = dev.deviceLabel.ifBlank { dev.model },
+                                style = HabitatTextTokens.RowTitle,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "$seen · id=${dev.deviceId.take(8)} · clock=${dev.latestLamportClock}",
+                                style = HabitatTextTokens.MonoCaption.copy(fontFeatureSettings = "tnum"),
+                                color = semantics.mutedCaption,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(semantics.positive),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showRenameDialog) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            containerColor = semantics.sheetContainer,
+            title = { Text("Rename This Device") },
+            text = {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it.take(36) },
+                    label = { Text("Friendly name (e.g. Honor Pad 10)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("rename_device_input"),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val cleaned = draftName.trim()
+                        if (cleaned.isNotEmpty()) onRenameLocalDevice(cleaned)
+                        showRenameDialog = false
+                    },
+                    modifier = Modifier.testTag("rename_device_save_button"),
+                ) {
+                    Text("Save", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+/** Human-readable recent sync activity log (never bare `↑ 0 ↓ 1`). */
+@Composable
+fun RecentSyncActivitySection(
+    receipts: List<SyncReceiptEntry>,
+    onClear: () -> Unit,
+) {
+    val semantics = HabitatTheme.colors
+    var expanded by rememberSaveable { mutableStateOf(true) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeader(title = "RECENT SYNC ACTIVITY")
+        HabitatCard(
+            contentPadding = PaddingValues(14.dp),
+            onClick = { expanded = !expanded },
+            modifier = Modifier.testTag("recent_sync_activity_card"),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Sync,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (receipts.isEmpty()) "No sync receipts yet" else "${receipts.size} recent sync event${if (receipts.size == 1) "" else "s"}",
+                        style = HabitatTextTokens.RowTitle,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = receipts.firstOrNull()?.deltaSummary ?: "Tap Sync Now to record your first receipt.",
+                        style = HabitatTextTokens.RowSubtitle,
+                        color = semantics.mutedCaption,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (expanded && receipts.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    receipts.take(8).forEach { entry ->
+                        val stamp = remember(entry.timestampMs) {
+                            HEARTBEAT_TIME_FMT.format(Date(entry.timestampMs))
+                        }
+                        HabitatCard(
+                            containerColor = semantics.cardElevated,
+                            contentPadding = PaddingValues(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (entry.ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = if (entry.ok) semantics.positive else MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = "${entry.transportLabel} · ${entry.peerSummary}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                Text(
+                                    text = stamp,
+                                    style = HabitatTextTokens.MonoCaption.copy(fontFeatureSettings = "tnum"),
+                                    color = semantics.mutedCaption,
+                                )
+                            }
+                            Text(
+                                text = entry.deltaSummary,
+                                style = HabitatTextTokens.RowSubtitle,
+                                color = semantics.mutedCaption,
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onClear,
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("clear_sync_receipts_button"),
+                ) {
+                    Text("Clear Activity Log")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Clean 2-tab **+ Register / Pair Device** dialog:
+ * - Tab 1: **Cloud Sync (Recommended)** — Google Drive `appDataFolder`, `drive.appdata` check, works on Wi-Fi & mobile data.
+ * - Tab 2: **Same Wi-Fi / LAN Pairing** — fixed port `47821`, countdown, 6-digit code + QR matrix Canvas, optional Gemini key transfer, manual `IP:Port`.
+ */
+@Composable
+fun RegisterPairDeviceDialog(
+    localDeviceId: String,
+    localDeviceLabel: String,
+    hasDriveToken: Boolean,
+    driveNeedsAuth: Boolean,
+    registeredDevicesCount: Int,
+    lanSnapshot: LanSyncSnapshot,
+    hasLocalGeminiKey: Boolean,
+    activeSession: ActivePairingSession?,
+    pairingFeedback: String?,
+    isBusy: Boolean,
+    onConnectDrive: () -> Unit,
+    onCreateLanSession: (includeGeminiKey: Boolean) -> Unit,
+    onSendSessionOverLan: (LanDiscoveredPeer, ActivePairingSession) -> Unit,
+    onUploadSessionToDrive: (ActivePairingSession) -> Unit,
+    onConnectManualIp: (String) -> Unit,
+    onRefreshLan: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val semantics = HabitatTheme.colors
+    val clipboard = LocalClipboardManager.current
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var includeGeminiKey by remember(hasLocalGeminiKey) { mutableStateOf(false) }
+    var manualHostPort by rememberSaveable { mutableStateOf("") }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(activeSession) {
+        while (activeSession != null) {
+            nowMs = System.currentTimeMillis()
+            delay(1_000L)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = semantics.sheetContainer,
+        title = { Text("Register / Pair Device") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PrimaryTabRow(selectedTabIndex = selectedTab) {
+                    Tab(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        text = { Text("Cloud Sync") },
+                        modifier = Modifier.testTag("register_tab_cloud"),
+                    )
+                    Tab(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        text = { Text("Same Wi-Fi") },
+                        modifier = Modifier.testTag("register_tab_lan"),
+                    )
+                }
+
+                if (selectedTab == 0) {
+                    Text(
+                        text = "Recommended — works on both Wi-Fi and mobile data with zero router setup.",
+                        style = HabitatTextTokens.RowSubtitle,
+                        color = semantics.mutedCaption,
+                    )
+                    HabitatCard(containerColor = semantics.cardElevated, contentPadding = PaddingValues(12.dp)) {
                         Text(
-                            text = "$seen · id=${dev.deviceId.take(8)} · clock=${dev.latestLamportClock}",
-                            style = HabitatTextTokens.MonoCaption,
+                            text = when {
+                                driveNeedsAuth -> "Re-authorization needed for private drive.appdata scope."
+                                hasDriveToken -> "Google Drive connected · drive.appdata scope active"
+                                else -> "Sign in with Google once to register this device in devices.json."
+                            },
+                            style = HabitatTextTokens.RowTitle,
+                            color = if (driveNeedsAuth) semantics.warning else MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Device registry: $registeredDevicesCount device${if (registeredDevicesCount == 1) "" else "s"} synced via private appDataFolder. Sign in with the same Google account on your other device and both appear automatically.",
+                            style = HabitatTextTokens.RowSubtitle,
                             color = semantics.mutedCaption,
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(semantics.positive),
+                    HabitatPillButton(
+                        onClick = onConnectDrive,
+                        modifier = Modifier.fillMaxWidth().testTag("register_cloud_connect_button"),
+                    ) {
+                        Icon(Icons.Rounded.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(if (hasDriveToken && !driveNeedsAuth) "Refresh Cloud Authorization" else "Connect Google Drive")
+                    }
+                } else {
+                    val endpoint = if (lanSnapshot.localIp.isNotBlank() && lanSnapshot.port > 0) {
+                        "${lanSnapshot.localIp}:${lanSnapshot.port}"
+                    } else {
+                        "Port $DEFAULT_LAN_SYNC_PORT"
+                    }
+                    Text(
+                        text = if (lanSnapshot.scanRemainingSeconds > 0 && lanSnapshot.state == LanTransportState.DISCOVERING) {
+                            "Scanning… ${lanSnapshot.scanRemainingSeconds}s left · This device: $endpoint"
+                        } else {
+                            "Fixed port $DEFAULT_LAN_SYNC_PORT · This device: $endpoint"
+                        },
+                        style = HabitatTextTokens.MonoCaption.copy(fontFeatureSettings = "tnum"),
+                        color = semantics.mutedCaption,
+                    )
+                    if (hasLocalGeminiKey) {
+                        ToggleRow(
+                            title = "Also transfer Gemini API key",
+                            subtitle = "Optional — encrypted inside the 5-minute vault",
+                            checked = includeGeminiKey,
+                            onCheckedChange = { includeGeminiKey = it },
+                        )
+                    }
+                    if (activeSession == null || activeSession.blob.isExpiredAt(nowMs)) {
+                        HabitatPillButton(
+                            onClick = { onCreateLanSession(hasLocalGeminiKey && includeGeminiKey) },
+                            enabled = !isBusy,
+                            modifier = Modifier.fillMaxWidth().testTag("register_lan_generate_code"),
+                        ) {
+                            Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Text("Generate 6-Digit Pairing Code")
+                        }
+                    } else {
+                        val remSec = (activeSession.remainingMsAt(nowMs) / 1000L).coerceAtLeast(0L)
+                        val qrPayload = remember(activeSession.pairingCode, endpoint) {
+                            formatLanPairingQrPayload(
+                                deviceId = localDeviceId,
+                                deviceName = localDeviceLabel,
+                                localIp = lanSnapshot.localIp,
+                                port = lanSnapshot.port.takeIf { it > 0 } ?: DEFAULT_LAN_SYNC_PORT,
+                                code = activeSession.pairingCode,
+                                ttlSeconds = remSec.toInt(),
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = semantics.cardElevated,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = activeSession.pairingCode,
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        fontFamily = HabitatMono,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = "Expires in ${remSec / 60}:${(remSec % 60).toString().padStart(2, '0')} · PBKDF2 + AES-256-GCM",
+                                    style = HabitatTextTokens.MonoCaption.copy(fontFeatureSettings = "tnum"),
+                                    color = semantics.mutedCaption,
+                                )
+                                DeterministicPairingQrCanvas(
+                                    payload = qrPayload,
+                                    fgColor = MaterialTheme.colorScheme.onSurface,
+                                    bgColor = semantics.cardSolid,
+                                    modifier = Modifier.size(128.dp).aspectRatio(1f),
+                                )
+                                TextButton(
+                                    onClick = { clipboard.setText(AnnotatedString(qrPayload)) },
+                                    modifier = Modifier.height(48.dp),
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Copy Pairing Payload")
+                                }
+                                lanSnapshot.discoveredPeers.forEach { peer ->
+                                    HabitatPillButton(
+                                        onClick = { onSendSessionOverLan(peer, activeSession) },
+                                        enabled = !isBusy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text("Send to ${peer.deviceLabel}")
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = { onUploadSessionToDrive(activeSession) },
+                                    enabled = !isBusy,
+                                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                                ) {
+                                    Text("Send via Drive Fallback")
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = manualHostPort,
+                        onValueChange = { manualHostPort = it },
+                        label = { Text("Manual IP:Port (for AP-isolated Wi-Fi)") },
+                        placeholder = { Text("192.168.1.42:$DEFAULT_LAN_SYNC_PORT") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("lan_manual_ip_input"),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onRefreshLan,
+                            modifier = Modifier.weight(1f).height(48.dp),
+                        ) {
+                            Text("Rescan")
+                        }
+                        HabitatPillButton(
+                            onClick = { onConnectManualIp(manualHostPort) },
+                            enabled = manualHostPort.isNotBlank() && !isBusy,
+                            modifier = Modifier.weight(1f).testTag("lan_manual_connect_button"),
+                        ) {
+                            Text("Connect")
+                        }
+                    }
+                    pairingFeedback?.let {
+                        Text(it, style = HabitatTextTokens.RowSubtitle, color = semantics.warning)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Done") }
+        },
+    )
+}
+
+/** Crisp deterministic visual QR-style matrix canvas for the local pairing payload. */
+@Composable
+private fun DeterministicPairingQrCanvas(
+    payload: String,
+    fgColor: Color,
+    bgColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val grid = 21
+    val bits = remember(payload) {
+        val out = BooleanArray(grid * grid)
+        fun markFinder(ox: Int, oy: Int) {
+            for (y in 0 until 7) for (x in 0 until 7) {
+                val border = x == 0 || y == 0 || x == 6 || y == 6
+                val center = x in 2..4 && y in 2..4
+                out[(oy + y) * grid + (ox + x)] = border || center
+            }
+        }
+        markFinder(0, 0)
+        markFinder(grid - 7, 0)
+        markFinder(0, grid - 7)
+        val bytes = payload.toByteArray(Charsets.UTF_8)
+        var h = -3750763034362895579L
+        for (b in bytes) h = (h xor (b.toLong() and 0xFFL)) * 1099511628211L
+        for (y in 0 until grid) {
+            for (x in 0 until grid) {
+                val inTL = x < 8 && y < 8
+                val inTR = x >= grid - 8 && y < 8
+                val inBL = x < 8 && y >= grid - 8
+                if (inTL || inTR || inBL) continue
+                h = (h xor ((y * 31 + x).toLong())) * 6364136223846793005L + 1442695040888963407L
+                out[y * grid + x] = (h and 1L) == 0L
+            }
+        }
+        out
+    }
+    Canvas(modifier = modifier.clip(RoundedCornerShape(8.dp)).background(bgColor).padding(6.dp)) {
+        val cellW = size.width / grid
+        val cellH = size.height / grid
+        for (y in 0 until grid) {
+            for (x in 0 until grid) {
+                if (bits[y * grid + x]) {
+                    drawRect(
+                        color = fgColor,
+                        topLeft = Offset(x * cellW, y * cellH),
+                        size = Size(cellW + 0.5f, cellH + 0.5f),
                     )
                 }
             }
@@ -382,16 +902,34 @@ private fun ToggleRow(
 @Composable
 fun LocalCurboxGroupMapSection(
     groupMap: LocalCurboxGroupMap,
+    availableGroups: List<CurboxClient.BlockGroup> = emptyList(),
+    onRefreshGroups: () -> Unit = {},
     onSave: (LocalCurboxGroupMap) -> Unit,
 ) {
     val semantics = HabitatTheme.colors
     var expanded by remember { mutableStateOf(false) }
+    var showManualFallback by remember { mutableStateOf(false) }
     var activeTier by remember { mutableStateOf(LogicalLockTier.TIER_1) }
     val currentTarget = groupMap.mappings[activeTier.name] ?: LocalCurboxGroupTarget()
     var focusId by remember(activeTier, groupMap) { mutableStateOf(currentTarget.focusGroupId) }
     var appBlockerId by remember(activeTier, groupMap) { mutableStateOf(currentTarget.appBlockerGroupId) }
     var grayscaleId by remember(activeTier, groupMap) { mutableStateOf(currentTarget.grayscaleGroupId) }
     var keywordId by remember(activeTier, groupMap) { mutableStateOf(currentTarget.keywordGroupId) }
+
+    val groupOptions = remember(availableGroups) {
+        buildList {
+            add(HabitatDropdownOption(value = "", label = "Not mapped", subtitle = "Leave blank on this device"))
+            availableGroups.forEach { g ->
+                add(
+                    HabitatDropdownOption(
+                        value = g.id,
+                        label = g.name.ifBlank { g.id },
+                        subtitle = "ID: ${g.id} · ${if (g.isActive) "Active" else "Idle"}",
+                    ),
+                )
+            }
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeader(title = "LOCAL CURBOX GROUP MAP")
@@ -406,12 +944,12 @@ fun LocalCurboxGroupMapSection(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (expanded) "Hide Tier Mappings" else "Map Tier 1 / Tier 2 to Local Curbox IDs",
+                        text = if (expanded) "Hide Tier Mappings" else "Map Tier 1 / Tier 2 to Local Curbox Groups",
                         style = HabitatTextTokens.RowTitle,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Device-local only (${groupMap.mappings.size} tier(s) mapped). Falls back cleanly when a single group is mapped.",
+                        text = "Strictly per-device (${groupMap.mappings.size} tier${if (groupMap.mappings.size == 1) "" else "s"} mapped · ${availableGroups.size} discovered).",
                         style = HabitatTextTokens.RowSubtitle,
                         color = semantics.mutedCaption,
                     )
@@ -420,11 +958,10 @@ fun LocalCurboxGroupMapSection(
             }
             if (expanded) {
                 Spacer(modifier = Modifier.height(10.dp))
-                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                androidx.compose.foundation.layout.FlowRow(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     LogicalLockTier.entries.filter { it != LogicalLockTier.NONE }.forEach { tier ->
                         val isSel = tier == activeTier
@@ -438,39 +975,88 @@ fun LocalCurboxGroupMapSection(
                             Text(tier.label, maxLines = 1, style = MaterialTheme.typography.labelSmall)
                         }
                     }
+                    Spacer(Modifier.weight(1f))
+                    OutlinedButton(
+                        onClick = onRefreshGroups,
+                        modifier = Modifier.height(48.dp).testTag("curbox_refresh_groups_button"),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Curbox groups", modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Refresh", style = MaterialTheme.typography.labelSmall)
+                    }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = focusId,
-                    onValueChange = { focusId = it },
-                    label = { Text("Focus Group ID") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                HabitatDropdownRow(
+                    title = "Focus Group",
+                    subtitle = availableGroups.firstOrNull { it.id == focusId }?.name ?: focusId.ifBlank { "Not mapped" },
+                    options = groupOptions,
+                    selected = focusId,
+                    onSelect = { focusId = it },
+                    testTag = "curbox_map_focus_dropdown",
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = appBlockerId,
-                    onValueChange = { appBlockerId = it },
-                    label = { Text("App Blocker Group ID") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                HabitatDropdownRow(
+                    title = "App Blocker Group",
+                    subtitle = availableGroups.firstOrNull { it.id == appBlockerId }?.name ?: appBlockerId.ifBlank { "Not mapped" },
+                    options = groupOptions,
+                    selected = appBlockerId,
+                    onSelect = { appBlockerId = it },
+                    testTag = "curbox_map_app_blocker_dropdown",
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = grayscaleId,
-                    onValueChange = { grayscaleId = it },
-                    label = { Text("Grayscale Group ID") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                HabitatDropdownRow(
+                    title = "Grayscale Group",
+                    subtitle = availableGroups.firstOrNull { it.id == grayscaleId }?.name ?: grayscaleId.ifBlank { "Not mapped" },
+                    options = groupOptions,
+                    selected = grayscaleId,
+                    onSelect = { grayscaleId = it },
+                    testTag = "curbox_map_grayscale_dropdown",
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = keywordId,
-                    onValueChange = { keywordId = it },
-                    label = { Text("Keyword Group ID") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                HabitatDropdownRow(
+                    title = "Keyword Group",
+                    subtitle = availableGroups.firstOrNull { it.id == keywordId }?.name ?: keywordId.ifBlank { "Not mapped" },
+                    options = groupOptions,
+                    selected = keywordId,
+                    onSelect = { keywordId = it },
+                    testTag = "curbox_map_keyword_dropdown",
                 )
+                TextButton(
+                    onClick = { showManualFallback = !showManualFallback },
+                    modifier = Modifier.height(48.dp),
+                ) {
+                    Text(if (showManualFallback) "Hide manual group ID entry" else "Enter group IDs manually (advanced)")
+                }
+                if (showManualFallback) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = focusId,
+                            onValueChange = { focusId = it },
+                            label = { Text("Focus Group ID") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = appBlockerId,
+                            onValueChange = { appBlockerId = it },
+                            label = { Text("App Blocker Group ID") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = grayscaleId,
+                            onValueChange = { grayscaleId = it },
+                            label = { Text("Grayscale Group ID") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = keywordId,
+                            onValueChange = { keywordId = it },
+                            label = { Text("Keyword Group ID") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 HabitatPillButton(
                     onClick = {

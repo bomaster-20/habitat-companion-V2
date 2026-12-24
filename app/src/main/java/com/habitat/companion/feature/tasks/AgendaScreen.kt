@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -70,7 +72,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -79,6 +83,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.core.app.ActivityCompat
 import com.habitat.companion.feature.tasks.calendar.CalendarAccessState
 import com.habitat.companion.feature.tasks.agenda.AgendaAddEditTaskSheet
@@ -123,6 +130,7 @@ fun AgendaScreen(
     var activeTab by remember { mutableStateOf(AgendaTab.TODAY) }
     var showDateStrip by remember { mutableStateOf(false) }
     var selectedDateFilterIso by remember { mutableStateOf<String?>(null) }
+    var showLegend by remember { mutableStateOf(false) }
 
     var showSourcesSheet by remember { mutableStateOf(false) }
     var showAddEditSheet by remember { mutableStateOf(false) }
@@ -281,8 +289,10 @@ fun AgendaScreen(
                     todayCount = tabCounts[AgendaTab.TODAY] ?: 0,
                     sourcesHealthy = sourcesHealthy,
                     multiSelectMode = multiSelectMode,
+                    showLegend = showLegend,
                     onBack = onDismiss,
                     onOpenSources = { showSourcesSheet = true },
+                    onToggleLegend = { showLegend = !showLegend },
                     onToggleMultiSelect = {
                         multiSelectMode = !multiSelectMode
                         if (!multiSelectMode) selectedTaskIds = emptySet()
@@ -293,7 +303,36 @@ fun AgendaScreen(
                     },
                 )
 
-                // 4-tab bar
+                if (showLegend) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, semantics.subtleBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .testTag("agenda_legend_card"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "Agenda Guide",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            )
+                            Text(
+                                text = "• Pin to Home keeps a calendar event in today's Home Focus queue (read-only on your device calendar).\n" +
+                                    "• Live now / Starts in Xm / Done track timing relative to the NOW divider.\n" +
+                                    "• Tap any item to Start Focus, Set as Frog, or Open in Calendar.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = semantics.mutedCaption,
+                            )
+                        }
+                    }
+                }
+
+                // 4-tab bar + Today jump
                 AgendaTabBar(
                     activeTab = activeTab,
                     tabCounts = tabCounts,
@@ -303,7 +342,46 @@ fun AgendaScreen(
                         if (tab != AgendaTab.UPCOMING) selectedDateFilterIso = null
                     },
                     onToggleDateStrip = { showDateStrip = !showDateStrip },
+                    onJumpToday = {
+                        activeTab = AgendaTab.TODAY
+                        selectedDateFilterIso = null
+                    },
                 )
+
+                // Quick persisted calendar source filter strip
+                if (state.calendarSnapshot.channels.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        state.calendarSnapshot.channels.take(8).forEach { ch ->
+                            FilterChip(
+                                selected = ch.enabled,
+                                onClick = { viewModel.toggleCalendarChannelEnabled(ch.id) },
+                                leadingIcon = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(ch.colorHex).copy(alpha = if (ch.enabled) 1f else 0.4f)),
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = ch.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier.height(40.dp).minimumInteractiveComponentSize(),
+                            )
+                        }
+                    }
+                }
 
                 if (activeTab == AgendaTab.UPCOMING && showDateStrip) {
                     UpcomingDateStrip(
@@ -323,40 +401,45 @@ fun AgendaScreen(
                     MultiSelectActionBar(
                         selectedCount = selectedTaskIds.size,
                         onPinToday = {
+                            val n = selectedTaskIds.size
                             viewModel.bulkUpdateAgendaTasks(
                                 taskIds = selectedTaskIds,
                                 transform = { it.copy(includedInHabitat = true, dueMs = nowMs) },
-                                message = "Pinned ${selectedTaskIds.size} task(s) to Today",
+                                message = "Pinned ${if (n == 1) "1 task" else "$n tasks"} to Home",
                             )
                             selectedTaskIds = emptySet()
                             multiSelectMode = false
                         },
                         onSetRole = { role ->
+                            val n = selectedTaskIds.size
                             viewModel.bulkUpdateAgendaTasks(
                                 taskIds = selectedTaskIds,
                                 transform = { it.copy(assignedRole = role.name) },
-                                message = "Tagged ${selectedTaskIds.size} task(s) as ${role.shortLabel}",
+                                message = "Tagged ${if (n == 1) "1 task" else "$n tasks"} as ${role.shortLabel}",
                             )
                         },
                         onSetDuration = { mins ->
+                            val n = selectedTaskIds.size
                             viewModel.bulkUpdateAgendaTasks(
                                 taskIds = selectedTaskIds,
                                 transform = { it.copy(durationMinutes = mins) },
-                                message = "Set duration to ${mins}m for ${selectedTaskIds.size} task(s)",
+                                message = "Set duration to ${mins}m for ${if (n == 1) "1 task" else "$n tasks"}",
                             )
                         },
                         onRequireProof = {
+                            val n = selectedTaskIds.size
                             viewModel.bulkUpdateAgendaTasks(
                                 taskIds = selectedTaskIds,
                                 transform = { it.copy(proofRequired = true) },
-                                message = "AI proof required on ${selectedTaskIds.size} task(s)",
+                                message = "AI proof required on ${if (n == 1) "1 task" else "$n tasks"}",
                             )
                         },
                         onSkip = {
+                            val n = selectedTaskIds.size
                             viewModel.bulkUpdateAgendaTasks(
                                 taskIds = selectedTaskIds,
                                 transform = { it.copy(status = UnifiedTaskStatus.SKIPPED) },
-                                message = "Skipped ${selectedTaskIds.size} task(s)",
+                                message = "Skipped ${if (n == 1) "1 task" else "$n tasks"}",
                             )
                             selectedTaskIds = emptySet()
                             multiSelectMode = false
@@ -405,6 +488,8 @@ fun AgendaScreen(
                         } else {
                             AgendaSectionsList(
                                 sections = visibleSections,
+                                nowMs = nowMs,
+                                showNowDivider = activeTab == AgendaTab.TODAY,
                                 selectedEntryId = selectedEntryId,
                                 multiSelectMode = multiSelectMode,
                                 selectedTaskIds = selectedTaskIds,
@@ -448,7 +533,7 @@ fun AgendaScreen(
                         )
                         Box(
                             modifier = Modifier
-                                .width(340.dp)
+                                .width(380.dp)
                                 .fillMaxHeight()
                                 .background(MaterialTheme.colorScheme.surfaceContainerLow),
                         ) {
@@ -470,20 +555,16 @@ fun AgendaScreen(
                                     verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CalendarMonth,
-                                        contentDescription = null,
-                                        tint = semantics.mutedCaption,
-                                        modifier = Modifier.size(36.dp),
-                                    )
-                                    Spacer(Modifier.height(10.dp))
+                                    AgendaStippleEmblem(color = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.height(14.dp))
                                     Text(
                                         text = "Select a task or event",
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
+                                    Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = "Details, AI proof, and Focus actions appear here.",
+                                        text = "Start Focus, Pin to Home, Set as Frog, or open in Calendar.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = semantics.mutedCaption,
                                         textAlign = TextAlign.Center,
@@ -545,8 +626,10 @@ private fun AgendaHeaderBar(
     todayCount: Int,
     sourcesHealthy: Boolean,
     multiSelectMode: Boolean,
+    showLegend: Boolean,
     onBack: () -> Unit,
     onOpenSources: () -> Unit,
+    onToggleLegend: () -> Unit,
     onToggleMultiSelect: () -> Unit,
     onAddTask: () -> Unit,
 ) {
@@ -556,7 +639,7 @@ private fun AgendaHeaderBar(
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         IconButton(
             onClick = onBack,
@@ -576,9 +659,20 @@ private fun AgendaHeaderBar(
             )
             Text(
                 text = if (todayCount == 1) "1 item today" else "$todayCount items today",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = semantics.mutedCaption,
                 maxLines = 1,
+            )
+        }
+
+        IconButton(
+            onClick = onToggleLegend,
+            modifier = Modifier.testTag("agenda_help_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = "Agenda legend and help",
+                tint = if (showLegend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
@@ -646,6 +740,7 @@ private fun AgendaTabBar(
     showDateStrip: Boolean,
     onSelectTab: (AgendaTab) -> Unit,
     onToggleDateStrip: () -> Unit,
+    onJumpToday: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -675,6 +770,9 @@ private fun AgendaTabBar(
                 onClick = onToggleDateStrip,
                 label = { Text("14d strip", maxLines = 1) },
             )
+            TextButton(onClick = onJumpToday, modifier = Modifier.height(48.dp)) {
+                Text("Today")
+            }
         }
     }
 }
@@ -741,6 +839,8 @@ private fun UpcomingDateStrip(
 @Composable
 private fun AgendaSectionsList(
     sections: List<AgendaDaySection>,
+    nowMs: Long,
+    showNowDivider: Boolean,
     selectedEntryId: String?,
     multiSelectMode: Boolean,
     selectedTaskIds: Set<String>,
@@ -749,6 +849,7 @@ private fun AgendaSectionsList(
     onTogglePinEvent: (com.habitat.companion.feature.tasks.CalendarEventItem) -> Unit,
 ) {
     val semantics = HabitatTheme.colors
+    var nowDividerRendered = false
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 116.dp),
@@ -764,32 +865,76 @@ private fun AgendaSectionsList(
                     modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
                 )
             }
-            items(
-                items = section.entries,
-                key = { "${section.dateIso}_${it.id}" },
-                contentType = { if (it.isTask) "task_row" else "event_row" },
-            ) { entry ->
-                val isSelected = entry.id == selectedEntryId
-                val task = entry.linkedTask
-                if (task != null && entry.isTask) {
-                    AgendaTaskRow(
-                        entry = entry,
-                        task = task,
-                        isSelected = isSelected,
-                        multiSelectMode = multiSelectMode,
-                        isCheckedForBulk = task.id in selectedTaskIds,
-                        onTap = { onTapEntry(entry) },
-                        onToggleCheck = { onToggleTaskCheck(task) },
-                    )
-                } else {
-                    AgendaEventRow(
-                        entry = entry,
-                        isSelected = isSelected,
-                        onTap = { onTapEntry(entry) },
-                        onTogglePin = {
-                            entry.linkedEvent?.let(onTogglePinEvent)
-                        },
-                    )
+            val nowInsertIdx = if (showNowDivider && !nowDividerRendered && section.dateIso != "overdue") {
+                val firstActive = section.entries.indexOfFirst { entry ->
+                    val ev = entry.linkedEvent
+                    ev != null && ev.endMs >= nowMs
+                }
+                val hasPast = section.entries.any { entry ->
+                    val ev = entry.linkedEvent
+                    ev != null && !ev.isAllDay && ev.endMs in 1L until nowMs
+                }
+                if (firstActive > 0 && hasPast) {
+                    nowDividerRendered = true
+                    firstActive
+                } else -1
+            } else -1
+
+            section.entries.forEachIndexed { idx, entry ->
+                if (idx == nowInsertIdx) {
+                    item(key = "now_divider_${section.dateIso}", contentType = "now_divider") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                            )
+                            Text(
+                                text = "NOW",
+                                style = HabitatTextTokens.MonoCaption.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                            )
+                        }
+                    }
+                }
+                item(
+                    key = "${section.dateIso}_${entry.id}",
+                    contentType = if (entry.isTask) "task_row" else "event_row",
+                ) {
+                    val isSelected = entry.id == selectedEntryId
+                    val task = entry.linkedTask
+                    if (task != null && entry.isTask) {
+                        AgendaTaskRow(
+                            entry = entry,
+                            task = task,
+                            isSelected = isSelected,
+                            multiSelectMode = multiSelectMode,
+                            isCheckedForBulk = task.id in selectedTaskIds,
+                            onTap = { onTapEntry(entry) },
+                            onToggleCheck = { onToggleTaskCheck(task) },
+                        )
+                    } else {
+                        AgendaEventRow(
+                            entry = entry,
+                            nowMs = nowMs,
+                            isSelected = isSelected,
+                            onTap = { onTapEntry(entry) },
+                            onTogglePin = {
+                                entry.linkedEvent?.let(onTogglePinEvent)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -954,29 +1099,50 @@ private fun AgendaTaskRow(
 @Composable
 private fun AgendaEventRow(
     entry: AgendaEntry,
+    nowMs: Long,
     isSelected: Boolean,
     onTap: () -> Unit,
     onTogglePin: () -> Unit,
 ) {
     val semantics = HabitatTheme.colors
     val barColor = if (entry.colorHex != 0L) Color(entry.colorHex) else MaterialTheme.colorScheme.primary
+    val ev = entry.linkedEvent
+    val temporal = if (ev != null) {
+        classifyCalendarEventStatus(ev.startMs, ev.endMs, nowMs, ev.isAllDay)
+    } else {
+        CalendarEventTemporalStatus.UPCOMING
+    }
+    val statusLabel = if (ev != null) {
+        formatRelativeStartLabel(ev.startMs, ev.endMs, nowMs, ev.isAllDay)
+    } else ""
+    val isPast = temporal == CalendarEventTemporalStatus.DONE
+    val isLive = temporal == CalendarEventTemporalStatus.LIVE_NOW
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = if (isSelected) barColor.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = when {
+            isSelected -> barColor.copy(alpha = 0.14f)
+            isLive -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f)
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
+        },
         border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) barColor else semantics.subtleBorder.copy(alpha = 0.6f),
+            width = if (isSelected || isLive) 1.5.dp else 1.dp,
+            color = when {
+                isSelected -> barColor
+                isLive -> MaterialTheme.colorScheme.primary
+                else -> semantics.subtleBorder.copy(alpha = 0.6f)
+            },
         ),
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (isPast && !isSelected) 0.58f else 1f)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onTap),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -984,11 +1150,11 @@ private fun AgendaEventRow(
             Box(
                 modifier = Modifier
                     .width(4.dp)
-                    .height(40.dp)
+                    .height(44.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(barColor),
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = entry.title,
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
@@ -996,26 +1162,66 @@ private fun AgendaEventRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = listOfNotNull(
-                        if (entry.isAllDay) "All day" else entry.timeLabel.takeIf { it.isNotBlank() },
-                        entry.subtitle.takeIf { it.isNotBlank() },
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = semantics.mutedCaption,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = listOfNotNull(
+                            if (entry.isAllDay) "All day" else entry.timeLabel.takeIf { it.isNotBlank() },
+                            if (!entry.isAllDay && entry.durationMinutes > 0) "${entry.durationMinutes}m" else null,
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = semantics.mutedCaption,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (statusLabel.isNotBlank() && statusLabel != "Upcoming" && statusLabel != "All day") {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = when (temporal) {
+                                CalendarEventTemporalStatus.LIVE_NOW -> semantics.positiveContainer
+                                CalendarEventTemporalStatus.DONE -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                CalendarEventTemporalStatus.UPCOMING -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                            },
+                        ) {
+                            Text(
+                                text = statusLabel,
+                                style = HabitatTextTokens.MonoCaption.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = when (temporal) {
+                                    CalendarEventTemporalStatus.LIVE_NOW -> semantics.onPositiveContainer
+                                    CalendarEventTemporalStatus.DONE -> semantics.mutedCaption
+                                    CalendarEventTemporalStatus.UPCOMING -> MaterialTheme.colorScheme.onPrimaryContainer
+                                },
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
             }
-            IconButton(
+            TextButton(
                 onClick = onTogglePin,
-                modifier = Modifier.testTag("agenda_pin_event_${entry.id}"),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("agenda_pin_event_${entry.id}"),
+                contentPadding = PaddingValues(horizontal = 8.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PushPin,
-                    contentDescription = if (entry.includedInHabitat) "Pinned to Focus" else "Pin to Focus",
+                    contentDescription = if (entry.includedInHabitat) "Pinned to Home" else "Pin to Home",
                     tint = if (entry.includedInHabitat) barColor else semantics.mutedCaption,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    text = if (entry.includedInHabitat) "Pinned" else "Pin to Home",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (entry.includedInHabitat) barColor else semantics.mutedCaption,
+                    maxLines = 1,
                 )
             }
         }
@@ -1074,7 +1280,7 @@ private fun MultiSelectActionBar(
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 modifier = Modifier.padding(end = 4.dp),
             )
-            TextButton(onClick = onPinToday, enabled = selectedCount > 0) { Text("Pin Today") }
+            TextButton(onClick = onPinToday, enabled = selectedCount > 0) { Text("Pin to Home") }
             Box {
                 TextButton(onClick = { roleMenuOpen = true }, enabled = selectedCount > 0) { Text("Tag") }
                 DropdownMenu(expanded = roleMenuOpen, onDismissRequest = { roleMenuOpen = false }) {
@@ -1137,7 +1343,7 @@ private fun AgendaEmptyState(
         )
         AgendaEmptyReason.NO_ITEMS_TODAY_HAS_UPCOMING -> Quad(
             "Nothing scheduled for today",
-            "You have $upcomingCount upcoming item(s) waiting in Upcoming.",
+            "You have ${if (upcomingCount == 1) "1 upcoming item" else "$upcomingCount upcoming items"} waiting in Upcoming.",
             "Upcoming ($upcomingCount)",
             onGoUpcoming,
         )
@@ -1162,23 +1368,15 @@ private fun AgendaEmptyState(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            imageVector = when (reason) {
-                AgendaEmptyReason.CALENDAR_PERMISSION_OFF,
-                AgendaEmptyReason.GOOGLE_SETUP_NEEDED,
-                -> Icons.Rounded.Warning
-                else -> Icons.Rounded.CalendarMonth
-            },
-            contentDescription = null,
-            tint = when (reason) {
+        AgendaStippleEmblem(
+            color = when (reason) {
                 AgendaEmptyReason.CALENDAR_PERMISSION_OFF,
                 AgendaEmptyReason.GOOGLE_SETUP_NEEDED,
                 -> semantics.warning
                 else -> MaterialTheme.colorScheme.primary
             },
-            modifier = Modifier.size(40.dp),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -1202,6 +1400,38 @@ private fun AgendaEmptyState(
                     OutlinedButton(onClick = onAddTask) { Text("Add Task") }
                 }
             }
+        }
+    }
+}
+
+/** Quiet ~50-dot stipple ring emblem matching the Curbox-inspired 80/10/10 aesthetic. */
+@Composable
+private fun AgendaStippleEmblem(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(72.dp)) {
+        val cx = size.width * 0.5f
+        val cy = size.height * 0.5f
+        val maxR = size.minDimension * 0.42f
+        val dotCount = 52
+        for (i in 0 until dotCount) {
+            val angle = (i.toFloat() / dotCount) * (2.0 * PI).toFloat()
+            val ringFactor = when (i % 3) {
+                0 -> 1.0f
+                1 -> 0.72f
+                else -> 0.42f
+            }
+            val r = maxR * ringFactor
+            val px = cx + cos(angle) * r
+            val py = cy + sin(angle) * r
+            val dotR = if (i % 5 == 0) 2.2f else 1.4f
+            val alpha = if (ringFactor > 0.9f) 0.72f else if (ringFactor > 0.6f) 0.44f else 0.28f
+            drawCircle(
+                color = color.copy(alpha = alpha),
+                radius = dotR,
+                center = Offset(px, py),
+            )
         }
     }
 }

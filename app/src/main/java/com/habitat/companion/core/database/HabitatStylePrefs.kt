@@ -37,6 +37,7 @@ data class HabitatStyleState(
     val ambientParallaxEnabled: Boolean = false,
     val challengesAndBossesEnabled: Boolean = false,
     val hapticsEnabled: Boolean = true,
+    val subtleClickFeedbackEnabled: Boolean = false,
 ) {
     val isAbyssal: Boolean
         get() = styleMode == HabitatVisualStyleMode.ABYSSAL
@@ -69,7 +70,10 @@ class HabitatStyleStore(context: Context) {
             ambientParallaxEnabled = prefs.getBoolean(KEY_PARALLAX_ENABLED, isAbyssal),
             challengesAndBossesEnabled = prefs.getBoolean(KEY_CHALLENGES_AND_BOSSES, false),
             hapticsEnabled = prefs.getBoolean(KEY_HAPTICS_ENABLED, true),
-        )
+            subtleClickFeedbackEnabled = prefs.getBoolean(KEY_SUBTLE_CLICK_FEEDBACK, false),
+        ).also {
+            com.habitat.companion.core.theme.HabitatFeedback.subtleClickEnabled = it.subtleClickFeedbackEnabled
+        }
     }
 
     private fun persist(next: HabitatStyleState) {
@@ -81,7 +85,9 @@ class HabitatStyleStore(context: Context) {
             .putBoolean(KEY_PARALLAX_ENABLED, next.ambientParallaxEnabled)
             .putBoolean(KEY_CHALLENGES_AND_BOSSES, next.challengesAndBossesEnabled)
             .putBoolean(KEY_HAPTICS_ENABLED, next.hapticsEnabled)
+            .putBoolean(KEY_SUBTLE_CLICK_FEEDBACK, next.subtleClickFeedbackEnabled)
             .apply()
+        com.habitat.companion.core.theme.HabitatFeedback.subtleClickEnabled = next.subtleClickFeedbackEnabled
         _state.value = next
     }
 
@@ -126,6 +132,10 @@ class HabitatStyleStore(context: Context) {
         persist(_state.value.copy(hapticsEnabled = enabled))
     }
 
+    fun setSubtleClickFeedbackEnabled(enabled: Boolean) {
+        persist(_state.value.copy(subtleClickFeedbackEnabled = enabled))
+    }
+
     /** Atomically applies all visual presentation fields synced from a paired peer. */
     fun applySyncedStyle(
         styleMode: HabitatVisualStyleMode,
@@ -162,5 +172,6 @@ class HabitatStyleStore(context: Context) {
         private const val KEY_PARALLAX_ENABLED = "ambient_parallax_enabled"
         private const val KEY_CHALLENGES_AND_BOSSES = "challenges_and_bosses_enabled"
         private const val KEY_HAPTICS_ENABLED = "haptics_enabled"
+        private const val KEY_SUBTLE_CLICK_FEEDBACK = "subtle_click_feedback_enabled"
     }
 }

@@ -4,6 +4,23 @@ All notable changes to Habitat Companion are documented in this file. Format fol
 
 ---
 
+## [Unreleased] — Phase 9: Sync & Device Registration Rebuild, Breathing/Dispersing Boss Art, Anki Accordions, Calendar Overhaul, Focus Tick Ruler & Haptics
+
+### Fixed
+- **Devices & Sync UX + Deterministic LAN Port (`SyncDevicesSections.kt`, `SyncBackupSheet.kt`, `SettingsScreen.kt`, `LanSyncEngine.kt`, `DriveAppDataTransport.kt`, `SyncCoordinator.kt`):** Replaced ephemeral jumping LAN ports with fixed deterministic port `47821`, embedded `SyncDevicesFullContent` directly inside the tablet Settings right pane, added a 2-tab `+ Register / Pair Device` flow (Drive `appDataFolder` `devices.json` registry + LAN QR/6-digit code/manual `IP:Port`), replaced opaque `↑ 0 ↓ 1` sync strings with plain-English `formatSyncDeltaMessage()` receipts, and upgraded `LocalCurboxGroupMap` inputs to dropdown pickers.
+- **Anki Deck Explorer & Flicker Fix (`AnkiModels.kt`, `AnkiRepository.kt`, `QuestsHubScreen.kt`, `LockCommandScreen.kt`):** Retained last valid deck cache during refresh hiccups to eliminate `9 -> 0` flicker, fixed `"deck(s)"` / `"card(s)"` pluralization, added collapsible `::` deck accordions with non-double-counted rollups, search, filter chips (`All | Tracked | Due Now | Untracked`), bulk group tracking, disabled `Verify` when 0 tracked, and hid `+$ankiPayout` (`"Set up"`) on Home when 0 decks are tracked.
+- **Calendar / Agenda UX Overhaul (`CalendarModels.kt`, `AgendaController.kt`, `AgendaScreen.kt`, `AgendaModals.kt`, `AgendaSourcesSheet.kt`, `UnifiedAgendaTasksCard.kt`):** Renamed ambiguous `"Pin"` to `"Pin to Home"` / `"Pinned to Home"`, added `"Set as Frog"`, safe `"Open in Calendar"` snackbar fallback, `(i)` legend, persisted quick calendar source filter chips, `Today` jump, live `NOW` divider, temporal status pills (`Live now`, `Starts in Xm`, `Done`), past dimming, `tnum`, persisted `Hide account emails` privacy toggle, `380.dp` tablet inspector balance, and 52-dot stipple empty state.
+- **Appearance Studio, Haptics & Live Polish (`AppearanceFeelStudio.kt`, `HabitatHaptics.kt`, `HabitatStylePrefs.kt`, `SettingsDashboard.kt`, `LockCommandScreen.kt`):** Fixed stale `5 · Modes & App Icon` subtitle via dynamic `formatModesSummarySubtitle()`, changed Settings Health Strip to `FlowRow` to stop `...box` clipping, added `"Pick Frog"` CTA + `(i)` explainer on Home, added `HabitatFeedback` distinct haptics plus optional `SoundEffectConstants.CLICK` tick (zero bundled audio), and removed unbacked `materialYouEnabled`, `colorsFromArtwork`, and `landscapeScaling` UI toggles.
+
+### Changed
+- **80/10/10 Breathing & Dot-Dispersing Boss Art (`BossRigRenderer.kt`, `TimeBankHeroCard.kt`):** Tuned Halton(2,3) dot/curve budgets (`2,200 / 4,400 / 7,600` dots; `22 / 38 / 58` curves), added continuous ~4.4s sinusoidal breathing (`evaluateBreathingScale`), damped spring-back radial+curl poke dispersion (`evaluatePokeDisplacement`), and radial scrim overlay behind Home CTA (`"Start Focus · Xm"`).
+- **Focus Duration Tick Ruler (`HabitatExpressiveKit.kt`):** Rebuilt `CurboxTickRuler` (`5–240 min`) with bold centered `46.sp` `tnum` readout (tap to type), 120Hz `Animatable` horizontal-drag & tap lane via `drawWithCache`, labeled stops (`15, 30, 60, 90, 120, 180`), capsule thumb, `5m` detent haptics, and single preset row (`15m | 25m | 45m | 60m | 90m`).
+
+### Verification
+- **Tests & Gates (`Phase9SyncArtAnkiCalendarTest.kt`):** **`225/225` passing** across **`34` suites** (`0` failures/errors/skipped); debug APK **`34,007,192` B**; release R8 `classes.dex` **`6,853,024` B** (`DEX_COUNT=1`, `missing_rules.txt` absent); release unsigned APK **`4,518,389` B**.
+
+---
+
 ## [Unreleased] — Phase 8.5: Dot-Stipple Boss Engravings, 120Hz Focus Ruler, Accordion Appearance Studio & Layout Fixes
 
 ### Fixed

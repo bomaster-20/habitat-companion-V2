@@ -290,6 +290,27 @@ class SyncPrefsStore(context: Context) {
         }
     }
 
+    /** Reads persisted human-readable sync activity receipts (newest first). */
+    fun getRecentSyncReceipts(): List<SyncReceiptEntry> {
+        val raw = prefs.getString(KEY_SYNC_RECEIPTS_LOG, null) ?: return emptyList()
+        return runCatching {
+            json.decodeFromString<List<SyncReceiptEntry>>(raw)
+        }.getOrDefault(emptyList())
+    }
+
+    /** Prepends a new [SyncReceiptEntry] and caps stored history at [MAX_RECEIPT_RECORDS]. */
+    fun appendSyncReceipt(entry: SyncReceiptEntry) {
+        val merged = (listOf(entry) + getRecentSyncReceipts())
+            .distinctBy { it.id }
+            .sortedByDescending { it.timestampMs }
+            .take(MAX_RECEIPT_RECORDS)
+        prefs.edit().putString(KEY_SYNC_RECEIPTS_LOG, json.encodeToString(merged)).apply()
+    }
+
+    fun clearSyncReceipts() {
+        prefs.edit().remove(KEY_SYNC_RECEIPTS_LOG).apply()
+    }
+
     companion object {
         const val SYNC_PREFS_NAME = "habitat_sync_prefs"
         const val DRIVE_AUTH_PREFS_NAME = "habitat_drive_auth_prefs"
@@ -311,6 +332,7 @@ class SyncPrefsStore(context: Context) {
         private const val KEY_LAN_PAIRED_PEERS = "lan_paired_peers_json"
         private const val KEY_LAN_PENDING_PAIRING_KEYS = "lan_pending_pairing_keys_json"
         private const val KEY_CONFLICT_AUDIT_LOG = "conflict_audit_log_json"
+        private const val KEY_SYNC_RECEIPTS_LOG = "sync_receipts_log_json"
         private const val KEY_SYNCED_APPEARANCE = "synced_appearance_json"
 
         private const val KEY_DRIVE_ACCESS_TOKEN = "drive_access_token"
@@ -318,6 +340,7 @@ class SyncPrefsStore(context: Context) {
 
         private const val MAX_APPLIED_NAMES = 400
         private const val MAX_AUDIT_RECORDS = 100
+        private const val MAX_RECEIPT_RECORDS = 40
 
         fun defaultDeviceLabel(): String {
             val model = Build.MODEL.orEmpty().trim()

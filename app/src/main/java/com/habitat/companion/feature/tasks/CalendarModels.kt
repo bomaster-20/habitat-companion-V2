@@ -112,7 +112,65 @@ data class PersistedCalendarPrefs(
     val writeTasksToCalendar: Boolean = true,
     val defaultWriteCalendarKey: String = "",
     val completionBehavior: CalendarCompletionBehavior = CalendarCompletionBehavior.KEEP_CHECKED,
+    val hideAccountEmails: Boolean = false,
 )
+
+enum class CalendarEventTemporalStatus(val label: String) {
+    LIVE_NOW("Live now"),
+    UPCOMING("Upcoming"),
+    DONE("Done"),
+}
+
+/** Pure-JVM temporal classifier for Calendar events (all-day events stay active throughout their day). */
+fun classifyCalendarEventStatus(
+    startMs: Long,
+    endMs: Long,
+    nowMs: Long,
+    isAllDay: Boolean = false,
+): CalendarEventTemporalStatus = when {
+    startMs <= 0L || endMs <= 0L -> CalendarEventTemporalStatus.UPCOMING
+    isAllDay && nowMs in startMs..endMs -> CalendarEventTemporalStatus.UPCOMING
+    nowMs in startMs..endMs -> CalendarEventTemporalStatus.LIVE_NOW
+    nowMs > endMs -> CalendarEventTemporalStatus.DONE
+    else -> CalendarEventTemporalStatus.UPCOMING
+}
+
+/** Concise plain-English countdown label for an event relative to [nowMs]. */
+fun formatRelativeStartLabel(
+    startMs: Long,
+    endMs: Long,
+    nowMs: Long,
+    isAllDay: Boolean = false,
+): String {
+    if (isAllDay) return if (nowMs > endMs) "Done" else "All day"
+    return when (classifyCalendarEventStatus(startMs, endMs, nowMs, isAllDay)) {
+        CalendarEventTemporalStatus.LIVE_NOW -> "Live now"
+        CalendarEventTemporalStatus.DONE -> "Done"
+        CalendarEventTemporalStatus.UPCOMING -> {
+            val minsUntil = ((startMs - nowMs) / 60_000L).coerceAtLeast(1L)
+            when {
+                minsUntil < 60L -> "Starts in ${minsUntil}m"
+                minsUntil < 24L * 60L -> {
+                    val h = minsUntil / 60L
+                    val m = minsUntil % 60L
+                    if (m == 0L) "In ${h}h" else "In ${h}h ${m}m"
+                }
+                else -> "Upcoming"
+            }
+        }
+    }
+}
+
+/** Privacy helper hiding account emails when the user enables "Hide account emails". */
+fun maskAccountEmail(raw: String, hideEmails: Boolean): String {
+    val trimmed = raw.trim()
+    if (!hideEmails || trimmed.isEmpty()) return trimmed
+    val atIdx = trimmed.indexOf('@')
+    if (atIdx <= 0) return "Account hidden"
+    val firstChar = trimmed.first()
+    val domain = trimmed.substring(atIdx + 1)
+    return "$firstChar•••@$domain"
+}
 
 @Immutable
 data class CalendarSnapshot(
@@ -135,6 +193,7 @@ data class CalendarSnapshot(
     val defaultWriteCalendarKey: String = "",
     val completionBehavior: CalendarCompletionBehavior = CalendarCompletionBehavior.KEEP_CHECKED,
     val hasWritePermission: Boolean = false,
+    val hideAccountEmails: Boolean = false,
 ) {
     val isLinked: Boolean
         get() = status == CalendarLinkStatus.LINKED || status == CalendarLinkStatus.MOCK_LINKED
@@ -245,6 +304,7 @@ class AndroidCalendarRepository(
             writeTasksToCalendar = prefs.getBoolean(KEY_WRITE_TASKS_TO_CALENDAR, true),
             defaultWriteCalendarKey = prefs.getString(KEY_DEFAULT_WRITE_CALENDAR_KEY, "").orEmpty(),
             completionBehavior = behavior,
+            hideAccountEmails = prefs.getBoolean(KEY_HIDE_ACCOUNT_EMAILS, false),
         )
     }
 
@@ -268,6 +328,7 @@ class AndroidCalendarRepository(
             .putBoolean(KEY_WRITE_TASKS_TO_CALENDAR, prefs.writeTasksToCalendar)
             .putString(KEY_DEFAULT_WRITE_CALENDAR_KEY, prefs.defaultWriteCalendarKey)
             .putString(KEY_COMPLETION_BEHAVIOR, prefs.completionBehavior.name)
+            .putBoolean(KEY_HIDE_ACCOUNT_EMAILS, prefs.hideAccountEmails)
             .apply()
     }
 
@@ -304,6 +365,7 @@ class AndroidCalendarRepository(
                 defaultWriteCalendarKey = saved.defaultWriteCalendarKey,
                 completionBehavior = saved.completionBehavior,
                 hasWritePermission = writePerm,
+                hideAccountEmails = saved.hideAccountEmails,
             )
         }
 
@@ -359,6 +421,7 @@ class AndroidCalendarRepository(
                 defaultWriteCalendarKey = saved.defaultWriteCalendarKey,
                 completionBehavior = saved.completionBehavior,
                 hasWritePermission = writePerm,
+                hideAccountEmails = saved.hideAccountEmails,
             )
         } catch (_: SecurityException) {
             CalendarSnapshot(
@@ -717,6 +780,7 @@ class AndroidCalendarRepository(
         private const val KEY_WRITE_TASKS_TO_CALENDAR = "write_tasks_to_calendar"
         private const val KEY_DEFAULT_WRITE_CALENDAR_KEY = "default_write_calendar_key"
         private const val KEY_COMPLETION_BEHAVIOR = "calendar_completion_behavior"
+        private const val KEY_HIDE_ACCOUNT_EMAILS = "hide_account_emails"
         private const val ONE_DAY_MS = 24L * 60L * 60L * 1000L
         private const val MAX_WINDOW_EVENTS = 250
         val ALLOWED_SYNC_WINDOWS = listOf(1, 3, 7, 14, 30)

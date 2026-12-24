@@ -95,6 +95,48 @@ fun SyncBackupSheet(
     viewModel: HabitatViewModel,
     onDismiss: () -> Unit,
 ) {
+    val semantics = HabitatTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = semantics.sheetContainer,
+        shape = LocalFrameConfig.current.sheetShape(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 580.dp)
+                .align(Alignment.CenterHorizontally)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+        ) {
+            SyncDevicesFullContent(
+                state = state,
+                viewModel = viewModel,
+                onClose = onDismiss,
+                embeddedInSettingsPane = false,
+            )
+        }
+    }
+}
+
+/**
+ * Reusable **Sync & Devices** workspace rendered:
+ * - Directly **inline** inside the spacious `EXPANDED` tablet Settings right pane (no modal overlay).
+ * - Inside [SyncBackupSheet] on `COMPACT` phones.
+ */
+@Composable
+fun SyncDevicesFullContent(
+    state: HabitatUiState,
+    viewModel: HabitatViewModel,
+    onClose: (() -> Unit)? = null,
+    embeddedInSettingsPane: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val activity = context as? Activity
     val appContainer = remember(context) { (context.applicationContext as HabitatCompanionApp).appContainer }
@@ -107,7 +149,6 @@ fun SyncBackupSheet(
     val scope = rememberCoroutineScope()
 
     val semantics = HabitatTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dotController = LocalDotMatrixController.current
     val pulseTint = MaterialTheme.colorScheme.primary
     val ledgerSha256 by viewModel.ledgerSha256.collectAsStateWithLifecycle()
@@ -115,16 +156,19 @@ fun SyncBackupSheet(
     val syncSnapshot by syncCoordinator.status.collectAsStateWithLifecycle()
     val lanSnapshot by lanEngine.snapshot.collectAsStateWithLifecycle()
     val incomingLanVaults by lanEngine.incomingVaults.collectAsStateWithLifecycle()
+    val curboxBlockGroups by appContainer.curboxClient.blockGroupsFlow.collectAsStateWithLifecycle()
 
     var selectedTransport by remember { mutableStateOf(syncPrefs.getTransport()) }
     var categoryToggles by remember { mutableStateOf(syncPrefs.getCategoryToggles()) }
     var localCurboxMap by remember { mutableStateOf(syncPrefs.getLocalCurboxGroupMap()) }
+    var localDeviceLabel by remember { mutableStateOf(syncPrefs.getDeviceLabel()) }
     var safFolderUri by remember { mutableStateOf(syncPrefs.getSafFolderUri()) }
     var hasDriveToken by remember { mutableStateOf(!syncPrefs.getDriveAccessToken().isNullOrBlank()) }
     var syncStatusNote by remember { mutableStateOf<String?>(null) }
     var isRunningSync by remember { mutableStateOf(false) }
     var isSyncingLan by remember { mutableStateOf(false) }
     var isPairingBusy by remember { mutableStateOf(false) }
+    var showRegisterDialog by remember { mutableStateOf(false) }
     var activePairingSession by remember { mutableStateOf(vaultManager.currentActiveSession()) }
     var driveVaultBlobs by remember { mutableStateOf<List<PairingVaultBlob>>(emptyList()) }
     var pairingFeedback by remember { mutableStateOf<String?>(null) }
@@ -196,24 +240,10 @@ fun SyncBackupSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = semantics.sheetContainer,
-        shape = LocalFrameConfig.current.sheetShape(),
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 580.dp)
-                .align(Alignment.CenterHorizontally)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
             // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -256,8 +286,10 @@ fun SyncBackupSheet(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close sync sheet")
+                if (!embeddedInSettingsPane && onClose != null) {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close sync sheet")
+                    }
                 }
             }
 
@@ -275,11 +307,13 @@ fun SyncBackupSheet(
                             isRunningSync = true
                             scope.launch {
                                 val summary = syncCoordinator.syncNow()
-                                syncStatusNote = summary.message.ifBlank {
-                                    if (summary.ok) "Synced (${summary.pulledFiles} pulled, ${summary.pushedFiles} pushed)"
+                                val receiptText = summary.message.ifBlank {
+                                    if (summary.ok) "Up to date — no new changes"
                                     else "Sync deferred"
                                 }
+                                syncStatusNote = receiptText
                                 conflictAuditLog = syncPrefs.getConflictAuditLog()
+                                viewModel.emitSnackbar(receiptText)
                                 if (summary.ok) {
                                     dotController.triggerNormalized(0.5f, 0.35f, strength = 1.2f, tint = pulseTint, isCascade = false)
                                 }
@@ -343,12 +377,25 @@ fun SyncBackupSheet(
                 },
             )
 
-            // Registered Devices
+            // Registered Devices (with + Register / Pair Device & Rename This Device)
             RegisteredDevicesSection(
                 localDeviceId = syncPrefs.deviceId,
-                localDeviceLabel = syncPrefs.getDeviceLabel(),
+                localDeviceLabel = localDeviceLabel,
                 localLamportClock = syncPrefs.currentLamportClock(),
                 devices = syncSnapshot.registeredDevices,
+                onRenameLocalDevice = { newName ->
+                    syncPrefs.setDeviceLabel(newName)
+                    localDeviceLabel = newName
+                    syncCoordinator.refreshStatus()
+                    viewModel.emitSnackbar("Renamed device to $newName")
+                },
+                onOpenRegisterPair = { showRegisterDialog = true },
+            )
+
+            // Human-Readable Recent Sync Activity Receipts
+            RecentSyncActivitySection(
+                receipts = syncSnapshot.recentReceipts,
+                onClear = { syncCoordinator.clearReceipts() },
             )
 
             // Per-Category Switches & Per-Device Gemini Notice
@@ -534,9 +581,16 @@ fun SyncBackupSheet(
                 },
             )
 
-            // Local Curbox Group Map
+            // Local Curbox Group Map (Live dropdown pickers + manual fallback)
             LocalCurboxGroupMapSection(
                 groupMap = localCurboxMap,
+                availableGroups = curboxBlockGroups,
+                onRefreshGroups = {
+                    scope.launch {
+                        appContainer.curboxClient.refresh()
+                        syncStatusNote = "Refreshed Curbox groups (${appContainer.curboxClient.blockGroupsFlow.value.size} found)."
+                    }
+                },
                 onSave = { updated ->
                     localCurboxMap = updated
                     syncPrefs.setLocalCurboxGroupMap(updated)
@@ -659,5 +713,104 @@ fun SyncBackupSheet(
                 }
             }
         }
+
+    if (showRegisterDialog) {
+        RegisterPairDeviceDialog(
+            localDeviceId = syncPrefs.deviceId,
+            localDeviceLabel = localDeviceLabel,
+            hasDriveToken = hasDriveToken,
+            driveNeedsAuth = syncSnapshot.needsAuthReconnect,
+            registeredDevicesCount = syncSnapshot.registeredDevices.size.coerceAtLeast(1),
+            lanSnapshot = lanSnapshot,
+            hasLocalGeminiKey = geminiVerifier.hasApiKey(),
+            activeSession = activePairingSession,
+            pairingFeedback = pairingFeedback,
+            isBusy = isPairingBusy,
+            onConnectDrive = {
+                if (activity != null) {
+                    driveTransport.requestInteractiveAuth(activity) { outcome ->
+                        when (outcome) {
+                            is DriveAppDataTransport.InteractiveAuthOutcome.Authorized -> {
+                                hasDriveToken = true
+                                pairingFeedback = "Google Drive connected with drive.appdata scope."
+                                syncCoordinator.refreshStatus()
+                            }
+                            is DriveAppDataTransport.InteractiveAuthOutcome.NeedsResolution -> {
+                                driveResolutionLauncher.launch(
+                                    IntentSenderRequest.Builder(outcome.intentSender).build(),
+                                )
+                            }
+                            is DriveAppDataTransport.InteractiveAuthOutcome.SetupNeeded ->
+                                pairingFeedback = outcome.message
+                            is DriveAppDataTransport.InteractiveAuthOutcome.Failed ->
+                                pairingFeedback = outcome.message
+                        }
+                    }
+                }
+            },
+            onCreateLanSession = { includeKey ->
+                val rawKey = if (includeKey) geminiVerifier.getApiKey().orEmpty() else ""
+                val session = vaultManager.createSession(
+                    senderDeviceId = syncPrefs.deviceId,
+                    senderDeviceLabel = localDeviceLabel,
+                    geminiApiKey = rawKey,
+                )
+                syncPrefs.savePendingPairingLanKey(session.vaultId, session.lanSharedKeyB64)
+                activePairingSession = session
+                pairingFeedback = "6-digit pairing code created (valid for 5 minutes)."
+            },
+            onSendSessionOverLan = { peer, session ->
+                isPairingBusy = true
+                scope.launch {
+                    lanEngine.sendPairingVaultToPeer(peer, session.blob)
+                        .onSuccess {
+                            syncPrefs.savePairedLanPeer(
+                                LanPairedPeer(
+                                    peerDeviceId = peer.deviceId,
+                                    peerLabel = peer.deviceLabel,
+                                    sharedKeyB64 = session.lanSharedKeyB64,
+                                    pairedAtMs = System.currentTimeMillis(),
+                                ),
+                            )
+                            lanEngine.refreshPairedPeers()
+                            pairingFeedback = "Pairing vault sent to ${peer.deviceLabel} over Wi-Fi."
+                        }
+                        .onFailure { t ->
+                            pairingFeedback = "Direct LAN send blocked (${t.message}). Try Drive Fallback."
+                        }
+                    isPairingBusy = false
+                }
+            },
+            onUploadSessionToDrive = { session ->
+                isPairingBusy = true
+                scope.launch {
+                    when (val res = driveTransport.uploadPairingVaultBlob(session.blob)) {
+                        is SyncTransport.Result.Ok ->
+                            pairingFeedback = "Encrypted vault uploaded to Drive appDataFolder (5m TTL)."
+                        is SyncTransport.Result.AuthNeeded -> pairingFeedback = res.reason
+                        is SyncTransport.Result.Error -> pairingFeedback = "Drive upload failed: ${res.message}"
+                    }
+                    isPairingBusy = false
+                }
+            },
+            onConnectManualIp = { rawHostPort ->
+                isPairingBusy = true
+                scope.launch {
+                    lanEngine.connectManualPeer(rawHostPort)
+                        .onSuccess { peer ->
+                            pairingFeedback = "Reached ${peer.deviceLabel} (${peer.host}:${peer.port})."
+                        }
+                        .onFailure { t ->
+                            pairingFeedback = t.message ?: "Could not reach peer."
+                        }
+                    isPairingBusy = false
+                }
+            },
+            onRefreshLan = {
+                lanEngine.stop()
+                lanEngine.startIfOnWifi()
+            },
+            onDismiss = { showRegisterDialog = false },
+        )
     }
 }

@@ -480,9 +480,131 @@ enum class LanTransportState {
     ISOLATED_OR_UNAVAILABLE,
 }
 
+/** Human-readable receipt logged after every sync run (never bare `↑ 0 ↓ 1`). */
+@Serializable
+data class SyncReceiptEntry(
+    val id: String,
+    val timestampMs: Long,
+    val transportLabel: String,
+    val peerSummary: String,
+    val deltaSummary: String,
+    val ok: Boolean,
+)
+
+/** Compact entry inside Google Drive `appDataFolder/devices.json`. */
+@Serializable
+data class DeviceRegistryEntry(
+    val deviceId: String,
+    val deviceName: String,
+    val model: String = "",
+    val vclock: Long = 0L,
+    val lastSyncedAtMs: Long = 0L,
+)
+
+/** Shared device registry document stored in Google Drive `appDataFolder/devices.json`. */
+@Serializable
+data class DeviceRegistryDocument(
+    val schemaVersion: Int = 1,
+    val updatedAtMs: Long = 0L,
+    val devices: List<DeviceRegistryEntry> = emptyList(),
+)
+
+/** Parsed host:port pair for manual LAN pairing / AP-isolation fallback. */
+data class ParsedHostPort(
+    val host: String,
+    val port: Int,
+)
+
+/** Pure-JVM helper parsing manual `IP:Port` (defaults to [defaultPort] when port omitted). */
+fun parseManualHostPort(raw: String, defaultPort: Int = DEFAULT_LAN_SYNC_PORT): ParsedHostPort? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val ipv6Match = Regex("^\\[([0-9a-fA-F:]+)](?::(\\d{1,5}))?$").matchEntire(trimmed)
+    if (ipv6Match != null) {
+        val host = ipv6Match.groupValues[1]
+        val port = ipv6Match.groupValues[2].takeIf { it.isNotEmpty() }?.toIntOrNull() ?: defaultPort
+        if (port !in 1..65535) return null
+        return ParsedHostPort(host = "[$host]", port = port)
+    }
+    val parts = trimmed.split(":")
+    if (parts.size > 2) return null
+    val host = parts[0].trim()
+    if (host.isEmpty() || host.contains(" ") || host.contains("/") || host.contains("\\")) return null
+    val port = if (parts.size == 2) {
+        parts[1].trim().toIntOrNull() ?: return null
+    } else {
+        defaultPort
+    }
+    if (port !in 1..65535) return null
+    return ParsedHostPort(host = host, port = port)
+}
+
+/** Deterministic URI payload encoded into the LAN pairing QR card. */
+fun formatLanPairingQrPayload(
+    deviceId: String,
+    deviceName: String,
+    localIp: String,
+    port: Int,
+    code: String,
+    ttlSeconds: Int = 300,
+): String {
+    val safeName = deviceName.replace("&", " ").replace("=", " ").trim()
+    val endpoint = if (localIp.isNotBlank() && port > 0) "$localIp:$port" else ""
+    return "habitat-pair://v1?id=${deviceId.take(16)}&name=$safeName&ep=$endpoint&code=$code&ttl=$ttlSeconds"
+}
+
+/** Builds a plain-English receipt message summarizing what moved during sync (never bare `↑ 0 ↓ 1`). */
+fun formatSyncDeltaMessage(
+    peerLabel: String?,
+    pulledFiles: Int,
+    pushedFiles: Int,
+    mergedTasks: Int,
+    mergedTimeBank: Int,
+    appearanceChanged: Boolean,
+    focusChanged: Boolean,
+    lockdownChanged: Boolean,
+    photosDownloaded: Int,
+    photosUploaded: Int,
+    conflictsResolved: Int,
+): String {
+    val pulledParts = buildList {
+        if (mergedTasks > 0) add("$mergedTasks task${if (mergedTasks == 1) "" else "s"}")
+        if (mergedTimeBank > 0) add("$mergedTimeBank time entry${if (mergedTimeBank == 1) "" else "s"}".replace("entrys", "entries"))
+        if (appearanceChanged) add("1 theme update")
+        if (focusChanged) add("focus timer")
+        if (lockdownChanged) add("lock state")
+        if (photosDownloaded > 0) add("$photosDownloaded proof photo${if (photosDownloaded == 1) "" else "s"}")
+    }
+    val pushedParts = buildList {
+        if (pushedFiles > 0) add("$pushedFiles local change${if (pushedFiles == 1) "" else "s"}")
+        if (photosUploaded > 0) add("$photosUploaded photo${if (photosUploaded == 1) "" else "s"}")
+    }
+    val peerSuffix = peerLabel?.takeIf { it.isNotBlank() }?.let { " with $it" }.orEmpty()
+    val conflictNote = if (conflictsResolved > 0) " · $conflictsResolved conflict${if (conflictsResolved == 1) "" else "s"} resolved" else ""
+    return when {
+        pulledParts.isEmpty() && pushedParts.isEmpty() && pulledFiles == 0 && pushedFiles == 0 ->
+            "Up to date$peerSuffix — no new changes$conflictNote"
+        pulledParts.isEmpty() && pulledFiles > 0 && pushedParts.isEmpty() ->
+            "Checked $pulledFiles update${if (pulledFiles == 1) "" else "s"}$peerSuffix — already up to date$conflictNote"
+        else -> {
+            val down = if (pulledParts.isNotEmpty()) {
+                "Received ${pulledParts.joinToString(", ")}" + (peerLabel?.takeIf { it.isNotBlank() }?.let { " from $it" }.orEmpty())
+            } else {
+                null
+            }
+            val up = if (pushedParts.isNotEmpty()) "Sent ${pushedParts.joinToString(", ")}" else null
+            listOfNotNull(down, up).joinToString(" · ") + conflictNote
+        }
+    }
+}
+
+const val DEFAULT_LAN_SYNC_PORT: Int = 47821
+
 data class LanSyncSnapshot(
     val state: LanTransportState = LanTransportState.STOPPED,
     val port: Int = 0,
+    val localIp: String = "",
+    val scanRemainingSeconds: Int = 0,
     val statusDetail: String = "LAN sync idle",
     val discoveredPeers: List<LanDiscoveredPeer> = emptyList(),
     val pairedPeers: List<LanPairedPeer> = emptyList(),
@@ -500,6 +622,7 @@ data class SyncStatusSnapshot(
     val lastConflictCount: Int = 0,
     val statusMessage: String = "Sync not configured yet",
     val registeredDevices: List<DeviceHeartbeat> = emptyList(),
+    val recentReceipts: List<SyncReceiptEntry> = emptyList(),
     val needsAuthReconnect: Boolean = false,
 )
 

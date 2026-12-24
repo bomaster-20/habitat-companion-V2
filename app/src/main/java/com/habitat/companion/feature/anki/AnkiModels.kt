@@ -43,10 +43,125 @@ data class AnkiPrefsState(
     val bumMinutesPerStage2Clear: Int = 10,
     val goldPerVerify: Int = 15,
     val xpPerVerify: Int = 35,
+    val collapsedGroupPaths: Set<String> = emptySet(),
 ) {
     companion object {
         const val DEFAULT_TIMEZONE_ID = "Africa/Cairo"
     }
+}
+
+enum class AnkiDeckFilter(val label: String) {
+    ALL("All"),
+    TRACKED("Tracked"),
+    DUE_NOW("Due now"),
+    UNTRACKED("Untracked"),
+}
+
+/** Hierarchical tree node built from AnkiDroid `::` deck paths. */
+data class AnkiDeckTreeNode(
+    val path: String,
+    val segmentLabel: String,
+    val depth: Int,
+    val leafDeck: AnkiDeckInfo? = null,
+    val children: List<AnkiDeckTreeNode> = emptyList(),
+    val memberDeckIds: Set<Long> = emptySet(),
+    val trackedCount: Int = 0,
+    val totalLeafCount: Int = 0,
+    val dueTotal: Int = 0,
+    val learnTotal: Int = 0,
+    val reviewTotal: Int = 0,
+    val newTotal: Int = 0,
+) {
+    val isGroup: Boolean get() = children.isNotEmpty()
+    val allTracked: Boolean get() = memberDeckIds.isNotEmpty() && trackedCount == memberDeckIds.size
+}
+
+/** Pure-JVM English pluralizer replacing awkward `"deck(s)"` strings. */
+fun ankiDeckCountLabel(count: Int): String = if (count == 1) "1 deck" else "$count decks"
+
+/** Pure-JVM English pluralizer replacing awkward `"card(s)"` strings. */
+fun ankiCardCountLabel(count: Int): String = if (count == 1) "1 card" else "$count cards"
+
+/** Filters flat Anki decks by search query and active chip. */
+fun filterAnkiDecks(
+    decks: List<AnkiDeckInfo>,
+    trackedIds: Set<Long>,
+    query: String,
+    filter: AnkiDeckFilter,
+): List<AnkiDeckInfo> {
+    val needle = query.trim().lowercase()
+    return decks.filter { deck ->
+        val matchesQuery = needle.isEmpty() || deck.name.lowercase().contains(needle)
+        val matchesFilter = when (filter) {
+            AnkiDeckFilter.ALL -> true
+            AnkiDeckFilter.TRACKED -> deck.deckId in trackedIds
+            AnkiDeckFilter.DUE_NOW -> deck.dueTotal > 0
+            AnkiDeckFilter.UNTRACKED -> deck.deckId !in trackedIds
+        }
+        matchesQuery && matchesFilter
+    }
+}
+
+/** Groups AnkiDroid `::` decks into deterministic collapsible accordion trees with rolled-up counts. */
+fun buildAnkiDeckTree(
+    decks: List<AnkiDeckInfo>,
+    trackedIds: Set<Long>,
+): List<AnkiDeckTreeNode> {
+    class MutableNode(val path: String, val segmentLabel: String, val depth: Int) {
+        var leafDeck: AnkiDeckInfo? = null
+        val children = linkedMapOf<String, MutableNode>()
+    }
+
+    val roots = linkedMapOf<String, MutableNode>()
+    decks.sortedBy { it.name.lowercase() }.forEach { deck ->
+        val parts = deck.name.split("::").map { it.trim() }.filter { it.isNotEmpty() }
+            .ifEmpty { listOf(deck.name.ifBlank { "Unnamed deck" }) }
+        var map = roots
+        var currentPath = ""
+        parts.forEachIndexed { idx, part ->
+            currentPath = if (currentPath.isEmpty()) part else "$currentPath::$part"
+            val node = map.getOrPut(part) { MutableNode(currentPath, part, idx) }
+            if (idx == parts.lastIndex) {
+                node.leafDeck = deck
+            }
+            map = node.children
+        }
+    }
+
+    fun freeze(node: MutableNode): AnkiDeckTreeNode {
+        val frozenChildren = node.children.values
+            .sortedBy { it.segmentLabel.lowercase() }
+            .map(::freeze)
+        val leaf = node.leafDeck
+        val memberIds = buildSet {
+            if (leaf != null) add(leaf.deckId)
+            frozenChildren.forEach { addAll(it.memberDeckIds) }
+        }
+        val trackedCount = memberIds.count { it in trackedIds }
+        // Aggregate strictly from leaf decks to avoid double-counting when AnkiDroid emits both parent and child rows.
+        val selfIsPureLeaf = leaf != null && frozenChildren.isEmpty()
+        val dueSum = (if (selfIsPureLeaf) leaf.dueTotal else 0) + frozenChildren.sumOf { it.dueTotal }
+        val learnSum = (if (selfIsPureLeaf) leaf.learnCount else 0) + frozenChildren.sumOf { it.learnTotal }
+        val revSum = (if (selfIsPureLeaf) leaf.reviewCount else 0) + frozenChildren.sumOf { it.reviewTotal }
+        val newSum = (if (selfIsPureLeaf) leaf.newCount else 0) + frozenChildren.sumOf { it.newTotal }
+        val totalLeaves = (if (selfIsPureLeaf) 1 else 0) + frozenChildren.sumOf { it.totalLeafCount }
+        return AnkiDeckTreeNode(
+            path = node.path,
+            segmentLabel = node.segmentLabel,
+            depth = node.depth,
+            leafDeck = leaf,
+            children = frozenChildren,
+            memberDeckIds = memberIds,
+            trackedCount = trackedCount,
+            totalLeafCount = totalLeaves.coerceAtLeast(memberIds.size),
+            dueTotal = dueSum,
+            learnTotal = learnSum,
+            reviewTotal = revSum,
+            newTotal = newSum,
+        )
+    }
+
+    return roots.values.sortedBy { it.segmentLabel.lowercase() }.map(::freeze)
 }
 
 /** Single stage outcome inside AnkiDroid's two-stage daily payout flow. */
@@ -239,7 +354,7 @@ object AnkiVerifierEngine {
                         reviewedToday = safeReviewed,
                         dailyTarget = prefs.dailyTarget,
                         verified = false,
-                        reason = "$totalDue due card(s) remaining across ${tracked.size} tracked deck(s).",
+                        reason = "${ankiCardCountLabel(totalDue)} remaining across ${ankiDeckCountLabel(tracked.size)} tracked.",
                         eventId = eventId,
                     )
                 }
@@ -336,7 +451,7 @@ object AnkiVerifierEngine {
         val stage2Reason = when {
             !hasActiveCards -> "Tracked decks have 0 active (non-suspended) cards."
             stage2Met -> "All tracked decks cleared (0 due cards remaining)."
-            else -> "$totalDue due card(s) left across ${tracked.size} tracked deck(s)."
+            else -> "${ankiCardCountLabel(totalDue)} left across ${ankiDeckCountLabel(tracked.size)} tracked."
         }
 
         return AnkiTwoStageSnapshot(

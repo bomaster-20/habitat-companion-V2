@@ -460,7 +460,7 @@ fun UnifiedAgendaTasksCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PushPin,
-                                contentDescription = if (pinned) "Unpin event from Habitat tasks" else "Pin event to Habitat tasks",
+                                contentDescription = if (pinned) "Pinned to Home (tap to unpin)" else "Pin to Home",
                                 tint = if (pinned) MaterialTheme.colorScheme.primary else semantics.mutedCaption,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -475,7 +475,10 @@ fun UnifiedAgendaTasksCard(
                             )
                             Text(
                                 text = "Event · ${ev.timeLabel} · ${ev.durationMinutes}m · ${ev.role.label}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = HabitatMono,
+                                    fontFeatureSettings = "tnum",
+                                ),
                                 color = semantics.mutedCaption,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

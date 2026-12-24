@@ -83,6 +83,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -1254,11 +1255,12 @@ fun snapToDurationPreset(minutes: Int, presets: List<Int>): Int {
 }
 
 /**
- * Curbox-grade **Precision Horizontal Tick-Ruler Scrubber** for selecting focus sprint minutes:
- * - Giant centered tabular numeral (`25` `mins`) with rolling digit morph; tap to type exact minutes!
- * - Smooth 120Hz `LazyRow` + `rememberSnapFlingBehavior` inertia wheel (`1m` razor ticks, `5m` medium, `15m` tall + labels)
- * - Left/right edge fade masks, bold center accent needle, crisp detent haptics
- * - Compact preset pills (`15 | 25 | 45 | 60 | 90`)
+ * Curbox-grade **Precision Horizontal Tick-Ruler** for selecting focus sprint minutes (`5–240 min`):
+ * - Bold centered tabular numeral (`25` `min`) well clear of ticks; tap to type exact minutes.
+ * - Direct horizontal-drag & tap lane driven by a 120Hz `Animatable` with crisp `5m` detent haptics.
+ * - `drawWithCache` evenly spaced ticks with labels `15, 30, 60, 90, 120, 180`, filled accent segment,
+ *   edge fades, and a capsule thumb.
+ * - Single compact preset row (`15m | 25m | 45m | 60m | 90m`).
  */
 @Composable
 fun CurboxTickRuler(
@@ -1268,68 +1270,89 @@ fun CurboxTickRuler(
     presets: List<Int> = listOf(15, 25, 45, 60, 90),
     accentColor: Color = MaterialTheme.colorScheme.primary,
     minMinutes: Int = 5,
-    maxMinutes: Int = 120,
+    maxMinutes: Int = 240,
 ) {
     val tuning = LocalHabitatMotionTuning.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val safeMin = minMinutes.coerceAtLeast(1)
     val safeMax = maxMinutes.coerceAtLeast(safeMin + 5)
-    val count = safeMax - safeMin + 1
+    val span = (safeMax - safeMin).toFloat().coerceAtLeast(1f)
     val clampedSel = clampFocusDurationMinutes(selectedMinutes, safeMin, safeMax)
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (clampedSel - safeMin).coerceIn(0, count - 1))
-    val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
-    val tickStepDp = 12.dp
-    val density = LocalDensity.current
+
+    val animatedMinutes = remember { Animatable(clampedSel.toFloat()) }
+    var isDragging by remember { mutableStateOf(false) }
     var showDirectInput by remember { mutableStateOf(false) }
     var directInputText by remember { mutableStateOf(clampedSel.toString()) }
-    var lastEmitted by remember { mutableIntStateOf(clampedSel) }
+    var lastDetentFive by remember { mutableIntStateOf((clampedSel / 5) * 5) }
 
-    // Sync wheel if external caller (e.g. preset chip or dialog) updates selectedMinutes
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val trackBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val mutedColor = HabitatTheme.colors.mutedCaption
+    val subtleBorder = HabitatTheme.colors.subtleBorder
+
+    // Keep Animatable aligned when external callers (preset chip / direct entry) update selectedMinutes
     LaunchedEffect(clampedSel) {
-        val targetIdx = (clampedSel - safeMin).coerceIn(0, count - 1)
-        if (!listState.isScrollInProgress && listState.firstVisibleItemIndex != targetIdx) {
-            lastEmitted = clampedSel
+        if (!isDragging && kotlin.math.abs(animatedMinutes.value - clampedSel) > 0.25f) {
             if (tuning.reduceMotion) {
-                listState.scrollToItem(targetIdx)
+                animatedMinutes.snapTo(clampedSel.toFloat())
             } else {
-                listState.animateScrollToItem(targetIdx)
+                animatedMinutes.animateTo(
+                    targetValue = clampedSel.toFloat(),
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
+                )
             }
+            lastDetentFive = (clampedSel / 5) * 5
         }
     }
 
-    // Read center tick during smooth fling/scroll with crisp haptic detents
-    LaunchedEffect(listState, safeMin, safeMax) {
-        snapshotFlow {
-            val stepPx = with(density) { tickStepDp.toPx() }.coerceAtLeast(1f)
-            val idx = listState.firstVisibleItemIndex +
-                if (listState.firstVisibleItemScrollOffset > stepPx * 0.5f) 1 else 0
-            (safeMin + idx).coerceIn(safeMin, safeMax)
-        }
-            .distinctUntilChanged()
-            .collect { minutes ->
-                if (listState.isScrollInProgress && minutes != lastEmitted) {
-                    lastEmitted = minutes
-                    if (tuning.hapticStrength != HapticStrength.OFF) {
-                        HabitatHaptics.tick(haptics, strong = (minutes % 15 == 0), reduceMotion = tuning.reduceMotion)
-                    }
-                    onSelectMinutes(minutes)
-                }
-            }
-    }
-
-    val liveMinutes by remember(clampedSel) {
+    val liveMinutes by remember {
         derivedStateOf {
-            if (listState.isScrollInProgress) lastEmitted else clampedSel
+            clampFocusDurationMinutes(kotlin.math.round(animatedMinutes.value).toInt(), safeMin, safeMax)
+        }
+    }
+
+    val labeledStops = remember(safeMin, safeMax) {
+        listOf(15, 30, 60, 90, 120, 180).filter { it in safeMin..safeMax }
+    }
+
+    fun emitDetentIfCrossed(targetMin: Int) {
+        val roundedFive = (targetMin / 5) * 5
+        if (roundedFive != lastDetentFive) {
+            lastDetentFive = roundedFive
+            if (tuning.hapticStrength != HapticStrength.OFF) {
+                HabitatHaptics.tick(
+                    haptics = haptics,
+                    strong = (roundedFive % 30 == 0),
+                    reduceMotion = tuning.reduceMotion,
+                )
+            }
+        }
+    }
+
+    fun snapAndCommit(targetFloat: Float) {
+        val raw = clampFocusDurationMinutes(kotlin.math.round(targetFloat).toInt(), safeMin, safeMax)
+        val snapped = if (raw <= 15) raw else ((kotlin.math.round(raw / 5f).toInt()) * 5).coerceIn(safeMin, safeMax)
+        emitDetentIfCrossed(snapped)
+        onSelectMinutes(snapped)
+        scope.launch {
+            if (tuning.reduceMotion) {
+                animatedMinutes.snapTo(snapped.toFloat())
+            } else {
+                animatedMinutes.animateTo(
+                    targetValue = snapped.toFloat(),
+                    animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
+                )
+            }
         }
     }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Giant centered tappable tabular readout
+        // Bold centered tappable tabular numeral readout — completely clear of ticks
         Surface(
             color = Color.Transparent,
             shape = RoundedCornerShape(14.dp),
@@ -1343,15 +1366,15 @@ fun CurboxTickRuler(
                 .testTag("focus_duration_readout"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 AnimatedContent(
                     targetState = liveMinutes,
                     transitionSpec = {
-                        (fadeIn(tween(90)) + scaleIn(initialScale = 0.92f)) togetherWith
-                            (fadeOut(tween(70)) + scaleOut(targetScale = 1.06f))
+                        (fadeIn(tween(80)) + scaleIn(initialScale = 0.94f)) togetherWith
+                            (fadeOut(tween(60)) + scaleOut(targetScale = 1.04f))
                     },
                     label = "focus_ruler_numeral",
                 ) { mins ->
@@ -1360,18 +1383,18 @@ fun CurboxTickRuler(
                         style = MaterialTheme.typography.displayMedium.copy(
                             fontFamily = HabitatMono,
                             fontFeatureSettings = "tnum",
-                            fontWeight = FontWeight.Light,
-                            fontSize = 44.sp,
-                            lineHeight = 46.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 46.sp,
+                            lineHeight = 48.sp,
                             letterSpacing = (-1.5).sp,
                         ),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = onSurface,
                         maxLines = 1,
                     )
                 }
                 Text(
-                    text = "mins",
-                    style = MaterialTheme.typography.labelLarge.copy(
+                    text = "min",
+                    style = MaterialTheme.typography.titleSmall.copy(
                         fontFamily = HabitatMono,
                         fontWeight = FontWeight.Medium,
                     ),
@@ -1381,103 +1404,172 @@ fun CurboxTickRuler(
             }
         }
 
-        // Precision Horizontal Tick-Ruler Scrubber with edge fade mask & bold center needle
+        // Precision horizontal-drag lane (tap or drag anywhere; locked horizontally so scroll containers behave cleanly)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            val sidePad = (maxWidth - tickStepDp) * 0.5f
-            LazyRow(
-                state = listState,
-                flingBehavior = flingBehavior,
-                contentPadding = PaddingValues(horizontal = sidePad),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithContent {
-                        drawContent()
-                        // Smooth left/right edge fade masks so ticks float cleanly into negative space
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                0f to Color.Transparent,
-                                0.14f to Color.Black,
-                                0.86f to Color.Black,
-                                1f to Color.Transparent,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(count = count, key = { idx -> safeMin + idx }) { idx ->
-                    val mins = safeMin + idx
-                    val isQuarter = mins % 15 == 0
-                    val isFive = mins % 5 == 0
-                    val tickHeight = when {
-                        isQuarter -> 24.dp
-                        isFive -> 15.dp
-                        else -> 8.dp
-                    }
-                    val tickColor = when {
-                        mins == liveMinutes -> accentColor
-                        isQuarter -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
-                        isFive -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
-                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)
-                    }
-                    Column(
-                        modifier = Modifier
-                            .width(tickStepDp)
-                            .height(56.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Bottom,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(if (isQuarter) 1.8.dp else if (isFive) 1.3.dp else 0.9.dp)
-                                .height(tickHeight)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(tickColor),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = if (isQuarter) "$mins" else "",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = HabitatMono,
-                                fontSize = 9.sp,
-                                fontFeatureSettings = "tnum",
-                                fontWeight = if (mins == liveMinutes) FontWeight.Bold else FontWeight.Medium,
-                            ),
-                            color = if (mins == liveMinutes) accentColor else HabitatTheme.colors.mutedCaption,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Visible,
-                        )
-                        Spacer(Modifier.height(4.dp))
+                .height(64.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(trackBg.copy(alpha = 0.78f))
+                .pointerInput(safeMin, safeMax) {
+                    detectTapGestures { offset ->
+                        val pad = 18.dp.toPx()
+                        val usable = (size.width - pad * 2f).coerceAtLeast(1f)
+                        val frac = ((offset.x - pad) / usable).coerceIn(0f, 1f)
+                        snapAndCommit(safeMin + frac * span)
                     }
                 }
-            }
+                .pointerInput(safeMin, safeMax) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDragging = true
+                            val pad = 18.dp.toPx()
+                            val usable = (size.width - pad * 2f).coerceAtLeast(1f)
+                            val frac = ((offset.x - pad) / usable).coerceIn(0f, 1f)
+                            val target = safeMin + frac * span
+                            scope.launch { animatedMinutes.snapTo(target) }
+                            val rounded = clampFocusDurationMinutes(kotlin.math.round(target).toInt(), safeMin, safeMax)
+                            emitDetentIfCrossed(rounded)
+                            onSelectMinutes(rounded)
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            snapAndCommit(animatedMinutes.value)
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            snapAndCommit(animatedMinutes.value)
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            change.consume()
+                            val pad = 18.dp.toPx()
+                            val usable = (size.width - pad * 2f).coerceAtLeast(1f)
+                            val frac = ((change.position.x - pad) / usable).coerceIn(0f, 1f)
+                            val target = safeMin + frac * span
+                            scope.launch { animatedMinutes.snapTo(target) }
+                            val rounded = clampFocusDurationMinutes(kotlin.math.round(target).toInt(), safeMin, safeMax)
+                            emitDetentIfCrossed(rounded)
+                            onSelectMinutes(rounded)
+                        },
+                    )
+                }
+                .testTag("focus_duration_ruler_lane"),
+        ) {
+            val horizontalPad = 18.dp
+            val laneWidth = maxWidth - horizontalPad * 2
+            Spacer(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val padPx = horizontalPad.toPx()
+                        val usableW = (size.width - padPx * 2f).coerceAtLeast(1f)
+                        val trackY = size.height * 0.44f
+                        val minorStep = 5
+                        val majorTicks = buildList {
+                            var m = safeMin
+                            while (m <= safeMax) {
+                                add(m)
+                                m += minorStep
+                            }
+                            if (lastOrNull() != safeMax) add(safeMax)
+                        }
+                        onDrawBehind {
+                            val currentVal = animatedMinutes.value.coerceIn(safeMin.toFloat(), safeMax.toFloat())
+                            val thumbFrac = (currentVal - safeMin) / span
+                            val thumbX = padPx + thumbFrac * usableW
 
-            // Bold center accent needle
-            Column(
-                modifier = Modifier.height(54.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Top,
+                            // Base hairline rail
+                            drawLine(
+                                color = onSurface.copy(alpha = 0.14f),
+                                start = Offset(padPx, trackY),
+                                end = Offset(padPx + usableW, trackY),
+                                strokeWidth = 2.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+
+                            // Filled accent segment from min to thumb
+                            drawLine(
+                                color = accentColor,
+                                start = Offset(padPx, trackY),
+                                end = Offset(thumbX, trackY),
+                                strokeWidth = 3.5.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+
+                            // Evenly spaced ticks with edge fade attenuation
+                            majorTicks.forEach { m ->
+                                val f = ((m - safeMin) / span).coerceIn(0f, 1f)
+                                val x = padPx + f * usableW
+                                val edgeFade = (minOf(f, 1f - f) / 0.08f).coerceIn(0.32f, 1f)
+                                val isMajor = m in labeledStops
+                                val isQuarter = m % 15 == 0
+                                val h = when {
+                                    isMajor -> 20.dp.toPx()
+                                    isQuarter -> 14.dp.toPx()
+                                    else -> 8.dp.toPx()
+                                }
+                                val col = if (m <= currentVal) {
+                                    accentColor.copy(alpha = (if (isMajor) 0.90f else 0.58f) * edgeFade)
+                                } else {
+                                    onSurface.copy(alpha = (if (isMajor) 0.48f else 0.22f) * edgeFade)
+                                }
+                                drawLine(
+                                    color = col,
+                                    start = Offset(x, trackY - h * 0.5f),
+                                    end = Offset(x, trackY + h * 0.5f),
+                                    strokeWidth = (if (isMajor) 2.dp else 1.1.dp).toPx(),
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+
+                            // Crisp capsule accent thumb
+                            val thumbW = 10.dp.toPx()
+                            val thumbH = 28.dp.toPx()
+                            drawRoundRect(
+                                color = accentColor,
+                                topLeft = Offset(thumbX - thumbW * 0.5f, trackY - thumbH * 0.5f),
+                                size = androidx.compose.ui.geometry.Size(thumbW, thumbH),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbW * 0.5f, thumbW * 0.5f),
+                            )
+                            drawRoundRect(
+                                color = onSurface.copy(alpha = 0.22f),
+                                topLeft = Offset(thumbX - 1.dp.toPx(), trackY - 7.dp.toPx()),
+                                size = androidx.compose.ui.geometry.Size(2.dp.toPx(), 14.dp.toPx()),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx(), 1.dp.toPx()),
+                            )
+                        }
+                    },
+            )
+
+            // Labeled stops neatly beneath the rail (15, 30, 60, 90, 120, 180)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = horizontalPad, vertical = 4.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(2.5.dp)
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(accentColor),
-                )
+                labeledStops.forEach { stop ->
+                    val frac = ((stop - safeMin) / span).coerceIn(0f, 1f)
+                    val offsetDp = (laneWidth * frac - 12.dp).coerceIn(0.dp, (laneWidth - 24.dp).coerceAtLeast(0.dp))
+                    Text(
+                        text = "$stop",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = HabitatMono,
+                            fontSize = 9.sp,
+                            fontFeatureSettings = "tnum",
+                            fontWeight = if (kotlin.math.abs(liveMinutes - stop) <= 3) FontWeight.Bold else FontWeight.Medium,
+                        ),
+                        color = if (kotlin.math.abs(liveMinutes - stop) <= 3) accentColor else mutedColor,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = offsetDp),
+                    )
+                }
             }
         }
 
-        // Compact quick-jump preset pills (min 48dp touch target!)
+        // Single clean quick-jump preset row (48dp touch target)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -1490,7 +1582,7 @@ fun CurboxTickRuler(
                     color = if (isSel) accentColor.copy(alpha = 0.16f) else Color.Transparent,
                     border = BorderStroke(
                         width = if (isSel) 1.dp else 0.75.dp,
-                        color = if (isSel) accentColor.copy(alpha = 0.55f) else HabitatTheme.colors.subtleBorder,
+                        color = if (isSel) accentColor.copy(alpha = 0.55f) else subtleBorder,
                     ),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
@@ -1498,15 +1590,14 @@ fun CurboxTickRuler(
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             val clamped = clampFocusDurationMinutes(preset, safeMin, safeMax)
-                            lastEmitted = clamped
-                            if (tuning.hapticStrength != HapticStrength.OFF) {
-                                HabitatHaptics.tick(haptics, strong = false, reduceMotion = tuning.reduceMotion)
-                            }
+                            emitDetentIfCrossed(clamped)
                             onSelectMinutes(clamped)
                             scope.launch {
-                                val targetIdx = (clamped - safeMin).coerceIn(0, count - 1)
-                                if (tuning.reduceMotion) listState.scrollToItem(targetIdx)
-                                else listState.animateScrollToItem(targetIdx)
+                                if (tuning.reduceMotion) animatedMinutes.snapTo(clamped.toFloat())
+                                else animatedMinutes.animateTo(
+                                    clamped.toFloat(),
+                                    spring(dampingRatio = 0.84f, stiffness = 420f),
+                                )
                             }
                         }
                         .testTag("focus_preset_$preset"),
@@ -1550,11 +1641,8 @@ fun CurboxTickRuler(
                         val parsed = directInputText.toIntOrNull()
                         if (parsed != null) {
                             val clamped = clampFocusDurationMinutes(parsed, safeMin, safeMax)
-                            lastEmitted = clamped
                             onSelectMinutes(clamped)
-                            scope.launch {
-                                listState.animateScrollToItem((clamped - safeMin).coerceIn(0, count - 1))
-                            }
+                            scope.launch { animatedMinutes.animateTo(clamped.toFloat()) }
                         }
                         showDirectInput = false
                     },

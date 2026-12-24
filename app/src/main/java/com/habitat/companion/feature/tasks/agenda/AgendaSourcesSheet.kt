@@ -82,6 +82,7 @@ import com.habitat.companion.feature.tasks.AndroidCalendarRepository
 import com.habitat.companion.feature.tasks.CalendarChannel
 import com.habitat.companion.feature.tasks.CalendarRole
 import com.habitat.companion.feature.tasks.GoogleTasksConnectionStatus
+import com.habitat.companion.feature.tasks.maskAccountEmail
 import com.habitat.companion.ui.state.HabitatUiState
 import com.habitat.companion.ui.state.HabitatViewModel
 import com.habitat.companion.core.theme.HabitatTextTokens
@@ -256,6 +257,26 @@ fun AgendaSourcesSheet(
                         )
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Hide account emails", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = "Masks email addresses for screenshots & demos.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = semantics.mutedCaption,
+                            )
+                        }
+                        Switch(
+                            checked = calSnap.hideAccountEmails,
+                            onCheckedChange = { viewModel.toggleCalendarFilter("hideAccountEmails", it) },
+                            modifier = Modifier.testTag("sources_hide_emails_switch"),
+                        )
+                    }
+
                     if (calSnap.channels.size > 4) {
                         Spacer(Modifier.height(6.dp))
                         OutlinedTextField(
@@ -279,6 +300,7 @@ fun AgendaSourcesSheet(
                     for (channel in filteredChannels) {
                         CalendarSourceRow(
                             channel = channel,
+                            hideEmails = calSnap.hideAccountEmails,
                             onToggle = { viewModel.toggleCalendarChannelEnabled(channel.id) },
                             onChangeRole = { role -> viewModel.setCalendarChannelRole(channel.id, role) },
                         )
@@ -355,7 +377,7 @@ fun AgendaSourcesSheet(
             // 2. GOOGLE TASKS CARD
             val gPillText = when (google.status) {
                 GoogleTasksConnectionStatus.CONNECTED ->
-                    if (google.accountLabel.isNotBlank()) "Connected (${google.accountLabel})" else "Connected"
+                    if (google.accountLabel.isNotBlank()) "Connected (${maskAccountEmail(google.accountLabel, calSnap.hideAccountEmails)})" else "Connected"
                 GoogleTasksConnectionStatus.OAUTH_SETUP_NEEDED -> "OAuth Setup Needed"
                 GoogleTasksConnectionStatus.OFFLINE -> "Offline"
                 GoogleTasksConnectionStatus.TOKEN_EXPIRED -> "Token Expired"
@@ -566,6 +588,7 @@ private fun SourceCardHeader(
 @Composable
 private fun CalendarSourceRow(
     channel: CalendarChannel,
+    hideEmails: Boolean,
     onToggle: () -> Unit,
     onChangeRole: (CalendarRole) -> Unit,
 ) {
@@ -595,7 +618,7 @@ private fun CalendarSourceRow(
             )
             Text(
                 text = buildString {
-                    if (channel.accountName.isNotBlank()) append(channel.accountName).append(" · ")
+                    if (channel.accountName.isNotBlank()) append(maskAccountEmail(channel.accountName, hideEmails)).append(" · ")
                     append("${channel.eventCountInWindow} events")
                     if (channel.isHoliday) append(" · Holiday")
                 },

@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -229,13 +231,14 @@ fun SettingsMasterLanding(
             }
         }
 
-        // Slim 5-Chip Live Health Strip (Curbox · Shizuku · Sync · Gemini · Anki)
-        Row(
+        // Slim 5-Chip Live Health Strip (Curbox · Shizuku · Sync · Gemini · Anki) — wraps cleanly with zero clipping
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .walkthroughTarget(WalkthroughTarget.CURBOX_HEALTH_CHIP, cornerRadius = 999.dp, padding = 4.dp),
+                .walkthroughTarget(WalkthroughTarget.CURBOX_HEALTH_CHIP, cornerRadius = 16.dp, padding = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             healthChips.forEach { chip ->
                 val dotColor = when (chip.tone) {

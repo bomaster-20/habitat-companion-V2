@@ -92,15 +92,16 @@ Before purchasing `PassType.DAY` in `ShopScreen`, `VacationPassCrossCheckEngine.
 
 ---
 
-## 8. Verified Phase 8 Build & Test Metrics
+## 8. Verified Phase 8 & Phase 9 Build & Test Metrics
 
-| Metric | Phase 7 | Phase 8 |
+| Metric | Phase 8 | Phase 9 |
 | :--- | :--- | :--- |
-| JVM unit tests (`TEST-*.xml`) | `209/209` (`32` suites) | **`217/217`** (`33` suites, `0` failed/errors/skipped) |
-| Debug APK (`app-debug.apk`) | `33,357,174` B | **`31,175,680` B** (`-2,181,494` B) |
-| Release R8 `classes.dex` | `6,581,788` B (`DEX_COUNT=1`) | **`6,764,848` B** (`DEX_COUNT=1`) |
-| Release unsigned APK | `4,403,701` B | **`4,469,237` B** (includes `ProfileInstaller 1.4.1` & baseline profile) |
+| JVM unit tests (`TEST-*.xml`) | `217/217` (`33` suites) | **`225/225`** (`34` suites, `0` failed/errors/skipped) |
+| Debug APK (`app-debug.apk`) | `31,175,680` B | **`34,007,192` B** |
+| Release R8 `classes.dex` | `6,764,848` B (`DEX_COUNT=1`) | **`6,853,024` B** (`DEX_COUNT=1`, `+88,176` B) |
+| Release unsigned APK | `4,469,237` B | **`4,518,389` B** (`+49,152` B, `lintVitalRelease` passed) |
 | `missing_rules.txt` | Absent | **Absent** |
-| Merged release manifest contracts | `targetSdk=36`, 9 aliases (`ENABLED_COUNT=1`) | **Verified** (`targetSdk=36`, 9 aliases, `ENABLED_COUNT=1` `LauncherHMatrix`, `CurboxUnlockConditionActivity`, `ShizukuProvider`, `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`) |
-| Static hygiene (`!!`, `TODO(`, `NotImplementedError`, empty `catch {}`, stale files) | Clean | **0 hits** |
+| Merged manifest contracts | `targetSdk=36`, 9 aliases (`ENABLED_COUNT=1`) | **Verified** (`minSdk=26`, `targetSdk=36`, 9 aliases, `ENABLED_COUNT=1` `LauncherHMatrix`, `CurboxUnlockConditionActivity`, `ShizukuProvider`, `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`, 4 backup/device-transfer XML exclusions verbatim) |
+| Static hygiene (`!!`, `TODO(`, `NotImplementedError`, empty `catch {}`, stale files, `res/raw/` audio) | Clean | **0 hits** |
+
 

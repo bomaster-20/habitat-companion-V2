@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MenuBook
@@ -833,21 +834,25 @@ private fun EarnNowStrip(
     modifier: Modifier = Modifier,
 ) {
     val semantics = HabitatTheme.colors
+    val hasTrackedDecks = ankiPrefs.trackedDeckIds.isNotEmpty()
     val ankiSubtitle = when (ankiAccessState) {
         AnkiAccessState.NOT_INSTALLED -> "Install AnkiDroid to connect decks"
         AnkiAccessState.PERMISSION_REQUIRED -> "Tap to grant read permission"
         AnkiAccessState.READ_ERROR -> "Unable to read decks — tap to retry"
-        AnkiAccessState.CONNECTED -> when (ankiPrefs.mode) {
+        AnkiAccessState.CONNECTED -> if (!hasTrackedDecks) {
+            "Select decks to enable payout"
+        } else when (ankiPrefs.mode) {
             com.habitat.companion.feature.anki.AnkiVerificationMode.CLEAR_DECKS ->
-                if (ankiTotalDue == 0 && ankiPrefs.trackedDeckIds.isNotEmpty()) "0 due · Ready to verify!"
-                else "$ankiTotalDue due across ${ankiPrefs.trackedDeckIds.size} deck(s)"
+                if (ankiTotalDue == 0) "0 due · Ready to verify!"
+                else "$ankiTotalDue due across ${com.habitat.companion.feature.anki.ankiDeckCountLabel(ankiPrefs.trackedDeckIds.size)}"
             com.habitat.companion.feature.anki.AnkiVerificationMode.DAILY_TARGET ->
                 "$ankiReviewedToday / ${ankiPrefs.dailyTarget} reviewed today"
         }
     }
-    val ankiPayout = when (ankiPrefs.mode) {
-        com.habitat.companion.feature.anki.AnkiVerificationMode.CLEAR_DECKS -> rules.ankiClearMinutes
-        com.habitat.companion.feature.anki.AnkiVerificationMode.DAILY_TARGET -> rules.ankiDailyTargetMinutes
+    val ankiPayout = when {
+        ankiAccessState != AnkiAccessState.CONNECTED || !hasTrackedDecks -> 0
+        ankiPrefs.mode == com.habitat.companion.feature.anki.AnkiVerificationMode.CLEAR_DECKS -> rules.ankiClearMinutes
+        else -> rules.ankiDailyTargetMinutes
     }
 
     Surface(
@@ -882,9 +887,13 @@ private fun EarnNowStrip(
                     Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Column(modifier = Modifier.weight(1f)) {
                         Text("AnkiDroid", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
-                        Text(ankiSubtitle, style = MaterialTheme.typography.labelSmall, color = semantics.mutedCaption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(ankiSubtitle, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"), color = semantics.mutedCaption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    PayoutPill("+${ankiPayout}m")
+                    if (ankiPayout > 0) {
+                        PayoutPill("+${ankiPayout}m")
+                    } else {
+                        PayoutPill("Set up")
+                    }
                 }
             }
 
@@ -962,6 +971,8 @@ private fun DailyRitualsMiniCard(
     modifier: Modifier = Modifier,
 ) {
     val semantics = HabitatTheme.colors
+    var showFrogHelp by remember { mutableStateOf(false) }
+    val hasFrog = !state.frog.title.isNullOrBlank()
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = semantics.cardElevated,
@@ -979,11 +990,30 @@ private fun DailyRitualsMiniCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "Eat the Frog · Daily Priority",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = "Eat the Frog · Daily Priority",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    androidx.compose.material3.IconButton(
+                        onClick = { showFrogHelp = !showFrogHelp },
+                        modifier = Modifier.testTag("home_frog_help_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = "About Eat the Frog",
+                            tint = semantics.mutedCaption,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = if (state.dailyBoostAvailable) semantics.positive.copy(alpha = 0.16f) else semantics.cardHighest,
@@ -995,6 +1025,13 @@ private fun DailyRitualsMiniCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
+            }
+            if (showFrogHelp) {
+                Text(
+                    text = "Pick your single highest-leverage task for today. Completing it triggers the +15% Daily Boost along with bonus Gold and XP.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = semantics.mutedCaption,
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1010,29 +1047,39 @@ private fun DailyRitualsMiniCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (state.frog.completedToday) {
-                            state.frog.lastRewardSummary ?: "Completed today"
-                        } else {
-                            "Complete priority win for bonus gold & XP"
+                        text = when {
+                            state.frog.completedToday -> state.frog.lastRewardSummary ?: "Completed today"
+                            !hasFrog -> "No priority chosen yet"
+                            else -> "Complete priority win for bonus Gold & XP"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (state.frog.completedToday) semantics.positive else semantics.mutedCaption,
                     )
                 }
-                OutlinedButton(
-                    onClick = onSwapFrog,
-                    modifier = Modifier.height(48.dp).testTag("home_swap_frog_button"),
-                    contentPadding = PaddingValues(horizontal = 10.dp),
-                ) {
-                    Icon(Icons.Rounded.SwapHoriz, contentDescription = "Swap priority task", modifier = Modifier.size(16.dp))
-                }
-                Button(
-                    onClick = onCompleteFrog,
-                    enabled = !state.frog.completedToday && state.frog.title != null,
-                    modifier = Modifier.height(48.dp).testTag("home_complete_frog_button"),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                ) {
-                    Text(if (state.frog.completedToday) "Done" else "Claim")
+                if (hasFrog) {
+                    OutlinedButton(
+                        onClick = onSwapFrog,
+                        modifier = Modifier.height(48.dp).testTag("home_swap_frog_button"),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                    ) {
+                        Icon(Icons.Rounded.SwapHoriz, contentDescription = "Swap priority task", modifier = Modifier.size(16.dp))
+                    }
+                    Button(
+                        onClick = onCompleteFrog,
+                        enabled = !state.frog.completedToday,
+                        modifier = Modifier.height(48.dp).testTag("home_complete_frog_button"),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                    ) {
+                        Text(if (state.frog.completedToday) "Done" else "Complete")
+                    }
+                } else {
+                    Button(
+                        onClick = onSwapFrog,
+                        modifier = Modifier.height(48.dp).testTag("home_pick_frog_button"),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                    ) {
+                        Text("Pick Frog")
+                    }
                 }
             }
         }

@@ -126,7 +126,10 @@ Aggressive OEM task killers can delay `PassExpiryReceiver` exact alarms and peri
 
 To pair your Phone and Tablet and share your BYOK Gemini key + LAN encryption key with zero plaintext storage:
 
-1. Connect both devices to the same Wi-Fi network (note: campus/public Wi-Fi with AP client isolation will automatically report `ISOLATED_OR_UNAVAILABLE` — use **Drive `appDataFolder`** in that case).
-2. On the source device (with your Gemini key already saved), open **Settings → Sync & Backup → Pairing Key Vault** and tap **Generate Code**.
-3. On the second device, open **Pairing Key Vault**, enter the 8-character code (expires in **5 minutes**; locks after **5 failed attempts**), and confirm to import both the Gemini key into Android Keystore and the paired 256-bit LAN key into backup-excluded `habitat_sync_prefs.xml`.
-4. Tap **LAN Peers → Sync Now** to push encrypted AES-256-GCM frames (`_habitat-sync._tcp.`) directly over local Wi-Fi, or toggle **Theme & Appearance** sync to keep visual presets matching across devices.
+1. Connect both devices to the same Wi-Fi network (note: campus/public Wi-Fi with AP client isolation may block multicast discovery — enter the peer's manual **`IP:Port`** using deterministic port **`47821`**, or switch to **Google Drive `appDataFolder`** which works on Wi-Fi and mobile data).
+2. Open **Settings → Sync & Devices** (renders inline in the tablet right pane) and tap **`+ Register / Pair Device`**:
+   - **Tab 1 — Cloud Sync (Recommended):** Uses Google Drive `appDataFolder` (`https://www.googleapis.com/auth/drive.appdata`) with a compact `devices.json` registry so both devices appear automatically by name. *(If you previously granted only Google Tasks scope or enabled only Tasks API in Google Cloud Console, enable **Google Drive API**, add the `drive.appdata` scope, and re-consent once on each device.)*
+   - **Tab 2 — Same Wi-Fi / LAN Pairing:** Generates a **6-digit code + scannable QR payload** (`5m` TTL, PBKDF2-HMAC-SHA256 + AES-256-GCM, optional Gemini API key transfer toggle) on fixed port **`47821`**, plus a manual **`IP:Port`** fallback.
+3. For zero-Google cloud-free sync, choose **Synced Folder (SAF / Syncthing)** and point both devices at the same Syncthing-managed folder.
+4. Every sync run records a plain-English receipt in **Recent Sync Activity** (e.g., `"Received 2 tasks, 1 theme update from Honor Pad 10"`).
+

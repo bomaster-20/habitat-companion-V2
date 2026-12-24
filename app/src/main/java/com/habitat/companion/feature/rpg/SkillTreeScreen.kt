@@ -709,6 +709,11 @@ private fun AspectTreeCanvas(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .pointerInput(fitZoom) {
+                    androidx.compose.foundation.gestures.detectTapGestures(
+                        onDoubleTap = { focusOnNode("r_core", targetZoom = fitZoom.coerceAtLeast(0.72f)) },
+                    )
+                }
                 .pointerInput(worldWidthPx, worldHeightPx, viewportWidthPx, viewportHeightPx) {
                     detectTransformGestures { _, pan, zoom, _ ->
                         val nextZoom = (scaleAnim.value * zoom).coerceIn(MIN_ZOOM, MAX_ZOOM)
@@ -770,9 +775,7 @@ private fun AspectTreeCanvas(
                         )
                     }
 
-                    // Cardinal axis hairline guides
-                    drawLine(subtleBorder.copy(alpha = 0.32f), Offset(center.x, 90.dp.toPx()), Offset(center.x, size.height - 90.dp.toPx()), 1.dp.toPx())
-                    drawLine(subtleBorder.copy(alpha = 0.32f), Offset(90.dp.toPx(), center.y), Offset(size.width - 90.dp.toPx(), center.y), 1.dp.toPx())
+                    // Cardinal axis hairline guides removed so no cross-lines ever intersect Root Anchor!
 
                     // 4-state DAG edges: LOCKED, AVAILABLE, UNLOCKED, HIGHLIGHTED
                     nodes.forEach { targetNode ->
@@ -911,45 +914,45 @@ private fun AspectTreeCanvas(
             )
         }
 
-        // Bottom-end Floating Zoom / Fit / Center Cluster
+        // Bottom-end Floating Zoom / Fit / Center Cluster (high contrast onSurface icons + safe clearance)
         Surface(
             shape = RoundedCornerShape(HabitatTokens.cardCorner),
-            color = semantics.cardElevated.copy(alpha = 0.94f),
-            border = BorderStroke(0.75.dp, semantics.subtleBorder),
+            color = semantics.cardElevated.copy(alpha = 0.96f),
+            border = BorderStroke(0.85.dp, semantics.subtleBorder),
             tonalElevation = 4.dp,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = bottomClearance)
-                ,
+                .padding(end = 12.dp, bottom = bottomClearance + 16.dp),
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier.padding(4.dp),
             ) {
+                val iconTint = MaterialTheme.colorScheme.onSurface
                 IconButton(
                     onClick = { zoomBy(1.22f) },
                     modifier = Modifier.testTag("aspect_zoom_in"),
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Zoom in", modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = "Zoom in", tint = iconTint, modifier = Modifier.size(20.dp))
                 }
                 IconButton(
                     onClick = { zoomBy(0.82f) },
                     modifier = Modifier.testTag("aspect_zoom_out"),
                 ) {
-                    Icon(Icons.Rounded.Remove, contentDescription = "Zoom out", modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Remove, contentDescription = "Zoom out", tint = iconTint, modifier = Modifier.size(20.dp))
                 }
                 IconButton(
                     onClick = { fitWorld() },
                     modifier = Modifier.testTag("aspect_zoom_fit"),
                 ) {
-                    Icon(Icons.Rounded.FitScreen, contentDescription = "Fit entire tree", modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.FitScreen, contentDescription = "Fit entire tree", tint = iconTint, modifier = Modifier.size(19.dp))
                 }
                 IconButton(
-                    onClick = { focusOnNode("r_core", targetZoom = 0.92f) },
+                    onClick = { focusOnNode("r_core", targetZoom = fitZoom.coerceAtLeast(0.76f)) },
                     modifier = Modifier.testTag("aspect_zoom_reset"),
                 ) {
-                    Icon(Icons.Rounded.CenterFocusStrong, contentDescription = "Center on Core", modifier = Modifier.size(19.dp))
+                    Icon(Icons.Rounded.CenterFocusStrong, contentDescription = "Center on Core", tint = iconTint, modifier = Modifier.size(19.dp))
                 }
             }
         }
@@ -985,11 +988,12 @@ private fun AspectNodeCard(
         previouslyUnlocked = node.unlocked
     }
 
+    // Strictly opaque card fills guarantee zero DAG edge / ring bleed-through behind labels!
     val bgColor = when (visualState) {
-        NodeVisualState.UNLOCKED -> accent.copy(alpha = 0.22f)
+        NodeVisualState.UNLOCKED -> androidx.compose.ui.graphics.lerp(semantics.cardElevated, accent, 0.22f)
         NodeVisualState.AVAILABLE -> semantics.cardElevated
         NodeVisualState.NEEDS_POINTS -> semantics.cardSolid
-        NodeVisualState.LOCKED -> semantics.cardSolid.copy(alpha = 0.90f)
+        NodeVisualState.LOCKED -> semantics.cardSolid
     }
     val borderColor = when {
         selected -> primary

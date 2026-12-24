@@ -24,11 +24,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,38 +41,56 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -79,10 +100,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -509,7 +534,7 @@ data class ConnectedGroupAction(
     val isPrimary: Boolean = false,
     val testTag: String? = null,
     val weight: Float = if (isPrimary) 1.45f else 1f,
-    val burstKind: BurstKind = BurstKind.BLOOM_PULSE,
+    val burstKind: BurstKind? = null,
     val onClick: () -> Unit,
 )
 
@@ -613,14 +638,16 @@ fun HabitatConnectedButtonGroup(
                             if (tuning.hapticStrength != HapticStrength.OFF) {
                                 HabitatHaptics.tick(haptics, strong = action.isPrimary, reduceMotion = tuning.reduceMotion)
                             }
-                            burstController.fire(
-                                rootPosition = centerRoot,
-                                color = if (action.isPrimary) accentColor else secondaryBurstColor,
-                                kind = action.burstKind,
-                                mode = tuning.particleBurstMode,
-                                kinematics = burstKinematicsFor(tuning.paletteStyleMode),
-                                reduceMotion = tuning.reduceMotion,
-                            )
+                            if (action.burstKind != null) {
+                                burstController.fire(
+                                    rootPosition = centerRoot,
+                                    color = if (action.isPrimary) accentColor else secondaryBurstColor,
+                                    kind = action.burstKind,
+                                    mode = tuning.particleBurstMode,
+                                    kinematics = burstKinematicsFor(tuning.paletteStyleMode),
+                                    reduceMotion = tuning.reduceMotion,
+                                )
+                            }
                             action.onClick()
                         },
                     )
@@ -659,11 +686,12 @@ fun HabitatMorphPrimaryButton(
     enabled: Boolean = true,
     active: Boolean = false,
     accentColor: Color = MaterialTheme.colorScheme.primary,
+    burstKind: BurstKind? = BurstKind.BLOOM_PULSE,
 ) {
     val tuning = LocalHabitatMotionTuning.current
     val burstController = LocalBurstController.current
     var centerRoot by remember { mutableStateOf(Offset.Zero) }
-    val shape = if (active && tuning.uiEnhancementsEnabled) {
+    val shape = if (active && tuning.shapeMorphAmount > 0.05f) {
         cookieScallopShape(lobes = 12, depth = 0.045f)
     } else {
         RoundedCornerShape(if (active) 14.dp else 24.dp)
@@ -679,14 +707,16 @@ fun HabitatMorphPrimaryButton(
             }
             .clip(shape)
             .clickable(enabled = enabled) {
-                burstController.fire(
-                    rootPosition = centerRoot,
-                    color = accentColor,
-                    kind = BurstKind.BLOOM_PULSE,
-                    mode = tuning.particleBurstMode,
-                    kinematics = burstKinematicsFor(tuning.paletteStyleMode),
-                    reduceMotion = tuning.reduceMotion,
-                )
+                if (burstKind != null) {
+                    burstController.fire(
+                        rootPosition = centerRoot,
+                        color = accentColor,
+                        kind = burstKind,
+                        mode = tuning.particleBurstMode,
+                        kinematics = burstKinematicsFor(tuning.paletteStyleMode),
+                        reduceMotion = tuning.reduceMotion,
+                    )
+                }
                 onClick()
             },
     ) {
@@ -786,11 +816,12 @@ fun HabitatProgressBar(
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = color.copy(alpha = 0.16f),
     heightDp: Dp? = null,
+    allowWavy: Boolean = false,
 ) {
     val tuning = LocalHabitatMotionTuning.current
     val clamped = progress.coerceIn(0f, 1f)
     val effectiveHeight = heightDp ?: (tuning.effectiveSliderThicknessDp + 2.dp).coerceIn(4.dp, 10.dp)
-    val wavy = tuning.useWavyProgress && !tuning.reduceMotion && clamped > 0.01f && clamped < 0.999f
+    val wavy = allowWavy && tuning.useWavyProgress && !tuning.reduceMotion && clamped > 0.01f && clamped < 0.999f
 
     val phase = if (wavy) {
         val inf = rememberInfiniteTransition(label = "wavy_progress")
@@ -1039,128 +1070,504 @@ fun HabitatDottedSlider(
     }
 }
 
+/** Option item for [HabitatDropdownRow]. */
+@Immutable
+data class HabitatDropdownOption<T>(
+    val value: T,
+    val label: String,
+    val subtitle: String? = null,
+    val icon: ImageVector? = null,
+)
+
 /**
- * Curbox-inspired tactile horizontal **duration tick-ruler** for selecting focus sprint minutes
- * smoothly with discrete detent ticks (`10, 15, 20, 25, 30, 45, 60, 90`).
+ * Clean single-line M3 dropdown selector row eliminating wall-of-chips clutter across Settings.
+ * Minimum 48dp touch target, current selection pill + chevron, and crisp checkmarked menu.
+ */
+@Composable
+fun <T> HabitatDropdownRow(
+    title: String,
+    options: List<HabitatDropdownOption<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    leadingIcon: ImageVector? = null,
+    trailingHeader: (@Composable () -> Unit)? = null,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    testTag: String? = null,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedOption = remember(options, selected) {
+        options.firstOrNull { it.value == selected } ?: options.firstOrNull()
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .let { if (testTag != null) it.testTag(testTag) else it },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (subtitle != null) 60.dp else 52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable { expanded = true }
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    trailingHeader?.invoke()
+                }
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = accentColor.copy(alpha = 0.12f),
+                border = BorderStroke(0.75.dp, accentColor.copy(alpha = 0.28f)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    selectedOption?.icon?.let { optIcon ->
+                        Icon(
+                            imageVector = optIcon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                    Text(
+                        text = selectedOption?.label ?: "Select",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Change $title",
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.widthIn(min = 210.dp),
+        ) {
+            options.forEach { option ->
+                val isSelected = option.value == selected
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                ),
+                                color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (option.subtitle != null) {
+                                Text(
+                                    text = option.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    leadingIcon = option.icon?.let { ic ->
+                        {
+                            Icon(
+                                imageVector = ic,
+                                contentDescription = null,
+                                tint = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Selected",
+                                tint = accentColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else null,
+                    onClick = {
+                        expanded = false
+                        onSelect(option.value)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Pure-JVM focus duration clamping utility (`5..180` mins). */
+fun clampFocusDurationMinutes(minutes: Int, minMinutes: Int = 5, maxMinutes: Int = 180): Int {
+    val lo = minMinutes.coerceAtLeast(1)
+    val hi = maxMinutes.coerceAtLeast(lo)
+    return minutes.coerceIn(lo, hi)
+}
+
+/** Pure-JVM helper returning the nearest preset minute value. */
+fun snapToDurationPreset(minutes: Int, presets: List<Int>): Int {
+    if (presets.isEmpty()) return clampFocusDurationMinutes(minutes)
+    return presets.minByOrNull { kotlin.math.abs(it - minutes) } ?: clampFocusDurationMinutes(minutes)
+}
+
+/**
+ * Curbox-grade **Precision Horizontal Tick-Ruler Scrubber** for selecting focus sprint minutes:
+ * - Giant centered tabular numeral (`25` `mins`) with rolling digit morph; tap to type exact minutes!
+ * - Smooth 120Hz `LazyRow` + `rememberSnapFlingBehavior` inertia wheel (`1m` razor ticks, `5m` medium, `15m` tall + labels)
+ * - Left/right edge fade masks, bold center accent needle, crisp detent haptics
+ * - Compact preset pills (`15 | 25 | 45 | 60 | 90`)
  */
 @Composable
 fun CurboxTickRuler(
     selectedMinutes: Int,
     onSelectMinutes: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    presets: List<Int> = listOf(10, 15, 20, 25, 30, 45, 60, 90),
+    presets: List<Int> = listOf(15, 25, 45, 60, 90),
     accentColor: Color = MaterialTheme.colorScheme.primary,
+    minMinutes: Int = 5,
+    maxMinutes: Int = 120,
 ) {
     val tuning = LocalHabitatMotionTuning.current
     val haptics = LocalHapticFeedback.current
-    val activeIdx = remember(selectedMinutes, presets) {
-        presets.indexOfFirst { it == selectedMinutes }.takeIf { it >= 0 }
-            ?: presets.indices.minByOrNull { kotlin.math.abs(presets[it] - selectedMinutes) }
-            ?: 3
+    val scope = rememberCoroutineScope()
+    val safeMin = minMinutes.coerceAtLeast(1)
+    val safeMax = maxMinutes.coerceAtLeast(safeMin + 5)
+    val count = safeMax - safeMin + 1
+    val clampedSel = clampFocusDurationMinutes(selectedMinutes, safeMin, safeMax)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (clampedSel - safeMin).coerceIn(0, count - 1))
+    val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
+    val tickStepDp = 12.dp
+    val density = LocalDensity.current
+    var showDirectInput by remember { mutableStateOf(false) }
+    var directInputText by remember { mutableStateOf(clampedSel.toString()) }
+    var lastEmitted by remember { mutableIntStateOf(clampedSel) }
+
+    // Sync wheel if external caller (e.g. preset chip or dialog) updates selectedMinutes
+    LaunchedEffect(clampedSel) {
+        val targetIdx = (clampedSel - safeMin).coerceIn(0, count - 1)
+        if (!listState.isScrollInProgress && listState.firstVisibleItemIndex != targetIdx) {
+            lastEmitted = clampedSel
+            if (tuning.reduceMotion) {
+                listState.scrollToItem(targetIdx)
+            } else {
+                listState.animateScrollToItem(targetIdx)
+            }
+        }
+    }
+
+    // Read center tick during smooth fling/scroll with crisp haptic detents
+    LaunchedEffect(listState, safeMin, safeMax) {
+        snapshotFlow {
+            val stepPx = with(density) { tickStepDp.toPx() }.coerceAtLeast(1f)
+            val idx = listState.firstVisibleItemIndex +
+                if (listState.firstVisibleItemScrollOffset > stepPx * 0.5f) 1 else 0
+            (safeMin + idx).coerceIn(safeMin, safeMax)
+        }
+            .distinctUntilChanged()
+            .collect { minutes ->
+                if (listState.isScrollInProgress && minutes != lastEmitted) {
+                    lastEmitted = minutes
+                    if (tuning.hapticStrength != HapticStrength.OFF) {
+                        HabitatHaptics.tick(haptics, strong = (minutes % 15 == 0), reduceMotion = tuning.reduceMotion)
+                    }
+                    onSelectMinutes(minutes)
+                }
+            }
+    }
+
+    val liveMinutes by remember(clampedSel) {
+        derivedStateOf {
+            if (listState.isScrollInProgress) lastEmitted else clampedSel
+        }
     }
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "DURATION",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = HabitatMono,
-                    letterSpacing = 0.9.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = HabitatTheme.colors.mutedCaption,
-            )
-            Text(
-                text = "${selectedMinutes}m sprint",
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = HabitatMono,
-                    fontFeatureSettings = "tnum",
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = accentColor,
-            )
-        }
-        Box(
+        // Giant centered tappable tabular readout
+        Surface(
+            color = Color.Transparent,
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
+                .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(14.dp))
-                .background(accentColor.copy(alpha = 0.08f))
-                .pointerInput(presets) {
-                    detectTapGestures { offset ->
-                        val frac = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        val idx = (frac * (presets.size - 1)).roundToInt().coerceIn(0, presets.lastIndex)
-                        if (presets[idx] != selectedMinutes) {
-                            if (tuning.hapticStrength != HapticStrength.OFF) {
-                                HabitatHaptics.tick(haptics, strong = false, reduceMotion = tuning.reduceMotion)
-                            }
-                            onSelectMinutes(presets[idx])
-                        }
-                    }
+                .clickable {
+                    directInputText = liveMinutes.toString()
+                    showDirectInput = true
                 }
-                .pointerInput(presets) {
-                    detectHorizontalDragGestures { change, _ ->
-                        change.consume()
-                        val frac = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-                        val idx = (frac * (presets.size - 1)).roundToInt().coerceIn(0, presets.lastIndex)
-                        if (presets[idx] != selectedMinutes) {
-                            if (tuning.hapticStrength != HapticStrength.OFF) {
-                                HabitatHaptics.tick(haptics, strong = false, reduceMotion = tuning.reduceMotion)
-                            }
-                            onSelectMinutes(presets[idx])
-                        }
-                    }
-                },
+                .testTag("focus_duration_readout"),
         ) {
-            Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-                val totalTicks = (presets.size - 1) * 4
-                val midY = size.height * 0.56f
-                for (t in 0..totalTicks) {
-                    val x = (t.toFloat() / totalTicks.toFloat()) * size.width
-                    val isMajor = t % 4 == 0
-                    val isSelected = isMajor && (t / 4) == activeIdx
-                    val h = when {
-                        isSelected -> 24.dp.toPx()
-                        isMajor -> 14.dp.toPx()
-                        else -> 7.dp.toPx()
-                    }
-                    val color = when {
-                        isSelected -> accentColor
-                        isMajor -> accentColor.copy(alpha = 0.55f)
-                        else -> accentColor.copy(alpha = 0.24f)
-                    }
-                    drawLine(
-                        color = color,
-                        start = Offset(x, midY - h * 0.5f),
-                        end = Offset(x, midY + h * 0.5f),
-                        strokeWidth = if (isSelected) 3.dp.toPx() else if (isMajor) 1.6.dp.toPx() else 1.dp.toPx(),
-                        cap = StrokeCap.Round,
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                AnimatedContent(
+                    targetState = liveMinutes,
+                    transitionSpec = {
+                        (fadeIn(tween(90)) + scaleIn(initialScale = 0.92f)) togetherWith
+                            (fadeOut(tween(70)) + scaleOut(targetScale = 1.06f))
+                    },
+                    label = "focus_ruler_numeral",
+                ) { mins ->
+                    Text(
+                        text = "$mins",
+                        style = MaterialTheme.typography.displayMedium.copy(
+                            fontFamily = HabitatMono,
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.Light,
+                            fontSize = 44.sp,
+                            lineHeight = 46.sp,
+                            letterSpacing = (-1.5).sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
                     )
                 }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            presets.forEachIndexed { idx, mins ->
-                val isSel = idx == activeIdx
                 Text(
-                    text = "${mins}m",
-                    style = MaterialTheme.typography.labelSmall.copy(
+                    text = "mins",
+                    style = MaterialTheme.typography.labelLarge.copy(
                         fontFamily = HabitatMono,
-                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                        fontWeight = FontWeight.Medium,
                     ),
-                    color = if (isSel) accentColor else HabitatTheme.colors.mutedCaption,
+                    color = accentColor,
+                    modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
         }
+
+        // Precision Horizontal Tick-Ruler Scrubber with edge fade mask & bold center needle
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            val sidePad = (maxWidth - tickStepDp) * 0.5f
+            LazyRow(
+                state = listState,
+                flingBehavior = flingBehavior,
+                contentPadding = PaddingValues(horizontal = sidePad),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        // Smooth left/right edge fade masks so ticks float cleanly into negative space
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0f to Color.Transparent,
+                                0.14f to Color.Black,
+                                0.86f to Color.Black,
+                                1f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(count = count, key = { idx -> safeMin + idx }) { idx ->
+                    val mins = safeMin + idx
+                    val isQuarter = mins % 15 == 0
+                    val isFive = mins % 5 == 0
+                    val tickHeight = when {
+                        isQuarter -> 24.dp
+                        isFive -> 15.dp
+                        else -> 8.dp
+                    }
+                    val tickColor = when {
+                        mins == liveMinutes -> accentColor
+                        isQuarter -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+                        isFive -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .width(tickStepDp)
+                            .height(56.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(if (isQuarter) 1.8.dp else if (isFive) 1.3.dp else 0.9.dp)
+                                .height(tickHeight)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(tickColor),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (isQuarter) "$mins" else "",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = HabitatMono,
+                                fontSize = 9.sp,
+                                fontFeatureSettings = "tnum",
+                                fontWeight = if (mins == liveMinutes) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (mins == liveMinutes) accentColor else HabitatTheme.colors.mutedCaption,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Visible,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+            }
+
+            // Bold center accent needle
+            Column(
+                modifier = Modifier.height(54.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Top,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(2.5.dp)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(accentColor),
+                )
+            }
+        }
+
+        // Compact quick-jump preset pills (min 48dp touch target!)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            presets.forEach { preset ->
+                val isSel = preset == liveMinutes
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSel) accentColor.copy(alpha = 0.16f) else Color.Transparent,
+                    border = BorderStroke(
+                        width = if (isSel) 1.dp else 0.75.dp,
+                        color = if (isSel) accentColor.copy(alpha = 0.55f) else HabitatTheme.colors.subtleBorder,
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable {
+                            val clamped = clampFocusDurationMinutes(preset, safeMin, safeMax)
+                            lastEmitted = clamped
+                            if (tuning.hapticStrength != HapticStrength.OFF) {
+                                HabitatHaptics.tick(haptics, strong = false, reduceMotion = tuning.reduceMotion)
+                            }
+                            onSelectMinutes(clamped)
+                            scope.launch {
+                                val targetIdx = (clamped - safeMin).coerceIn(0, count - 1)
+                                if (tuning.reduceMotion) listState.scrollToItem(targetIdx)
+                                else listState.animateScrollToItem(targetIdx)
+                            }
+                        }
+                        .testTag("focus_preset_$preset"),
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "${preset}m",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = HabitatMono,
+                                fontFeatureSettings = "tnum",
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (isSel) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showDirectInput) {
+        AlertDialog(
+            onDismissRequest = { showDirectInput = false },
+            title = { Text("Focus Duration") },
+            text = {
+                OutlinedTextField(
+                    value = directInputText,
+                    onValueChange = { raw -> directInputText = raw.filter { it.isDigit() }.take(3) },
+                    label = { Text("Minutes ($safeMin–$safeMax)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val parsed = directInputText.toIntOrNull()
+                        if (parsed != null) {
+                            val clamped = clampFocusDurationMinutes(parsed, safeMin, safeMax)
+                            lastEmitted = clamped
+                            onSelectMinutes(clamped)
+                            scope.launch {
+                                listState.animateScrollToItem((clamped - safeMin).coerceIn(0, count - 1))
+                            }
+                        }
+                        showDirectInput = false
+                    },
+                ) {
+                    Text("Set")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDirectInput = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }
+

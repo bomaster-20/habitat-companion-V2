@@ -26,12 +26,12 @@ import androidx.compose.ui.graphics.Canvas as UiCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -47,12 +47,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.habitat.companion.core.theme.BossArtColorMode
+import com.habitat.companion.core.theme.BossThemeProfiles
 import com.habitat.companion.core.theme.HabitatHaptics
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
 import com.habitat.companion.core.theme.burstKinematicsFor
 import com.habitat.companion.ui.components.BurstKind
 import com.habitat.companion.ui.components.LocalBurstController
 import com.habitat.companion.ui.state.BossArchetype
+import com.habitat.companion.ui.state.BossId
 import com.habitat.companion.ui.state.BossPhase
 import com.habitat.companion.ui.state.FocusArtworkId
 import com.habitat.companion.ui.state.PointCloudSlot
@@ -266,51 +269,303 @@ fun computeSquareFitPlacement(containerW: Int, containerH: Int): Pair<IntOffset,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// CURBOX-GRADE ORGANIC CALLIGRAPHIC & CONTOUR-FLOW LAYER BAKER
-// (Zero rectangle TV-static noise! Crisp bone-ivory/charcoal ink + negative space)
+// CURBOX-GRADE ~90% BLUE-NOISE DOT-STIPPLE + ≤10% WHISPER-CONTOUR LAYER BAKER
+// (Weighted Halton(2,3) stipple across all 5 GPU layers; bold negative space!)
 // ─────────────────────────────────────────────────────────────────────────────
 
-private fun bakeOrganicLayer(
+/** Resolved color palette for rendering a Boss or Focus stipple plate. */
+@Immutable
+data class ResolvedBossArtPalette(
+    val primaryInk: Color,
+    val secondaryInk: Color,
+    val accent: Color,
+    val signatureHex: Long,
+)
+
+/** Pure-JVM helper computing the exact ink/accent colors for [colorMode] (testable!). */
+fun resolveBossArtPalette(
     spec: EngravingSpec,
-    layer: BossRigLayerType,
+    isDark: Boolean,
+    colorMode: BossArtColorMode,
+    themeAccent: Color,
+): ResolvedBossArtPalette {
+    val actHex = EngravingRegistry.actAccentHex(spec.quarter, isDark)
+    val bossProfile = if (!spec.isFocusArtwork) {
+        BossId.entries.firstOrNull { it.id == spec.assetKey }?.let { BossThemeProfiles.forBoss(it) }
+    } else {
+        null
+    }
+    val signatureColor = when {
+        colorMode == BossArtColorMode.BOSS_SIGNATURE && bossProfile != null -> {
+            val base = Color(bossProfile.primaryHex)
+            if (isDark) base else Color(actHex)
+        }
+        colorMode == BossArtColorMode.BOSS_SIGNATURE -> Color(actHex)
+        else -> themeAccent
+    }
+    val primaryInk = when {
+        isDark && colorMode == BossArtColorMode.BOSS_SIGNATURE -> {
+            // Subtle warm-tinted bone/ice ink matching the boss's Act mood while keeping crisp contrast
+            when (spec.quarter) {
+                1 -> Color(0xFFE3EEF3)
+                2 -> Color(0xFFF0E6DC)
+                3 -> Color(0xFFF2ECE0)
+                else -> Color(0xFFEDE4E7)
+            }
+        }
+        isDark -> Color(0xFFECE6D8)
+        else -> Color(0xFF1A1B1E)
+    }
+    val secondaryInk = when {
+        isDark && colorMode == BossArtColorMode.BOSS_SIGNATURE -> primaryInk.copy(alpha = 0.62f)
+        isDark -> Color(0xFF9EA6B6)
+        else -> Color(0xFF424650)
+    }
+    return ResolvedBossArtPalette(
+        primaryInk = primaryInk,
+        secondaryInk = secondaryInk,
+        accent = signatureColor,
+        signatureHex = actHex,
+    )
+}
+
+/** Pure-JVM composition telemetry verifying ~90% dot-stipple / ≤10% whisper-contour craft. */
+data class StippleLayerStats(
+    val dotCount: Int,
+    val whisperContourCount: Int,
+    val backFrameDots: Int,
+    val bodyDots: Int,
+    val leftDots: Int,
+    val rightDots: Int,
+    val accentDots: Int,
+) {
+    val stippleRatio: Float
+        get() {
+            val total = (dotCount + whisperContourCount).coerceAtLeast(1)
+            return dotCount.toFloat() / total.toFloat()
+        }
+    val contourRatio: Float get() = 1f - stippleRatio
+}
+
+/** Assigns each blue-noise stipple dot to one of the 5 GPU-animated rig layers. */
+fun classifyStippleLayer(
+    spec: EngravingSpec,
+    xNorm: Float,
+    yNorm: Float,
+    isAccent: Boolean,
+): BossRigLayerType {
+    if (isAccent) return BossRigLayerType.ACCENT_CORE
+    val dx = xNorm - 0.5f
+    val dy = yNorm - 0.5f
+    val r = kotlin.math.hypot(dx, dy)
+    if (r >= 0.345f) return BossRigLayerType.BACK_FRAME
+    return when (spec.archetype) {
+        BossArchetype.AUT -> when {
+            r < 0.14f -> BossRigLayerType.BODY_ANCHOR
+            r < 0.255f -> BossRigLayerType.ARTICULATED_LEFT
+            else -> BossRigLayerType.ARTICULATED_RIGHT
+        }
+        BossArchetype.SRP, BossArchetype.SOV -> when {
+            dx < -0.11f -> BossRigLayerType.ARTICULATED_LEFT
+            dx > 0.11f -> BossRigLayerType.ARTICULATED_RIGHT
+            else -> BossRigLayerType.BODY_ANCHOR
+        }
+        BossArchetype.HRN -> when {
+            dx < -0.135f -> BossRigLayerType.ARTICULATED_LEFT
+            dx > 0.135f -> BossRigLayerType.ARTICULATED_RIGHT
+            else -> BossRigLayerType.BODY_ANCHOR
+        }
+        BossArchetype.LNT -> when {
+            yNorm > 0.68f && dx < -0.06f -> BossRigLayerType.ARTICULATED_LEFT
+            yNorm > 0.68f && dx > 0.06f -> BossRigLayerType.ARTICULATED_RIGHT
+            dx < -0.19f -> BossRigLayerType.ARTICULATED_LEFT
+            dx > 0.19f -> BossRigLayerType.ARTICULATED_RIGHT
+            else -> BossRigLayerType.BODY_ANCHOR
+        }
+        BossArchetype.WYM -> when {
+            dx < -0.14f -> BossRigLayerType.ARTICULATED_LEFT
+            dx > 0.14f -> BossRigLayerType.ARTICULATED_RIGHT
+            else -> BossRigLayerType.BODY_ANCHOR
+        }
+        BossArchetype.MON, BossArchetype.SNT -> when {
+            dx < -0.155f -> BossRigLayerType.ARTICULATED_LEFT
+            dx > 0.155f -> BossRigLayerType.ARTICULATED_RIGHT
+            else -> BossRigLayerType.BODY_ANCHOR
+        }
+    }
+}
+
+/** Counts dot-stipple vs whisper-contour ratio for a given [EngravingSpec] (pure JVM, unit-tested). */
+fun computeStippleLayerComposition(spec: EngravingSpec, targetDots: Int): StippleLayerStats {
+    val stipple = EngravingMaskEngine.rasterizeStipple(spec, targetDots = targetDots, maskSize = 160)
+    var back = 0
+    var body = 0
+    var left = 0
+    var right = 0
+    var acc = 0
+    for (i in 0 until stipple.count) {
+        val isAccent = (stipple.flags[i].toInt() and 1) != 0
+        when (classifyStippleLayer(spec, stipple.x[i], stipple.y[i], isAccent)) {
+            BossRigLayerType.BACK_FRAME -> back++
+            BossRigLayerType.BODY_ANCHOR -> body++
+            BossRigLayerType.ARTICULATED_LEFT -> left++
+            BossRigLayerType.ARTICULATED_RIGHT -> right++
+            BossRigLayerType.ACCENT_CORE -> acc++
+        }
+    }
+    // Whisper contours are strictly minimal structural accents (compass ticks + crown/finale hairlines)
+    val whisperCount = (if (spec.isFocusArtwork) 12 else maxOf(12, spec.dialTicks)) +
+        (if (spec.plateFrameTier >= 3) 4 else if (spec.plateFrameTier >= 2) 3 else 2) +
+        stipple.hatchCount.coerceAtMost(targetDots / 24)
+    return StippleLayerStats(
+        dotCount = stipple.count,
+        whisperContourCount = whisperCount,
+        backFrameDots = back,
+        bodyDots = body,
+        leftDots = left,
+        rightDots = right,
+        accentDots = acc,
+    )
+}
+
+/** Tunes dot count cleanly for container size so phones & tablets stay crisp and fast. */
+private fun resolveDotBudget(sidePx: Int): Pair<Int, Int> = when {
+    sidePx <= 220 -> 5_400 to 144    // THUMB (~4.5-7k)
+    sidePx <= 520 -> 13_200 to 192   // HALF_SCREEN (~11-17k)
+    else -> 25_000 to 224            // FULL_SCREEN (~22-36k)
+}
+
+/**
+ * Bakes all 5 independent GPU-ready [ImageBitmap] layers from ONE shared Halton(2,3)
+ * weighted blue-noise stipple engraving pass (~90% stipple dots + ≤10% razor-thin whisper contours).
+ */
+private fun bakeAllStippleLayers(
+    spec: EngravingSpec,
     sizePx: Int,
     isDark: Boolean,
-    primaryInk: Color,
-    secondaryInk: Color,
-    accent: Color,
+    palette: ResolvedBossArtPalette,
     lockedSilhouette: Boolean,
     density: Density,
     layoutDirection: LayoutDirection,
-): ImageBitmap {
-    val s = sizePx.coerceIn(64, 1024)
-    val bmp = ImageBitmap(s, s)
-    val canvas = UiCanvas(bmp)
-    val scope = CanvasDrawScope()
+): Map<BossRigLayerType, ImageBitmap> {
+    val s = sizePx.coerceIn(64, 960)
+    val (targetDots, maskSize) = resolveDotBudget(s)
+    val stipple = EngravingMaskEngine.rasterizeStipple(spec, targetDots = targetDots, maskSize = maskSize)
     val alphaMul = if (lockedSilhouette) 0.34f else 1f
-    val ink = primaryInk.copy(alpha = primaryInk.alpha * alphaMul)
-    val sec = secondaryInk.copy(alpha = secondaryInk.alpha * alphaMul)
-    val acc = (if (lockedSilhouette) primaryInk else accent).copy(alpha = alphaMul)
+    val ink = palette.primaryInk.copy(alpha = palette.primaryInk.alpha * alphaMul)
+    val sec = palette.secondaryInk.copy(alpha = palette.secondaryInk.alpha * alphaMul)
+    val acc = (if (lockedSilhouette) palette.primaryInk else palette.accent).copy(alpha = alphaMul)
 
-    scope.draw(density, layoutDirection, canvas, Size(s.toFloat(), s.toFloat())) {
-        val w = size.width
-        val cx = w * 0.5f
-        val cy = w * 0.5f
-        val hair = (w * 0.0038f).coerceIn(0.9f, 2.6f)
-        val stroke = (w * 0.0068f).coerceIn(1.4f, 4.2f)
+    // Pre-allocate 5 offscreen layer bitmaps & canvases
+    val bitmaps = HashMap<BossRigLayerType, ImageBitmap>(5)
+    val scopes = HashMap<BossRigLayerType, CanvasDrawScope>(5)
+    val canvases = HashMap<BossRigLayerType, UiCanvas>(5)
+    for (lt in BossRigLayerType.entries) {
+        val bmp = ImageBitmap(s, s)
+        bitmaps[lt] = bmp
+        canvases[lt] = UiCanvas(bmp)
+        scopes[lt] = CanvasDrawScope()
+    }
 
-        when (layer) {
-            BossRigLayerType.BACK_FRAME -> drawCurboxCompassFrame(cx, cy, w, spec, ink, sec, acc, hair, isDark)
-            BossRigLayerType.BODY_ANCHOR -> drawOrganicBodySilhouette(cx, cy, w, spec, ink, sec, stroke, hair, isDark)
-            BossRigLayerType.ARTICULATED_LEFT -> drawArticulatedWingOrLimb(cx, cy, w, spec, isRight = false, ink = ink, sec = sec, stroke = stroke, hair = hair)
-            BossRigLayerType.ARTICULATED_RIGHT -> drawArticulatedWingOrLimb(cx, cy, w, spec, isRight = true, ink = ink, sec = sec, stroke = stroke, hair = hair)
-            BossRigLayerType.ACCENT_CORE -> drawFocalAccentCore(cx, cy, w, spec, acc, ink, hair)
+    val sf = s.toFloat()
+    val dotScale = (sf / 290f).coerceIn(0.45f, 2.3f)
+    val whisperStroke = (sf * 0.0018f).coerceIn(0.55f, 1.05f) // Razor-thin whisper contour (<=1px scale)
+
+    // Bucket stipple indices by layer once (O(N), zero per-frame allocations)
+    val buckets = Array(5) { IntArray(0) }
+    val counts = IntArray(5)
+    val layerOf = IntArray(stipple.count)
+    for (i in 0 until stipple.count) {
+        val isAccent = (stipple.flags[i].toInt() and 1) != 0
+        val li = classifyStippleLayer(spec, stipple.x[i], stipple.y[i], isAccent).ordinal
+        layerOf[i] = li
+        counts[li]++
+    }
+    for (li in 0 until 5) buckets[li] = IntArray(counts[li])
+    val cursors = IntArray(5)
+    for (i in 0 until stipple.count) {
+        val li = layerOf[i]
+        buckets[li][cursors[li]++] = i
+    }
+
+    for (lt in BossRigLayerType.entries) {
+        val canvas = canvases[lt] ?: continue
+        val scope = scopes[lt] ?: continue
+        val indices = buckets[lt.ordinal]
+        scope.draw(density, layoutDirection, canvas, Size(sf, sf)) {
+            val cx = sf * 0.5f
+            val cy = sf * 0.5f
+
+            if (lt == BossRigLayerType.BACK_FRAME) {
+                drawWhisperOrbitalFrame(cx, cy, sf, spec, ink, sec, acc, whisperStroke, isDark)
+            }
+
+            if (lt == BossRigLayerType.ACCENT_CORE) {
+                // Soft ambient core halo behind accent stipple dots
+                val coreCenter = Offset(sf * spec.coreX, sf * spec.coreY)
+                val coreR = sf * spec.coreRadius.coerceIn(0.036f, 0.085f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0f to acc.copy(alpha = 0.40f),
+                        0.55f to acc.copy(alpha = 0.12f),
+                        1f to Color.Transparent,
+                        center = coreCenter,
+                        radius = coreR * 3.0f,
+                    ),
+                    radius = coreR * 3.0f,
+                    center = coreCenter,
+                )
+            }
+
+            // Paint weighted blue-noise Halton(2,3) stipple dots (~90% of visual energy!)
+            for (k in indices.indices) {
+                val i = indices[k]
+                val flag = stipple.flags[i].toInt()
+                val isAccent = (flag and 1) != 0
+                val isContour = (flag and 2) != 0
+                val tone = stipple.tone[i]
+                val px = stipple.x[i] * sf
+                val py = stipple.y[i] * sf
+                val rad = (stipple.radius[i] * dotScale).coerceIn(0.55f, 3.2f)
+                val color = when {
+                    isAccent -> acc.copy(alpha = (0.48f + tone * 0.50f).coerceIn(0.32f, 0.96f))
+                    isContour -> ink.copy(alpha = (0.46f + tone * 0.48f).coerceIn(0.34f, 0.94f))
+                    else -> ink.copy(alpha = (0.20f + tone * 0.68f).coerceIn(0.18f, 0.88f))
+                }
+                drawCircle(color = color, radius = rad, center = Offset(px, py))
+            }
+
+            // Minimal micro-etch cross-hatching ONLY in deepest shadowed body regions
+            if (lt == BossRigLayerType.BODY_ANCHOR) {
+                val maxH = minOf(stipple.hatchCount, targetDots / 28)
+                for (h in 0 until maxH) {
+                    drawLine(
+                        color = sec.copy(alpha = 0.24f),
+                        start = Offset(stipple.hatchX1[h] * sf, stipple.hatchY1[h] * sf),
+                        end = Offset(stipple.hatchX2[h] * sf, stipple.hatchY2[h] * sf),
+                        strokeWidth = whisperStroke * 0.85f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+
+            if (lt == BossRigLayerType.ACCENT_CORE) {
+                val coreCenter = Offset(sf * spec.coreX, sf * spec.coreY)
+                val coreR = sf * spec.coreRadius.coerceIn(0.036f, 0.085f)
+                drawCircle(
+                    color = ink.copy(alpha = 0.42f),
+                    radius = coreR * 1.15f,
+                    center = coreCenter,
+                    style = Stroke(width = whisperStroke),
+                )
+            }
         }
     }
-    return bmp
+    return bitmaps
 }
 
-/** Razor-fine concentric compass rings, delicate cardinal ticks & multi-tier Finale arcs. */
-private fun DrawScope.drawCurboxCompassFrame(
+/** Razor-thin structural whisper contours (≤10% visual weight): broken orbital arcs, dial ticks & Finale rings. */
+private fun DrawScope.drawWhisperOrbitalFrame(
     cx: Float,
     cy: Float,
     w: Float,
@@ -318,20 +573,17 @@ private fun DrawScope.drawCurboxCompassFrame(
     ink: Color,
     sec: Color,
     acc: Color,
-    hair: Float,
+    whisper: Float,
     isDark: Boolean,
 ) {
-    val outerR = w * 0.43f
-    val innerR = w * 0.365f
+    val outerR = w * 0.435f
+    val innerR = w * 0.370f
     val center = Offset(cx, cy)
-
-    // Delicate broken outer arc (clean negative space — never heavy boxy square borders!)
-    val arcAlpha = if (spec.plateFrameTier >= 2) 0.50f else 0.28f
-    val arcColor = if (spec.plateFrameTier >= 2) acc.copy(alpha = arcAlpha) else sec.copy(alpha = arcAlpha)
     val arcBounds = Rect(center.x - outerR, center.y - outerR, center.x + outerR, center.y + outerR)
     val segments = if (spec.isFocusArtwork) 4 else (4 + spec.plateFrameTier)
-    val sweepGap = 14f
+    val sweepGap = 16f
     val segSweep = (360f / segments) - sweepGap
+    val arcColor = if (spec.plateFrameTier >= 2) acc.copy(alpha = 0.38f) else sec.copy(alpha = 0.22f)
     for (i in 0 until segments) {
         drawArc(
             color = arcColor,
@@ -340,424 +592,50 @@ private fun DrawScope.drawCurboxCompassFrame(
             useCenter = false,
             topLeft = arcBounds.topLeft,
             size = arcBounds.size,
-            style = Stroke(width = hair, cap = StrokeCap.Round),
+            style = Stroke(width = whisper, cap = StrokeCap.Round),
         )
     }
 
-    // Inner whisper circle
+    // Single whisper astrolabe inner ring
     drawCircle(
-        color = ink.copy(alpha = if (isDark) 0.16f else 0.18f),
+        color = ink.copy(alpha = if (isDark) 0.13f else 0.14f),
         radius = innerR,
         center = center,
-        style = Stroke(width = hair * 0.8f),
+        style = Stroke(width = whisper * 0.85f),
     )
 
-    // Finale extra engraved ring (Quarter = 2, Year W52 = 3)
+    // Finale extra engraved borders (Quarter = 2, Year W52 = 3)
     if (spec.plateFrameTier >= 2) {
         drawCircle(
-            color = acc.copy(alpha = 0.34f),
-            radius = w * 0.398f,
+            color = acc.copy(alpha = 0.28f),
+            radius = w * 0.402f,
             center = center,
-            style = Stroke(width = hair * 0.9f),
+            style = Stroke(width = whisper * 0.9f),
         )
     }
     if (spec.plateFrameTier >= 3) {
         drawCircle(
-            color = acc.copy(alpha = 0.52f),
-            radius = w * 0.455f,
+            color = acc.copy(alpha = 0.42f),
+            radius = w * 0.460f,
             center = center,
-            style = Stroke(width = hair * 1.1f),
+            style = Stroke(width = whisper),
         )
     }
 
-    // Clean orbital calibration ticks (radial dots/hairlines, zero square blobs)
-    val tickCount = (if (spec.isFocusArtwork) 16 else maxOf(12, spec.dialTicks)).coerceIn(12, 52)
+    // Crisp calibration dial ticks (hairlines + dot caps)
+    val tickCount = (if (spec.isFocusArtwork) 12 else maxOf(12, spec.dialTicks)).coerceIn(12, 52)
     for (i in 0 until tickCount) {
         val a = (i.toFloat() / tickCount.toFloat()) * (2f * PI.toFloat()) - (PI.toFloat() / 2f)
         val major = i % (tickCount / 4).coerceAtLeast(1) == 0
-        val r0 = outerR - (if (major) w * 0.032f else w * 0.012f)
-        val r1 = outerR + (if (major) w * 0.016f else w * 0.008f)
-        val tickColor = if (major) acc.copy(alpha = 0.58f) else ink.copy(alpha = 0.22f)
+        val r0 = outerR - (if (major) w * 0.026f else w * 0.010f)
+        val r1 = outerR + (if (major) w * 0.014f else w * 0.006f)
         drawLine(
-            color = tickColor,
+            color = if (major) acc.copy(alpha = 0.48f) else ink.copy(alpha = 0.20f),
             start = Offset(cx + cos(a) * r0, cy + sin(a) * r0),
             end = Offset(cx + cos(a) * r1, cy + sin(a) * r1),
-            strokeWidth = if (major) hair * 1.35f else hair * 0.7f,
+            strokeWidth = if (major) whisper * 1.15f else whisper * 0.75f,
             cap = StrokeCap.Round,
         )
-    }
-
-    // Subtle organic contour-stipple starfield along orbital ring
-    val haloDots = 36 + (spec.weekNumber % 24)
-    for (i in 0 until haloDots) {
-        val frac = i.toFloat() / haloDots.toFloat()
-        val a = frac * 2f * PI.toFloat() + (spec.seed % 17L) * 0.1f
-        val r = innerR + ((i * 37) % 100) / 100f * (outerR - innerR) * 0.9f
-        val dotR = (w * 0.0022f).coerceIn(0.8f, 1.9f)
-        drawCircle(
-            color = ink.copy(alpha = 0.18f + (i % 3) * 0.08f),
-            radius = dotR,
-            center = Offset(cx + cos(a) * r, cy + sin(a) * r),
-        )
-    }
-}
-
-/** Sweeping calligraphic Bézier body silhouettes with generous negative space & curved contour ribs. */
-private fun DrawScope.drawOrganicBodySilhouette(
-    cx: Float,
-    cy: Float,
-    w: Float,
-    spec: EngravingSpec,
-    ink: Color,
-    sec: Color,
-    stroke: Float,
-    hair: Float,
-    isDark: Boolean,
-) {
-    val bodyBg = if (isDark) Color(0xFF040507).copy(alpha = 0.65f) else Color(0xFFF4F0E8).copy(alpha = 0.70f)
-
-    when (spec.archetype) {
-        BossArchetype.LNT -> {
-            // Suspension chain + sculpted cathedral bell dome (clean dark interior + curving contour ribs!)
-            drawLine(sec.copy(alpha = 0.75f), Offset(cx, w * 0.08f), Offset(cx, w * 0.25f), strokeWidth = stroke * 0.75f, cap = StrokeCap.Round)
-            val bell = Path().apply {
-                moveTo(cx, w * 0.23f)
-                cubicTo(cx - w * 0.16f, w * 0.24f, cx - w * 0.21f, w * 0.48f, cx - w * 0.25f, w * 0.66f)
-                quadraticTo(cx - w * 0.27f, w * 0.72f, cx - w * 0.20f, w * 0.74f)
-                quadraticTo(cx, w * 0.78f, cx + w * 0.20f, w * 0.74f)
-                quadraticTo(cx + w * 0.27f, w * 0.72f, cx + w * 0.25f, w * 0.66f)
-                cubicTo(cx + w * 0.21f, w * 0.48f, cx + w * 0.16f, w * 0.24f, cx, w * 0.23f)
-                close()
-            }
-            drawPath(bell, color = bodyBg)
-            drawPath(bell, color = ink.copy(alpha = 0.92f), style = Stroke(width = stroke, join = StrokeJoin.Round))
-            // Curving meridian contour lines following the bell's 3D surface
-            for (k in -2..2) {
-                val spread = k * 0.068f * w
-                val rib = Path().apply {
-                    moveTo(cx + spread * 0.22f, w * 0.26f)
-                    cubicTo(cx + spread * 0.72f, w * 0.42f, cx + spread * 1.15f, w * 0.58f, cx + spread * 1.28f, w * 0.72f)
-                }
-                drawPath(rib, color = sec.copy(alpha = 0.42f), style = Stroke(width = hair, cap = StrokeCap.Round))
-            }
-            // Sculpted horizontal band arcs & contour stipples
-            for (band in 0..2) {
-                val by = w * (0.38f + band * 0.14f)
-                val bw = w * (0.14f + band * 0.045f)
-                drawArc(
-                    color = ink.copy(alpha = 0.36f),
-                    startAngle = 12f,
-                    sweepAngle = 156f,
-                    useCenter = false,
-                    topLeft = Offset(cx - bw, by - w * 0.03f),
-                    size = Size(bw * 2f, w * 0.06f),
-                    style = Stroke(width = hair, cap = StrokeCap.Round),
-                )
-            }
-            drawCurvedStippleBand(cx, w * 0.69f, w * 0.20f, 18, ink.copy(alpha = 0.55f), hair * 0.8f)
-        }
-        BossArchetype.MON -> {
-            // Sweeping gothic arch / obelisk with clean central void
-            val spire = Path().apply {
-                moveTo(cx, w * 0.17f)
-                cubicTo(cx - w * 0.12f, w * 0.32f, cx - w * 0.18f, w * 0.56f, cx - w * 0.19f, w * 0.80f)
-                lineTo(cx + w * 0.19f, w * 0.80f)
-                cubicTo(cx + w * 0.18f, w * 0.56f, cx + w * 0.12f, w * 0.32f, cx, w * 0.17f)
-                close()
-            }
-            drawPath(spire, color = bodyBg)
-            drawPath(spire, color = ink.copy(alpha = 0.90f), style = Stroke(width = stroke, join = StrokeJoin.Round))
-            // Inner lancet negative-space arch
-            val arch = Path().apply {
-                moveTo(cx, w * 0.33f)
-                quadraticTo(cx - w * 0.08f, w * 0.45f, cx - w * 0.08f, w * 0.78f)
-                lineTo(cx + w * 0.08f, w * 0.78f)
-                quadraticTo(cx + w * 0.08f, w * 0.45f, cx, w * 0.33f)
-                close()
-            }
-            drawPath(arch, color = sec.copy(alpha = 0.55f), style = Stroke(width = hair * 1.2f))
-            // Stepped contour lines
-            for (r in 1..6) {
-                val yy = w * (0.29f + r * 0.075f)
-                val hw = w * (0.04f + r * 0.022f)
-                drawLine(sec.copy(alpha = 0.30f), Offset(cx - hw, yy), Offset(cx + hw, yy), hair)
-            }
-        }
-        BossArchetype.SRP -> {
-            // Slender radiant chalice torso & haloed helm
-            drawCircle(ink.copy(alpha = 0.90f), radius = w * 0.068f, center = Offset(cx, w * 0.34f), style = Stroke(stroke))
-            drawCircle(sec.copy(alpha = 0.38f), radius = w * 0.11f, center = Offset(cx, w * 0.34f), style = Stroke(hair))
-            val robe = Path().apply {
-                moveTo(cx, w * 0.42f)
-                cubicTo(cx - w * 0.09f, w * 0.48f, cx - w * 0.10f, w * 0.68f, cx - w * 0.06f, w * 0.80f)
-                quadraticTo(cx, w * 0.74f, cx + w * 0.06f, w * 0.80f)
-                cubicTo(cx + w * 0.10f, w * 0.68f, cx + w * 0.09f, w * 0.48f, cx, w * 0.42f)
-                close()
-            }
-            drawPath(robe, color = bodyBg)
-            drawPath(robe, color = ink.copy(alpha = 0.88f), style = Stroke(stroke, join = StrokeJoin.Round))
-            drawLine(sec.copy(alpha = 0.40f), Offset(cx, w * 0.44f), Offset(cx, w * 0.76f), hair)
-        }
-        BossArchetype.WYM -> {
-            // Sweeping calligraphic S-curve serpent spine with clean scale arcs
-            val spine = Path().apply {
-                moveTo(cx - w * 0.14f, w * 0.24f)
-                cubicTo(cx + w * 0.22f, w * 0.26f, cx - w * 0.24f, w * 0.54f, cx + w * 0.16f, w * 0.74f)
-            }
-            drawPath(spine, color = ink.copy(alpha = 0.92f), style = Stroke(width = stroke * 1.45f, cap = StrokeCap.Round))
-            drawPath(spine, color = bodyBg, style = Stroke(width = stroke * 0.65f, cap = StrokeCap.Round))
-            // Outer parallel contour ribbons
-            val ribA = Path().apply {
-                moveTo(cx - w * 0.16f, w * 0.29f)
-                cubicTo(cx + w * 0.16f, w * 0.31f, cx - w * 0.28f, w * 0.58f, cx + w * 0.11f, w * 0.77f)
-            }
-            val ribB = Path().apply {
-                moveTo(cx - w * 0.11f, w * 0.20f)
-                cubicTo(cx + w * 0.27f, w * 0.22f, cx - w * 0.19f, w * 0.50f, cx + w * 0.20f, w * 0.70f)
-            }
-            drawPath(ribA, color = sec.copy(alpha = 0.50f), style = Stroke(hair, cap = StrokeCap.Round))
-            drawPath(ribB, color = sec.copy(alpha = 0.50f), style = Stroke(hair, cap = StrokeCap.Round))
-        }
-        BossArchetype.AUT -> {
-            // Concentric sculpted astrolabe shell with spiral nautilus ribs
-            drawCircle(color = bodyBg, radius = w * 0.23f, center = Offset(cx, cy))
-            drawCircle(ink.copy(alpha = 0.90f), radius = w * 0.23f, center = Offset(cx, cy), style = Stroke(stroke))
-            drawCircle(sec.copy(alpha = 0.55f), radius = w * 0.16f, center = Offset(cx, cy), style = Stroke(hair))
-            // Fibonacci-inspired curved spokes
-            val spokes = 8 + (spec.weekNumber % 6)
-            for (i in 0 until spokes) {
-                val a = (i.toFloat() / spokes.toFloat()) * (2f * PI.toFloat())
-                val p = Path().apply {
-                    moveTo(cx + cos(a) * w * 0.08f, cy + sin(a) * w * 0.08f)
-                    quadraticTo(
-                        cx + cos(a + 0.45f) * w * 0.16f,
-                        cy + sin(a + 0.45f) * w * 0.16f,
-                        cx + cos(a + 0.2f) * w * 0.23f,
-                        cy + sin(a + 0.2f) * w * 0.23f,
-                    )
-                }
-                drawPath(p, color = sec.copy(alpha = 0.45f), style = Stroke(hair, cap = StrokeCap.Round))
-            }
-        }
-        BossArchetype.HRN -> {
-            // Sculpted organic carapace / skull dome (inspired by Curbox refined insectoid/stag craft)
-            val hull = Path().apply {
-                moveTo(cx, w * 0.28f)
-                cubicTo(cx - w * 0.16f, w * 0.30f, cx - w * 0.18f, w * 0.58f, cx, w * 0.72f)
-                cubicTo(cx + w * 0.18f, w * 0.58f, cx + w * 0.16f, w * 0.30f, cx, w * 0.28f)
-                close()
-            }
-            drawPath(hull, color = bodyBg)
-            drawPath(hull, color = ink.copy(alpha = 0.92f), style = Stroke(stroke, join = StrokeJoin.Round))
-            // Flow contours curving around the carapace
-            for (k in 1..3) {
-                val f = k * 0.24f
-                val contour = Path().apply {
-                    moveTo(cx, w * (0.28f + k * 0.03f))
-                    cubicTo(cx - w * 0.16f * f, w * 0.34f, cx - w * 0.18f * f, w * 0.56f, cx, w * (0.72f - k * 0.02f))
-                    cubicTo(cx + w * 0.18f * f, w * 0.56f, cx + w * 0.16f * f, w * 0.34f, cx, w * (0.28f + k * 0.03f))
-                }
-                drawPath(contour, color = sec.copy(alpha = 0.34f), style = Stroke(hair))
-            }
-        }
-        BossArchetype.SNT -> {
-            // Sculpted sallet diving helm / knight visor with fine rivets
-            val helm = Path().apply {
-                moveTo(cx, w * 0.22f)
-                cubicTo(cx - w * 0.18f, w * 0.24f, cx - w * 0.20f, w * 0.54f, cx - w * 0.14f, w * 0.72f)
-                quadraticTo(cx, w * 0.79f, cx + w * 0.14f, w * 0.72f)
-                cubicTo(cx + w * 0.20f, w * 0.54f, cx + w * 0.18f, w * 0.24f, cx, w * 0.22f)
-                close()
-            }
-            drawPath(helm, color = bodyBg)
-            drawPath(helm, color = ink.copy(alpha = 0.92f), style = Stroke(stroke, join = StrokeJoin.Round))
-            // Curved brow & collar arcs
-            drawArc(
-                color = sec.copy(alpha = 0.50f),
-                startAngle = 15f,
-                sweepAngle = 150f,
-                useCenter = false,
-                topLeft = Offset(cx - w * 0.14f, w * 0.42f),
-                size = Size(w * 0.28f, w * 0.10f),
-                style = Stroke(hair * 1.1f),
-            )
-            drawCurvedStippleBand(cx, w * 0.64f, w * 0.12f, 12, ink.copy(alpha = 0.50f), hair * 0.85f)
-        }
-        BossArchetype.SOV -> {
-            // Sovereign eclipse vessel with delicate radial corona curves
-            val vessel = Path().apply {
-                moveTo(cx, w * 0.20f)
-                cubicTo(cx - w * 0.17f, w * 0.34f, cx - w * 0.17f, w * 0.66f, cx, w * 0.80f)
-                cubicTo(cx + w * 0.17f, w * 0.66f, cx + w * 0.17f, w * 0.34f, cx, w * 0.20f)
-                close()
-            }
-            drawPath(vessel, color = bodyBg)
-            drawPath(vessel, color = ink.copy(alpha = 0.92f), style = Stroke(stroke, join = StrokeJoin.Round))
-            drawCircle(sec.copy(alpha = 0.45f), radius = w * 0.15f, center = Offset(cx, cy), style = Stroke(hair))
-            drawCircle(ink.copy(alpha = 0.22f), radius = w * 0.25f, center = Offset(cx, cy), style = Stroke(hair))
-        }
-    }
-}
-
-/** Articulated left/right wings, legs, horns, chains, or orbital arms pivoted at joint roots. */
-private fun DrawScope.drawArticulatedWingOrLimb(
-    cx: Float,
-    cy: Float,
-    w: Float,
-    spec: EngravingSpec,
-    isRight: Boolean,
-    ink: Color,
-    sec: Color,
-    stroke: Float,
-    hair: Float,
-) {
-    val dir = if (isRight) 1f else -1f
-    when (spec.archetype) {
-        BossArchetype.SRP, BossArchetype.SOV -> {
-            // Sweeping feathered calligraphic wings (3 layered graceful arcs!)
-            for (tier in 0..2) {
-                val span = w * (0.37f - tier * 0.06f)
-                val rise = w * (0.28f + tier * 0.09f)
-                val droop = w * (0.49f + tier * 0.08f)
-                val wing = Path().apply {
-                    moveTo(cx + dir * w * 0.08f, w * (0.44f + tier * 0.03f))
-                    cubicTo(
-                        cx + dir * (span * 0.62f),
-                        rise,
-                        cx + dir * span,
-                        rise + w * 0.08f,
-                        cx + dir * (span * 0.92f),
-                        droop,
-                    )
-                    quadraticTo(
-                        cx + dir * (span * 0.48f),
-                        droop - w * 0.04f,
-                        cx + dir * w * 0.09f,
-                        w * (0.54f + tier * 0.03f),
-                    )
-                }
-                drawPath(wing, color = ink.copy(alpha = 0.85f - tier * 0.16f), style = Stroke(stroke * (1f - tier * 0.18f), cap = StrokeCap.Round))
-            }
-        }
-        BossArchetype.HRN -> {
-            // Sweeping articulated antlers + 3 stepping arachnid/beast legs per side
-            val horn = Path().apply {
-                moveTo(cx + dir * w * 0.08f, w * 0.34f)
-                cubicTo(cx + dir * w * 0.20f, w * 0.18f, cx + dir * w * 0.32f, w * 0.20f, cx + dir * w * 0.35f, w * 0.12f)
-            }
-            drawPath(horn, color = ink.copy(alpha = 0.90f), style = Stroke(stroke * 1.1f, cap = StrokeCap.Round))
-            for (legIdx in 0..2) {
-                val rootY = w * (0.44f + legIdx * 0.085f)
-                val kneeX = cx + dir * w * (0.28f + legIdx * 0.03f)
-                val kneeY = rootY - w * (0.04f - legIdx * 0.025f)
-                val footX = cx + dir * w * (0.37f - legIdx * 0.02f)
-                val footY = rootY + w * (0.12f + legIdx * 0.05f)
-                val leg = Path().apply {
-                    moveTo(cx + dir * w * 0.12f, rootY)
-                    quadraticTo(kneeX, kneeY, footX, footY)
-                }
-                drawPath(leg, color = ink.copy(alpha = 0.82f), style = Stroke(stroke * 0.85f, cap = StrokeCap.Round))
-                drawCircle(sec.copy(alpha = 0.72f), radius = hair * 1.6f, center = Offset(kneeX * 0.96f + cx * 0.04f, kneeY * 0.94f + rootY * 0.06f))
-            }
-        }
-        BossArchetype.LNT -> {
-            // Hanging knotted bell ropes / delicate floating tassel ribbons
-            val rope = Path().apply {
-                moveTo(cx + dir * w * 0.15f, w * 0.22f)
-                cubicTo(cx + dir * w * 0.27f, w * 0.38f, cx + dir * w * 0.28f, w * 0.62f, cx + dir * w * 0.31f, w * 0.80f)
-            }
-            drawPath(rope, color = sec.copy(alpha = 0.62f), style = Stroke(hair * 1.2f, cap = StrokeCap.Round))
-            drawCircle(ink.copy(alpha = 0.78f), radius = w * 0.016f, center = Offset(cx + dir * w * 0.31f, w * 0.80f), style = Stroke(hair))
-        }
-        BossArchetype.AUT -> {
-            // Counter-rotating engraved gear arc
-            val gearR = if (isRight) w * 0.295f else w * 0.195f
-            val teeth = if (isRight) 12 else 8
-            drawCircle(sec.copy(alpha = 0.45f), radius = gearR, center = Offset(cx, cy), style = Stroke(hair))
-            for (i in 0 until teeth) {
-                val a = (i.toFloat() / teeth.toFloat()) * (2f * PI.toFloat())
-                val p1 = Offset(cx + cos(a) * (gearR - w * 0.012f), cy + sin(a) * (gearR - w * 0.012f))
-                val p2 = Offset(cx + cos(a) * (gearR + w * 0.020f), cy + sin(a) * (gearR + w * 0.020f))
-                drawLine(ink.copy(alpha = 0.72f), p1, p2, strokeWidth = hair * 1.3f, cap = StrokeCap.Round)
-            }
-        }
-        BossArchetype.WYM -> {
-            // Sweeping trailing energy fin / whisker arc
-            val fin = Path().apply {
-                moveTo(cx + dir * w * 0.08f, cy)
-                cubicTo(cx + dir * w * 0.26f, cy - w * 0.14f, cx + dir * w * 0.36f, cy + w * 0.04f, cx + dir * w * 0.32f, cy + w * 0.22f)
-            }
-            drawPath(fin, color = sec.copy(alpha = 0.65f), style = Stroke(stroke * 0.8f, cap = StrokeCap.Round))
-        }
-        BossArchetype.MON, BossArchetype.SNT -> {
-            // Floating buttress blades / guardian shoulder vanes
-            val vane = Path().apply {
-                moveTo(cx + dir * w * 0.19f, w * 0.38f)
-                quadraticTo(cx + dir * w * 0.32f, w * 0.50f, cx + dir * w * 0.24f, w * 0.74f)
-                quadraticTo(cx + dir * w * 0.21f, w * 0.56f, cx + dir * w * 0.19f, w * 0.38f)
-            }
-            drawPath(vane, color = ink.copy(alpha = 0.74f), style = Stroke(hair * 1.5f, join = StrokeJoin.Round))
-            drawLine(sec.copy(alpha = 0.42f), Offset(cx + dir * w * 0.24f, w * 0.44f), Offset(cx + dir * w * 0.25f, w * 0.68f), hair)
-        }
-    }
-}
-
-/** Crisp Act-tinted glowing focal core, visor slit, eclipse corona, or swinging bell clapper. */
-private fun DrawScope.drawFocalAccentCore(
-    cx: Float,
-    cy: Float,
-    w: Float,
-    spec: EngravingSpec,
-    accent: Color,
-    ink: Color,
-    hair: Float,
-) {
-    val coreCenter = Offset(w * spec.coreX, w * spec.coreY)
-    val coreR = (w * spec.coreRadius.coerceIn(0.036f, 0.085f))
-
-    // Soft halo bloom (zero muddy fill blocks!)
-    drawCircle(
-        brush = Brush.radialGradient(
-            0f to accent.copy(alpha = 0.52f),
-            0.55f to accent.copy(alpha = 0.18f),
-            1f to Color.Transparent,
-            center = coreCenter,
-            radius = coreR * 3.1f,
-        ),
-        radius = coreR * 3.1f,
-        center = coreCenter,
-    )
-    // Sharp engraved focal iris / bell clapper / eye
-    if (spec.archetype == BossArchetype.SNT) {
-        drawLine(
-            color = accent.copy(alpha = 0.95f),
-            start = Offset(coreCenter.x - coreR * 1.5f, coreCenter.y),
-            end = Offset(coreCenter.x + coreR * 1.5f, coreCenter.y),
-            strokeWidth = hair * 2.4f,
-            cap = StrokeCap.Round,
-        )
-    } else if (spec.archetype == BossArchetype.LNT) {
-        drawLine(ink.copy(alpha = 0.85f), Offset(coreCenter.x, coreCenter.y - coreR * 1.2f), Offset(coreCenter.x, coreCenter.y + coreR * 0.9f), hair * 1.4f)
-        drawCircle(accent.copy(alpha = 0.95f), radius = coreR * 0.72f, center = Offset(coreCenter.x, coreCenter.y + coreR * 0.95f))
-    } else {
-        drawCircle(accent.copy(alpha = 0.94f), radius = coreR * 0.58f, center = coreCenter)
-        drawCircle(ink.copy(alpha = 0.85f), radius = coreR * 1.15f, center = coreCenter, style = Stroke(hair * 1.1f))
-    }
-}
-
-private fun DrawScope.drawCurvedStippleBand(
-    cx: Float,
-    baseY: Float,
-    halfW: Float,
-    count: Int,
-    color: Color,
-    dotR: Float,
-) {
-    for (i in 0 until count) {
-        val f = if (count <= 1) 0f else (i.toFloat() / (count - 1).toFloat()) * 2f - 1f
-        val x = cx + f * halfW
-        val y = baseY - (1f - f * f) * (halfW * 0.14f)
-        drawCircle(color = color, radius = dotR, center = Offset(x, y))
     }
 }
 
@@ -800,6 +678,7 @@ fun BossRigRenderer(
     lockedSilhouette: Boolean = false,
     actionTriggerKey: Long = 0L,
     actionBurstKind: BurstKind = BurstKind.BOSS_IMPACT,
+    colorMode: BossArtColorMode? = null,
     onTapRig: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -817,9 +696,12 @@ fun BossRigRenderer(
             else -> EngravingRegistry.specForAssetKey(slot.assetKey)
         }
     }
+    val effectiveColorMode = colorMode ?: tuning.bossArtColorMode
+    val palette = remember(spec, isDark, effectiveColorMode, accentColor) {
+        resolveBossArtPalette(spec, isDark, effectiveColorMode, accentColor)
+    }
+    val effectiveAccent = palette.accent
     val profile = remember(spec) { BossRigMath.resolveProfile(spec) }
-    val primaryInk = if (isDark) Color(0xFFECE6D8) else Color(0xFF1A1B1E)
-    val secondaryInk = if (isDark) Color(0xFF9EA6B6) else Color(0xFF424650)
 
     val effectiveAnimate = artAnimationsEnabled && !reduceMotion && !lockedSilhouette
     var clockSec by remember { mutableFloatStateOf(0f) }
@@ -834,7 +716,7 @@ fun BossRigRenderer(
             localTrigger = actionTriggerKey
             burstController.fire(
                 rootPosition = rigCenterRoot,
-                color = accentColor,
+                color = effectiveAccent,
                 kind = actionBurstKind,
                 mode = tuning.particleBurstMode,
                 kinematics = burstKinematicsFor(tuning.paletteStyleMode),
@@ -880,7 +762,7 @@ fun BossRigRenderer(
                                 val p = rigCenterRoot
                                 burstController.fire(
                                     rootPosition = Offset(p.x + (offset.x - size.width * 0.5f), p.y + (offset.y - size.height * 0.5f)),
-                                    color = accentColor,
+                                    color = effectiveAccent,
                                     kind = BurstKind.BOSS_IMPACT,
                                     mode = tuning.particleBurstMode,
                                     kinematics = burstKinematicsFor(tuning.paletteStyleMode),
@@ -897,8 +779,8 @@ fun BossRigRenderer(
         contentAlignment = Alignment.Center,
     ) {
         val rawSidePx = with(density) { minOf(maxWidth, maxHeight).toPx() }.toInt().coerceIn(96, 960)
-        val cacheKey = remember(spec.assetKey, rawSidePx / 64, isDark, accentColor.value, lockedSilhouette) {
-            "${spec.assetKey}_${(rawSidePx / 64) * 64}_${if (isDark) "D" else "L"}_${accentColor.value.toString(16)}_${if (lockedSilhouette) "X" else "O"}"
+        val cacheKey = remember(spec.assetKey, rawSidePx / 64, isDark, effectiveColorMode, effectiveAccent.value, lockedSilhouette) {
+            "ST_${spec.assetKey}_${(rawSidePx / 64) * 64}_${if (isDark) "D" else "L"}_${effectiveColorMode.name}_${effectiveAccent.value.toString(16)}_${if (lockedSilhouette) "X" else "O"}"
         }
         var layers by remember(cacheKey) { mutableStateOf(BossRigLayerCache.get(cacheKey)) }
 
@@ -909,22 +791,15 @@ fun BossRigRenderer(
                 return@LaunchedEffect
             }
             val baked = withContext(Dispatchers.Default) {
-                val map = HashMap<BossRigLayerType, ImageBitmap>(5)
-                for (lt in BossRigLayerType.entries) {
-                    map[lt] = bakeOrganicLayer(
-                        spec = spec,
-                        layer = lt,
-                        sizePx = rawSidePx,
-                        isDark = isDark,
-                        primaryInk = primaryInk,
-                        secondaryInk = secondaryInk,
-                        accent = accentColor,
-                        lockedSilhouette = lockedSilhouette,
-                        density = density,
-                        layoutDirection = layoutDirection,
-                    )
-                }
-                map
+                bakeAllStippleLayers(
+                    spec = spec,
+                    sizePx = rawSidePx,
+                    isDark = isDark,
+                    palette = palette,
+                    lockedSilhouette = lockedSilhouette,
+                    density = density,
+                    layoutDirection = layoutDirection,
+                )
             }
             BossRigLayerCache.put(cacheKey, baked)
             layers = baked
@@ -977,25 +852,36 @@ fun BossRigRenderer(
                 }
             }
 
-            // Rim flash & shockwave ring strictly in Draw phase
+            // Dotted shockwave ring & razor rim flash strictly in Draw phase
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val act = BossRigMath.evaluateActionState(actionProgress, hitReactionIntensity, reduceMotion)
                 if (!reduceMotion && act.isActive) {
+                    val cx = size.width * 0.5f
+                    val cy = size.height * 0.5f
                     if (act.shockwaveProgress < 0.99f) {
                         val maxR = min(size.width, size.height) * 0.46f
-                        drawCircle(
-                            color = accentColor.copy(alpha = (1f - act.shockwaveProgress) * 0.55f),
-                            radius = (maxR * act.shockwaveProgress).coerceAtLeast(4f),
-                            center = Offset(size.width * 0.5f, size.height * 0.5f),
-                            style = Stroke(width = 2.dp.toPx()),
-                        )
+                        val r = (maxR * act.shockwaveProgress).coerceAtLeast(4f)
+                        val dotCount = 32
+                        val dotR = (2.dp.toPx() * (1f - act.shockwaveProgress * 0.5f)).coerceAtLeast(1f)
+                        val a = (1f - act.shockwaveProgress) * 0.65f
+                        for (i in 0 until dotCount) {
+                            val theta = (i.toFloat() / dotCount) * (2f * PI.toFloat())
+                            drawCircle(
+                                color = effectiveAccent.copy(alpha = a),
+                                radius = dotR,
+                                center = Offset(cx + cos(theta) * r, cy + sin(theta) * r),
+                            )
+                        }
                     }
                     if (act.rimFlashAlpha > 0.01f) {
                         drawCircle(
-                            color = accentColor.copy(alpha = act.rimFlashAlpha),
+                            color = effectiveAccent.copy(alpha = act.rimFlashAlpha),
                             radius = min(size.width, size.height) * 0.40f,
-                            center = Offset(size.width * 0.5f, size.height * 0.5f),
-                            style = Stroke(width = 3.5.dp.toPx()),
+                            center = Offset(cx, cy),
+                            style = Stroke(
+                                width = 1.6.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 6f), 0f),
+                            ),
                         )
                     }
                 }

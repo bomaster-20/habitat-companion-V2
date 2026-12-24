@@ -145,20 +145,19 @@ enum class SliderVisualStyle(val label: String) {
 
     companion object {
         fun fromName(raw: String?): SliderVisualStyle =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: WAVY
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: STANDARD
     }
 }
 
-/** Structural layout mode for `Home` (`LockCommandScreen`). */
-enum class HomeCardLayoutStyle(val label: String, val subtitle: String) {
-    MODERN("Modern", "Connected morphing group + bold balance hero"),
-    EDITORIAL("Editorial", "Living engraving centerpiece + archival numerals"),
-    CLASSIC("Classic", "Ultra-minimal tick-ruler + single pill CTA"),
+/** Color source for Boss & Focus stipple engravings. */
+enum class BossArtColorMode(val label: String, val subtitle: String) {
+    FOLLOW_APP_THEME("Follow App Theme", "Uses your active theme ink & accent"),
+    BOSS_SIGNATURE("Boss Signature", "Curated per-Act menacing palette"),
     ;
 
     companion object {
-        fun fromName(raw: String?): HomeCardLayoutStyle =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MODERN
+        fun fromName(raw: String?): BossArtColorMode =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: FOLLOW_APP_THEME
     }
 }
 
@@ -188,30 +187,28 @@ enum class TransitionStyle(val label: String) {
     }
 }
 
-/** Micro-particle liquid-dot burst intensity on primary actions. */
+/** Reward & Combat micro-particle effect intensity (never spams routine taps). */
 enum class ParticleBurstMode(val label: String) {
     OFF("Off"),
     SUBTLE("Subtle"),
-    VIBRANT("Vibrant"),
+    VIBRANT("Expressive"),
     ;
 
     companion object {
         fun fromName(raw: String?): ParticleBurstMode =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: VIBRANT
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SUBTLE
     }
 }
 
-/** 9 real Material 3 expressive palette generation styles. */
+/** Curated Material 3 expressive palette generation styles (pruned goofy fillers safely fall back to EXPRESSIVE). */
 enum class PaletteStyleMode(val label: String) {
     DYNAMIC("Dynamic"),
-    TONAL_SPOT("Tonal Spot"),
+    TONAL_SPOT("Tonal"),
     VIBRANT("Vibrant"),
     EXPRESSIVE("Expressive"),
-    RAINBOW("Rainbow"),
-    FRUIT_SALAD("Fruit Salad"),
     MONOCHROME("Monochrome"),
     NEUTRAL("Neutral"),
-    CONTENT("Content"),
+    CONTENT("Fidelity"),
     ;
 
     companion object {
@@ -249,19 +246,6 @@ enum class ThemeDisplayMode(val label: String, val subtitle: String) {
     }
 }
 
-/** Per-device display refresh rate target (never synced across devices). */
-enum class PreferredRefreshRate(val label: String, val hz: Float?) {
-    SYSTEM("System", null),
-    HZ_60("60 Hz", 60f),
-    HZ_90("90 Hz", 90f),
-    HZ_120("120 Hz", 120f),
-    ;
-
-    companion object {
-        fun fromName(raw: String?): PreferredRefreshRate =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SYSTEM
-    }
-}
 
 /** Validates and parses a `#RRGGBB` or `RRGGBB` hex string; returns null if malformed. */
 fun parseHexColorOrNull(raw: String?): Color? {
@@ -279,9 +263,6 @@ fun parseHexColorOrNull(raw: String?): Color? {
 
 /** Clamps a user-entered slider thickness safely within `2dp..8dp`. */
 fun clampSliderThicknessDp(raw: Float): Float = raw.coerceIn(2f, 8f)
-
-/** Clamps per-device display density scale safely within `0.85f..1.15f` (`85%..115%`). */
-fun clampDisplayDensityScale(raw: Float): Float = raw.coerceIn(0.85f, 1.15f)
 
 /**
  * Live motion, shape, particle, and chrome tuning propagated across all screens via
@@ -303,12 +284,12 @@ data class HabitatMotionTuning(
     val cornerShapeFamily: CornerShapeFamily = CornerShapeFamily.SQUIRCLE,
     val groupedStackGap: GroupedStackGap = GroupedStackGap.TIGHT_2DP,
     val surfaceContrast: SurfaceContrastStyle = SurfaceContrastStyle.OUTLINED_INK,
-    val uiEnhancementsEnabled: Boolean = true,
-    val sliderStyle: SliderVisualStyle = SliderVisualStyle.WAVY,
+    val sliderStyle: SliderVisualStyle = SliderVisualStyle.STANDARD,
     val sliderThicknessDp: Float = 4f,
-    val particleBurstMode: ParticleBurstMode = ParticleBurstMode.VIBRANT,
+    val particleBurstMode: ParticleBurstMode = ParticleBurstMode.SUBTLE,
     val transitionStyle: TransitionStyle = TransitionStyle.TELEPORT_MORPH,
     val paletteStyleMode: PaletteStyleMode = PaletteStyleMode.EXPRESSIVE,
+    val bossArtColorMode: BossArtColorMode = BossArtColorMode.FOLLOW_APP_THEME,
     val bossIdleAmplitude: Float = 0.75f,
     val bossHitReactionIntensity: Float = 0.85f,
     val artAnimationsEnabled: Boolean = true,
@@ -345,7 +326,7 @@ data class HabitatMotionTuning(
 
     /** Effective corner-radius morph delta in dp on press/selection. */
     val effectiveCornerMorphDp: Dp
-        get() = if (reduceMotion || !uiEnhancementsEnabled) 0.dp else (calibration.cornerMorphDp * shapeMorphAmount.coerceIn(0f, 1f)).dp
+        get() = if (reduceMotion) 0.dp else (calibration.cornerMorphDp * shapeMorphAmount.coerceIn(0f, 1f)).dp
 
     /** Base card corner radius derived from [cornerShapeFamily] and [cornerRoundness]. */
     val cardCornerDp: Dp
@@ -371,7 +352,7 @@ data class HabitatMotionTuning(
 
     /** True when wavy animated progress bars should render. */
     val useWavyProgress: Boolean
-        get() = uiEnhancementsEnabled && sliderStyle == SliderVisualStyle.WAVY
+        get() = sliderStyle == SliderVisualStyle.WAVY
 
     /** Effective clamped slider thickness (`2..8dp`). */
     val effectiveSliderThicknessDp: Dp
@@ -507,7 +488,7 @@ fun rememberMorphingCorner(
     selectedCorner: Dp = 10.dp,
 ): Dp {
     val tuning = LocalHabitatMotionTuning.current
-    return remember(selected, baseCorner, selectedCorner, tuning.shapeMorphAmount, tuning.uiEnhancementsEnabled) {
+    return remember(selected, baseCorner, selectedCorner, tuning.shapeMorphAmount) {
         if (selected) {
             (baseCorner - tuning.effectiveCornerMorphDp).coerceAtLeast(selectedCorner)
         } else {
@@ -528,8 +509,6 @@ fun burstKinematicsFor(style: PaletteStyleMode): BurstKinematics = when (style) 
     PaletteStyleMode.VIBRANT -> BurstKinematics(1.22f, 0.25f, 1.05f, 1.15f)
     PaletteStyleMode.EXPRESSIVE -> BurstKinematics(1.08f, 0.45f, 1.18f, 1.10f)
     PaletteStyleMode.MONOCHROME -> BurstKinematics(0.95f, 0.0f, 0.85f, 1.00f)
-    PaletteStyleMode.RAINBOW -> BurstKinematics(1.18f, 0.60f, 1.10f, 1.20f)
-    PaletteStyleMode.FRUIT_SALAD -> BurstKinematics(1.14f, 0.50f, 1.12f, 1.12f)
     PaletteStyleMode.TONAL_SPOT -> BurstKinematics(0.88f, 0.15f, 0.96f, 0.95f)
     PaletteStyleMode.NEUTRAL -> BurstKinematics(0.82f, 0.08f, 0.90f, 0.92f)
     PaletteStyleMode.CONTENT -> BurstKinematics(1.00f, 0.20f, 1.00f, 1.02f)

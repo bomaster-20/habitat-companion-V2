@@ -68,6 +68,7 @@ fun LockdownTopStrip(
     onOpenSync: () -> Unit,
     onOpenSettings: () -> Unit,
     onWindowExpired: () -> Unit,
+    showSettingsGear: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val semantics = HabitatTheme.colors
@@ -152,28 +153,30 @@ fun LockdownTopStrip(
                 onClick = onOpenSystemApi,
             )
 
-            // Persistent Settings Gear
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onOpenSettings)
-                    .testTag("top_settings_gear"),
-                contentAlignment = Alignment.Center,
-            ) {
+            if (showSettingsGear) {
+                // Persistent Settings Gear (hidden when FLOATING_PILL shows detached circular Settings button)
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(semantics.cardElevated),
+                        .clickable(onClick = onOpenSettings)
+                        .testTag("top_settings_gear"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = "Open Settings",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(semantics.cardElevated),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Open Settings",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }

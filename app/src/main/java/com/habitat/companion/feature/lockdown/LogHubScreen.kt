@@ -157,11 +157,12 @@ fun LogHubScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+                .then(if (availableSections.size > 4) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
                 .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             availableSections.forEach { tab ->
+                val isSelected = effectiveSection == tab
                 val wtMod = when (tab) {
                     LogHubSection.SKILL_TREE -> Modifier.walkthroughTarget(
                         com.habitat.companion.feature.settings.WalkthroughTarget.MORE_SKILL_TREE_ENTRY,
@@ -175,14 +176,36 @@ fun LogHubScreen(
                     )
                     else -> Modifier
                 }
-                FilterChip(
-                    selected = effectiveSection == tab,
+                val tabWeightMod = if (availableSections.size <= 4) wtMod.weight(1f) else wtMod
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else semantics.cardElevated,
+                    border = BorderStroke(
+                        width = if (isSelected) 1.dp else 0.75.dp,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else semantics.subtleBorder,
+                    ),
+                    modifier = tabWeightMod
+                        .height(48.dp)
+                        .testTag("log_hub_tab_${tab.name.lowercase()}"),
                     onClick = { section = tab },
-                    label = { Text(tab.label, maxLines = 1, softWrap = false) },
-                    modifier = wtMod.height(48.dp).testTag("log_hub_tab_${tab.name.lowercase()}"),
-                )
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.width(8.dp))
         }
 
         val tuning = LocalHabitatMotionTuning.current
@@ -333,59 +356,73 @@ fun LogHubScreen(
                         }
                     }
                 }
+                }
             }
             LogHubSection.TIME_BANK -> {
-                // Summary strip
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SummaryChip("+${earnedToday}m", "Earned", semantics.positive, Modifier.weight(1f))
-                    SummaryChip("-${spentToday}m", "Spent", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                    SummaryChip("${expiredToday}m", "Expired", semantics.mutedCaption, Modifier.weight(1f))
-                    SummaryChip("$verifiedProofCount", "Verified", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                }
-
-                // Plain-English filter chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    LogFilter.entries.forEach { f ->
-                        FilterChip(
-                            selected = filter == f,
-                            onClick = { filter = f },
-                            label = { Text(f.label, maxLines = 1) },
-                            modifier = Modifier.height(48.dp),
-                        )
-                    }
-                }
-
-                if (filteredEvents.isEmpty()) {
-                    Column(
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Spacer(Modifier.height(6.dp))
+                    // Summary strip
+                    Row(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = "No Time Bank events yet",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "Finish a Focus block, Anki check, or verified proof photo to start earning Bum Time.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = semantics.mutedCaption,
-                        )
+                        SummaryChip("+${earnedToday}m", "Earned", semantics.positive, Modifier.weight(1f))
+                        SummaryChip("-${spentToday}m", "Spent", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                        SummaryChip("${expiredToday}m", "Expired", semantics.mutedCaption, Modifier.weight(1f))
+                        SummaryChip("$verifiedProofCount", "Verified", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                     }
-                } else {
+
+                    // Plain-English filter chips
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        LogFilter.entries.forEach { f ->
+                            FilterChip(
+                                selected = filter == f,
+                                onClick = { filter = f },
+                                label = { Text(f.label, maxLines = 1) },
+                                modifier = Modifier.height(48.dp),
+                            )
+                        }
+                    }
+
+                    if (filteredEvents.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(horizontal = 28.dp, vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Timer,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                modifier = Modifier.size(34.dp),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = "No Time Bank events yet",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Finish a Focus block, Anki check, or verified proof photo to start earning Bum Time.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = semantics.mutedCaption,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(

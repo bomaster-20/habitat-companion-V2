@@ -161,6 +161,13 @@ fun HabitatBottomDock(
                         .navigationBarsPadding()
                 } else {
                     Modifier
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.36f to semantics.canvas.copy(alpha = 0.72f),
+                                1f to semantics.canvas.copy(alpha = 0.94f),
+                            ),
+                        )
                         .navigationBarsPadding()
                         .padding(horizontal = if (!showLabels && settingsDest == null) 28.dp else 14.dp, vertical = 10.dp)
                 },
@@ -208,19 +215,9 @@ fun HabitatBottomDock(
                         onClick = { itemCenter ->
                             rippleController.triggerAtRoot(
                                 offset = itemCenter,
-                                strength = 0.95f,
+                                strength = 0.85f,
                                 tint = if (visual.usesRazorNavRule) visual.crimsonGlowColor else null,
                             )
-                            if (dest.id != selectedTabId) {
-                                burstController.fire(
-                                    rootPosition = itemCenter,
-                                    color = if (visual.usesRazorNavRule) visual.crimsonGlowColor else Color.Unspecified,
-                                    kind = BurstKind.BLOOM_PULSE,
-                                    mode = tuning.particleBurstMode,
-                                    kinematics = burstKinematicsFor(tuning.paletteStyleMode),
-                                    reduceMotion = tuning.reduceMotion,
-                                )
-                            }
                             onSelect(dest.id)
                         },
                         modifier = Modifier
@@ -261,18 +258,6 @@ fun HabitatBottomDock(
                         }
                         .clip(CircleShape)
                         .clickable {
-                            val center = Offset(
-                                boundsHolder.origin.x + boundsHolder.size.width * 0.5f,
-                                boundsHolder.origin.y + boundsHolder.size.height * 0.5f,
-                            )
-                            burstController.fire(
-                                rootPosition = center,
-                                color = primaryColor,
-                                kind = BurstKind.BLOOM_PULSE,
-                                mode = tuning.particleBurstMode,
-                                kinematics = burstKinematicsFor(tuning.paletteStyleMode),
-                                reduceMotion = tuning.reduceMotion,
-                            )
                             onSelect(HabitatTabId.SETTINGS)
                         }
                         .walkthroughTarget(

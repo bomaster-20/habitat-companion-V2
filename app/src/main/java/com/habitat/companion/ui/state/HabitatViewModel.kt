@@ -1266,12 +1266,8 @@ class HabitatViewModel(
         _uiState.update { it.copy(customFontPath = path, customFontDisplayName = displayName) }
     }
 
-    fun setUiEnhancementsEnabled(enabled: Boolean) {
-        _uiState.update { it.copy(uiEnhancementsEnabled = enabled) }
-    }
-
-    fun setHomeCardLayoutStyle(style: com.habitat.companion.core.theme.HomeCardLayoutStyle) {
-        _uiState.update { it.copy(homeCardLayoutStyle = style.name) }
+    fun setBossArtColorMode(mode: com.habitat.companion.core.theme.BossArtColorMode) {
+        _uiState.update { it.copy(bossArtColorMode = mode.name) }
     }
 
     fun setActionsAtBottom(enabled: Boolean) {
@@ -1364,14 +1360,6 @@ class HabitatViewModel(
 
     fun setArtAnimationsEnabled(enabled: Boolean) {
         _uiState.update { it.copy(artAnimationsEnabled = enabled) }
-    }
-
-    fun setPreferredRefreshRate(rate: com.habitat.companion.core.theme.PreferredRefreshRate) {
-        _uiState.update { it.copy(preferredRefreshRate = rate.name) }
-    }
-
-    fun setDisplayDensityScale(scale: Float) {
-        _uiState.update { it.copy(displayDensityScale = com.habitat.companion.core.theme.clampDisplayDensityScale(scale)) }
     }
 
     fun setLandscapeScaling(enabled: Boolean) {

@@ -6,13 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
@@ -23,7 +21,6 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,13 +32,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTheme
-import com.habitat.companion.core.theme.HomeCardLayoutStyle
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
 import com.habitat.companion.core.theme.RollingTabularInt
 import com.habitat.companion.core.theme.bouncyPress
@@ -60,12 +55,13 @@ import com.habitat.companion.ui.state.PointCloudSlot
 
 /**
  * Single-Source-of-Truth **Unified Time Bank / Bum Time Hero Card** shared identically between
- * `Home` (`LockCommandScreen`) and `Settings -> Appearance & Feel`'s pinned Live Preview so visual
- * parity is mathematically guaranteed (and fixes Bug A: zero duplicate hero card on Home!).
+ * `Home` (`LockCommandScreen`) and `Settings -> Appearance & Feel`'s pinned Live Preview.
  *
- * Supports all 3 Phase 8 layout styles (`MODERN`, `EDITORIAL`, `CLASSIC`), independent Curbox-grade
- * articulated `BossRigRenderer` backdrop (`showArt` + `artOpacity`), dual-mode `HabitatProgressBar`
- * (`Standard | Wavy`), optional `CurboxTickRuler`, and Metrolist `HabitatConnectedButtonGroup`.
+ * Calm, spacious, Curbox-grade layout:
+ * - Upper-right dot-stipple engraving (`BossRigRenderer`) sits completely CLEAR of the Focus ruler.
+ * - Clean split bar showing `Today's Pool` vs `Weekend Piggy Bank` on its own breathing row.
+ * - Precision snapping horizontal `CurboxTickRuler` with giant tappable rolling numeral.
+ * - Single primary `Start Focus` action + clean `Use Bum | Override` connected group (no redundant chip rows).
  */
 @Composable
 fun TimeBankHeroCard(
@@ -83,7 +79,6 @@ fun TimeBankHeroCard(
     onStartFocus: (() -> Unit)? = null,
     onOpenLedger: (() -> Unit)? = null,
     compactPreview: Boolean = false,
-    layoutStyle: HomeCardLayoutStyle = HomeCardLayoutStyle.MODERN,
     artOpacity: Float = 0.45f,
     artAnimationsEnabled: Boolean = true,
     bossIdleAmplitude: Float = 0.75f,
@@ -91,8 +86,6 @@ fun TimeBankHeroCard(
     selectedFocusMinutes: Int? = null,
     onSelectFocusMinutes: ((Int) -> Unit)? = null,
     spentTodayMinutes: Int? = null,
-    quickDurations: List<Int> = listOf(10, 15, 20),
-    onQuickUnlockMinutes: ((Int) -> Unit)? = null,
     emergencyOverrideLabel: String? = null,
     emergencyOverrideEnabled: Boolean = false,
     onRequestEmergencyOverride: (() -> Unit)? = null,
@@ -102,18 +95,15 @@ fun TimeBankHeroCard(
     val tuning = LocalHabitatMotionTuning.current
     val cornerDp = tuning.cardCornerDp
     val accent = if (isUnlocked) semantics.positive else MaterialTheme.colorScheme.primary
-    val containerColor = if (isDark && tuning.reduceMotion.not() && semantics.canvas == Color.Black) {
+    val containerColor = if (isDark && semantics.canvas == Color.Black) {
         Color(0xFF0A0C10)
-    } else if (isDark) {
-        semantics.cardElevated
     } else {
         semantics.cardElevated
     }
-    val scrimColor = containerColor
     val totalPool = (bankedMinutes + piggyBankMinutes).coerceAtLeast(1)
     val todayFrac = (bankedMinutes.toFloat() / totalPool.toFloat()).coerceIn(0f, 1f)
     val statusText = if (isUnlocked) "UNLOCKED" else "LOCKED"
-    val clampedOpacity = artOpacity.coerceIn(0.10f, 0.85f)
+    val clampedOpacity = artOpacity.coerceIn(0.10f, 0.82f)
 
     val tourModifier = if (!compactPreview) {
         Modifier.walkthroughTarget(
@@ -149,13 +139,13 @@ fun TimeBankHeroCard(
             .testTag(if (compactPreview) "preview_time_bank_hero" else "home_time_bank_hero"),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Curbox-grade articulated engraving backdrop — 100% independent of Boss mode!
+            // Curbox-grade dot-stipple engraving anchored cleanly in upper-right CLEAR of the Focus ruler!
             if (showArt) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = if (layoutStyle == HomeCardLayoutStyle.EDITORIAL) 0.dp else 4.dp)
-                        .size(if (compactPreview) 148.dp else 210.dp)
+                        .align(Alignment.TopEnd)
+                        .padding(top = 6.dp, end = 6.dp)
+                        .size(if (compactPreview) 118.dp else 148.dp)
                         .aspectRatio(1f)
                         .alpha(clampedOpacity),
                     contentAlignment = Alignment.Center,
@@ -169,17 +159,19 @@ fun TimeBankHeroCard(
                         artAnimationsEnabled = artAnimationsEnabled && !compactPreview,
                         idleAmplitude = bossIdleAmplitude,
                         hitReactionIntensity = bossHitReactionIntensity,
+                        colorMode = tuning.bossArtColorMode,
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f),
                     )
                 }
                 Box(
                     modifier = Modifier
-                        .matchParentSize()
+                        .align(Alignment.TopEnd)
+                        .size(if (compactPreview) 136.dp else 168.dp)
                         .background(
                             Brush.horizontalGradient(
-                                0f to scrimColor.copy(alpha = if (isDark) 0.90f else 0.92f),
-                                0.54f to scrimColor.copy(alpha = if (isDark) 0.54f else 0.58f),
-                                1f to scrimColor.copy(alpha = if (isDark) 0.16f else 0.20f),
+                                0f to containerColor.copy(alpha = if (isDark) 0.94f else 0.96f),
+                                0.45f to containerColor.copy(alpha = if (isDark) 0.52f else 0.58f),
+                                1f to Color.Transparent,
                             ),
                         ),
                 )
@@ -192,7 +184,7 @@ fun TimeBankHeroCard(
                         horizontal = if (compactPreview) 14.dp else 18.dp,
                         vertical = if (compactPreview) 12.dp else 16.dp,
                     ),
-                verticalArrangement = Arrangement.spacedBy(if (compactPreview) 8.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactPreview) 10.dp else 14.dp),
             ) {
                 // Header status strip
                 Row(
@@ -211,150 +203,139 @@ fun TimeBankHeroCard(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = if (layoutStyle == HomeCardLayoutStyle.CLASSIC) {
-                                "DISTRACTIONS LOCKED"
-                            } else {
-                                "BUM TIME BANK"
-                            },
+                            text = "BUM TIME BANK",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = HabitatMono,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.7.sp,
+                                letterSpacing = 0.8.sp,
                             ),
                             color = accent,
                         )
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (!compactPreview && onOpenLedger != null) {
-                            TextButton(
-                                onClick = onOpenLedger,
-                                modifier = Modifier.height(48.dp),
-                            ) {
-                                Text("Exchange", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
-                            }
-                        } else {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = accent.copy(alpha = 0.16f),
-                            ) {
-                                Text(
-                                    text = statusText,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = HabitatMono,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = accent,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
+                    if (!compactPreview && onOpenLedger != null) {
+                        TextButton(
+                            onClick = onOpenLedger,
+                            modifier = Modifier.height(48.dp),
+                        ) {
+                            Text(
+                                text = "Exchange",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = accent.copy(alpha = 0.16f),
+                        ) {
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = HabitatMono,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
                         }
                     }
                 }
 
-                // Balance presentation switches by HomeCardLayoutStyle
-                when (layoutStyle) {
-                    HomeCardLayoutStyle.EDITORIAL -> {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                // Clean balance row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        RollingTabularInt(
+                            value = bankedMinutes,
+                            style = if (compactPreview) {
+                                MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
+                            } else {
+                                MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold)
+                            },
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "min available",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = semantics.mutedCaption,
+                            modifier = Modifier.padding(bottom = if (compactPreview) 4.dp else 6.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = semantics.cardHighest.copy(alpha = 0.85f),
+                        border = BorderStroke(0.75.dp, semantics.subtleBorder),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            RollingTabularInt(
-                                value = bankedMinutes,
-                                style = if (compactPreview) {
-                                    MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
-                                } else {
-                                    MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold)
-                                },
-                                color = MaterialTheme.colorScheme.onSurface,
+                            Icon(
+                                imageVector = Icons.Rounded.Savings,
+                                contentDescription = null,
+                                tint = semantics.mutedCaption,
+                                modifier = Modifier.size(14.dp),
                             )
                             Text(
-                                text = "min available · Piggy ${piggyBankMinutes}m",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = semantics.mutedCaption,
-                                textAlign = TextAlign.Center,
+                                text = "Piggy ${piggyBankMinutes}m",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = HabitatMono,
+                                    fontFeatureSettings = "tnum",
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
+                // Static split gauge: Today's Pool vs Weekend Piggy Bank (never wavy when idle!)
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    HabitatProgressBar(
+                        progress = todayFrac,
+                        color = accent,
+                        trackColor = accent.copy(alpha = 0.16f),
+                        allowWavy = false,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val deltaSummary = if (spentTodayMinutes != null) {
+                            "Today +${earnedTodayMinutes}m / -${spentTodayMinutes}m"
+                        } else {
+                            "Today +${earnedTodayMinutes}m earned"
+                        }
+                        Text(
+                            text = deltaSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = semantics.mutedCaption,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (showArt) {
+                            Text(
+                                text = artworkLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = semantics.mutedCaption.copy(alpha = 0.8f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
-                    HomeCardLayoutStyle.MODERN, HomeCardLayoutStyle.CLASSIC -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                RollingTabularInt(
-                                    value = bankedMinutes,
-                                    style = if (compactPreview) {
-                                        MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
-                                    } else {
-                                        MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold)
-                                    },
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "min available",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = semantics.mutedCaption,
-                                    modifier = Modifier.padding(bottom = if (compactPreview) 4.dp else 6.dp),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Savings,
-                                    contentDescription = null,
-                                    tint = semantics.mutedCaption,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = "Piggy ${piggyBankMinutes}m",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = HabitatMono,
-                                        fontFeatureSettings = "tnum",
-                                    ),
-                                    color = semantics.mutedCaption,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
                 }
 
-                // Segmented Today / Piggy Bank pool bar (Standard or Wavy!)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HabitatProgressBar(
-                        progress = todayFrac,
-                        color = accent,
-                        trackColor = accent.copy(alpha = 0.16f),
-                    )
-                    val deltaSummary = if (spentTodayMinutes != null) {
-                        "Today +${earnedTodayMinutes}m / -${spentTodayMinutes}m"
-                    } else {
-                        "Today +${earnedTodayMinutes}m earned"
-                    }
-                    Text(
-                        text = "$deltaSummary · ${if (showArt) artworkLabel else "Clean card"}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = semantics.mutedCaption,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                // Tactile Curbox duration tick-ruler (only on full Home idle hero)
+                // Precision snapping horizontal duration tick-ruler (clear of engraving!)
                 if (!compactPreview && selectedFocusMinutes != null && onSelectFocusMinutes != null) {
                     CurboxTickRuler(
                         selectedMinutes = selectedFocusMinutes,
@@ -363,7 +344,7 @@ fun TimeBankHeroCard(
                     )
                 }
 
-                // Primary morph button + Metrolist connected button group on Home
+                // Concise action row: Start Focus + Use Bum | Override
                 if (!compactPreview && (onUseBumTime != null || onStartFocus != null)) {
                     val primaryLabel = if (selectedFocusMinutes != null) {
                         "Start Focus (${selectedFocusMinutes}m)"
@@ -376,6 +357,7 @@ fun TimeBankHeroCard(
                             icon = Icons.Rounded.PlayArrow,
                             onClick = onStartFocus,
                             accentColor = accent,
+                            burstKind = BurstKind.BLOOM_PULSE,
                             modifier = Modifier.fillMaxWidth().testTag("hero_start_focus_button"),
                         )
                     }
@@ -389,7 +371,7 @@ fun TimeBankHeroCard(
                                     enabled = bankedMinutes > 0,
                                     isPrimary = onStartFocus == null || selectedFocusMinutes == null,
                                     testTag = "hero_use_bum_time",
-                                    burstKind = BurstKind.CELEBRATE,
+                                    burstKind = BurstKind.BLOOM_PULSE,
                                     onClick = onUseBumTime,
                                 ),
                             )
@@ -413,7 +395,7 @@ fun TimeBankHeroCard(
                                     icon = Icons.Rounded.WarningAmber,
                                     enabled = emergencyOverrideEnabled,
                                     testTag = "hero_emergency_override_button",
-                                    burstKind = BurstKind.BOSS_IMPACT,
+                                    burstKind = null,
                                     onClick = onRequestEmergencyOverride,
                                 ),
                             )
@@ -424,39 +406,6 @@ fun TimeBankHeroCard(
                             actions = groupActions,
                             accentColor = accent,
                         )
-                    }
-
-                    if (onQuickUnlockMinutes != null && quickDurations.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            quickDurations.take(3).forEach { mins ->
-                                OutlinedButton(
-                                    onClick = { onQuickUnlockMinutes(mins) },
-                                    enabled = bankedMinutes >= mins,
-                                    shape = RoundedCornerShape((cornerDp * 0.6f).coerceAtLeast(10.dp)),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("hero_unlock_${mins}m_button"),
-                                ) {
-                                    Text("${mins}m", maxLines = 1, style = MaterialTheme.typography.labelMedium.copy(fontFamily = HabitatMono))
-                                }
-                            }
-                            if (onOpenLedger != null) {
-                                OutlinedButton(
-                                    onClick = onOpenLedger,
-                                    shape = RoundedCornerShape((cornerDp * 0.6f).coerceAtLeast(10.dp)),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("hero_unlock_custom_button"),
-                                ) {
-                                    Text("More", maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                        }
                     }
 
                     if (emergencyOverrideLabel != null && !emergencyOverrideEnabled) {

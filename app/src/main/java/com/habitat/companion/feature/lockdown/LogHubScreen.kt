@@ -3,6 +3,7 @@ package com.habitat.companion.feature.lockdown
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -356,7 +358,6 @@ fun LogHubScreen(
                         }
                     }
                 }
-                }
             }
             LogHubSection.TIME_BANK -> {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -483,6 +484,7 @@ fun LogHubScreen(
                     }
                 }
             }
+        }
         }
         }
 

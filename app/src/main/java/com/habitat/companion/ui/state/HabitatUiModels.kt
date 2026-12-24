@@ -756,6 +756,23 @@ data class HabitatUiState(
             colorVibrancy = colorVibrancy.coerceIn(0f, 1f),
             cornerRoundness = cornerRoundness.coerceIn(0f, 1f),
             reduceMotion = effectiveReduceMotion,
+            magneticPullDepth = magneticPullDepth.coerceIn(0f, 1f),
+            springBounceDamping = springBounceDamping.coerceIn(0.28f, 0.95f),
+            transitionSpeed = transitionSpeed.coerceIn(0.6f, 1.8f),
+            hapticStrength = com.habitat.companion.core.theme.HapticStrength.fromName(hapticStrength),
+            cornerShapeFamily = com.habitat.companion.core.theme.CornerShapeFamily.fromName(cornerShapeFamily),
+            groupedStackGap = com.habitat.companion.core.theme.GroupedStackGap.fromName(groupedStackGap),
+            surfaceContrast = com.habitat.companion.core.theme.SurfaceContrastStyle.fromName(surfaceContrast),
+            sliderStyle = com.habitat.companion.core.theme.SliderVisualStyle.fromName(sliderStyle),
+            sliderThicknessDp = com.habitat.companion.core.theme.clampSliderThicknessDp(sliderThicknessDp),
+            particleBurstMode = com.habitat.companion.core.theme.ParticleBurstMode.fromName(particleBurstMode),
+            transitionStyle = com.habitat.companion.core.theme.TransitionStyle.fromName(transitionStyle),
+            paletteStyleMode = com.habitat.companion.core.theme.PaletteStyleMode.fromName(paletteStyleMode),
+            bossArtColorMode = com.habitat.companion.core.theme.BossArtColorMode.fromName(bossArtColorMode),
+            bossIdleAmplitude = bossIdleAmplitude.coerceIn(0f, 1f),
+            bossHitReactionIntensity = bossHitReactionIntensity.coerceIn(0f, 1f),
+            artAnimationsEnabled = artAnimationsEnabled,
+            monochromeControls = monochromeControls,
         )
 
     val curboxStatusSnapshot: CurboxStatusSnapshot

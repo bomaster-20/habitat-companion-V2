@@ -69,7 +69,6 @@ import com.habitat.companion.ui.state.HabitatUiState
 import com.habitat.companion.ui.state.HabitatViewModel
 import com.habitat.companion.feature.tasks.UnifiedTaskStatus
 import com.habitat.companion.core.theme.HabitatTheme
-import com.habitat.companion.core.theme.HomeCardLayoutStyle
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
 import com.habitat.companion.feature.settings.walkthroughTarget
 import com.habitat.companion.ui.components.HabitatProgressBar
@@ -165,11 +164,6 @@ fun LockCommandScreen(
                     weeklyBossId = weeklyBossId,
                 )
             }
-            val tuning = LocalHabitatMotionTuning.current
-            val parsedLayoutStyle = remember(state.homeCardLayoutStyle) {
-                HomeCardLayoutStyle.entries.firstOrNull { it.name == state.homeCardLayoutStyle }
-                    ?: HomeCardLayoutStyle.MODERN
-            }
             val nowMs = remember(activeBumWindow?.sessionId, lastEmergencyOverrideAtMs) {
                 System.currentTimeMillis()
             }
@@ -204,15 +198,12 @@ fun LockCommandScreen(
                         slotAssetKey = resolvedArt.assetKey,
                         focusArtworkId = resolvedArt.focusArtworkId,
                         artworkLabel = resolvedArt.displayLabel,
-                        layoutStyle = parsedLayoutStyle,
                         artOpacity = state.homeArtOpacity,
                         artAnimationsEnabled = state.artAnimationsEnabled,
                         bossIdleAmplitude = state.bossIdleAmplitude,
                         bossHitReactionIntensity = state.bossHitReactionIntensity,
                         selectedFocusMinutes = state.selectedDurationMinutes,
                         onSelectFocusMinutes = { viewModel.selectDuration(it) },
-                        quickDurations = rules.quickDurations,
-                        onQuickUnlockMinutes = { mins -> viewModel.spendBumTime(mins) },
                         onUseBumTime = { viewModel.spendBumTime(rules.quickDurations.firstOrNull() ?: 10) },
                         onStartFocus = { viewModel.startFocus() },
                         onOpenLedger = onOpenTimeBank,
@@ -502,6 +493,7 @@ private fun HeroLockBumCard(
                         progress = progress,
                         color = if (isEmergency) semantics.warning else semantics.positive,
                         trackColor = semantics.cardHighest,
+                        allowWavy = true,
                     )
 
                     Row(
@@ -591,6 +583,7 @@ private fun HeroLockBumCard(
                         progress = activeFocus.progress.coerceIn(0f, 1f),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = semantics.cardHighest,
+                        allowWavy = true,
                     )
 
                     Row(

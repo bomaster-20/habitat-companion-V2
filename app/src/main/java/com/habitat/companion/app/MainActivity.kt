@@ -175,8 +175,6 @@ import com.habitat.companion.ui.state.HabitatViewModel
 import com.habitat.companion.ui.state.HomeSpotlightMode
 import com.habitat.companion.ui.state.NavBarPosition
 import com.habitat.companion.ui.state.PreviewStateMode
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import com.habitat.companion.core.theme.CustomFontVault
 import com.habitat.companion.core.theme.HabitatCompanionTheme
 import com.habitat.companion.core.theme.HabitatHaptics
@@ -184,12 +182,10 @@ import com.habitat.companion.core.theme.HabitatMotion
 import com.habitat.companion.core.theme.HabitatTheme
 import com.habitat.companion.core.theme.LocalHabitatHapticsEnabled
 import com.habitat.companion.core.theme.NavigationChromeStyle
-import com.habitat.companion.core.theme.PreferredRefreshRate
 import com.habitat.companion.core.theme.ThemeDisplayMode
 import com.habitat.companion.core.theme.ThemePolarity
 import com.habitat.companion.core.theme.TypographyPairing
 import com.habitat.companion.core.theme.WindowSizeTier
-import com.habitat.companion.core.theme.clampDisplayDensityScale
 import com.habitat.companion.core.theme.copy
 import com.habitat.companion.core.theme.habitatTypographyFor
 import com.habitat.companion.core.theme.resolveWindowSizeTier
@@ -250,34 +246,6 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightNavigationBars = !effectiveDark
                     }
                 }
-                LaunchedEffect(state.preferredRefreshRate) {
-                    val activity = view.context as? Activity ?: return@LaunchedEffect
-                    val targetHz = when (PreferredRefreshRate.fromName(state.preferredRefreshRate)) {
-                        PreferredRefreshRate.SYSTEM -> 0f
-                        PreferredRefreshRate.HZ_60 -> 60f
-                        PreferredRefreshRate.HZ_90 -> 90f
-                        PreferredRefreshRate.HZ_120 -> 120f
-                    }
-                    runCatching {
-                        val lp = activity.window.attributes
-                        val display = view.display
-                        if (targetHz <= 0f || display == null) {
-                            lp.preferredDisplayModeId = 0
-                            lp.preferredRefreshRate = 0f
-                        } else {
-                            val matching = display.supportedModes
-                                .filter { it.physicalWidth == display.mode.physicalWidth && it.physicalHeight == display.mode.physicalHeight }
-                                .minByOrNull { kotlin.math.abs(it.refreshRate - targetHz) }
-                            if (matching != null) {
-                                lp.preferredDisplayModeId = matching.modeId
-                                lp.preferredRefreshRate = matching.refreshRate
-                            } else {
-                                lp.preferredRefreshRate = targetHz
-                            }
-                        }
-                        activity.window.attributes = lp
-                    }
-                }
             }
 
             val typographyOverride = remember(state.typographyPairing, state.customFontPath) {
@@ -285,36 +253,26 @@ class MainActivity : ComponentActivity() {
                 val (displayFam, bodyFam) = CustomFontVault.resolvePairing(pairing, state.customFontPath)
                 habitatTypographyFor(displayFam, bodyFam)
             }
-            val baseDensity = LocalDensity.current
-            val scaledDensity = remember(baseDensity, state.displayDensityScale) {
-                val scale = clampDisplayDensityScale(state.displayDensityScale)
-                Density(
-                    density = baseDensity.density * scale,
-                    fontScale = baseDensity.fontScale * scale.coerceIn(0.9f, 1.1f),
-                )
-            }
 
-            CompositionLocalProvider(LocalDensity provides scaledDensity) {
-                HabitatCompanionTheme(
-                    preset = state.themePreset,
-                    tone = state.themeTone,
-                    polarity = effectivePolarity,
-                    amoledEnabled = effectiveAmoled,
-                    motionPreset = state.motionPreset,
-                    buttonJiggleTiltEnabled = state.buttonJiggleTiltEnabled,
-                    shapeProfile = state.shapeProfile,
-                    surfaceStyle = state.surfaceStyle,
-                    accentIntensity = state.accentIntensity,
-                    hapticsLevel = state.hapticsLevel,
-                    densityPreset = state.densityPreset,
-                    cardOpacity = state.cardOpacityOverride,
-                    appearanceConfig = state.appearanceConfig,
-                    customPalette = state.customPalette,
-                    motionTuning = state.motionTuning,
-                    typographyOverride = typographyOverride,
-                ) {
-                    HabitatAppShell(state = state, viewModel = viewModel)
-                }
+            HabitatCompanionTheme(
+                preset = state.themePreset,
+                tone = state.themeTone,
+                polarity = effectivePolarity,
+                amoledEnabled = effectiveAmoled,
+                motionPreset = state.motionPreset,
+                buttonJiggleTiltEnabled = state.buttonJiggleTiltEnabled,
+                shapeProfile = state.shapeProfile,
+                surfaceStyle = state.surfaceStyle,
+                accentIntensity = state.accentIntensity,
+                hapticsLevel = state.hapticsLevel,
+                densityPreset = state.densityPreset,
+                cardOpacity = state.cardOpacityOverride,
+                appearanceConfig = state.appearanceConfig,
+                customPalette = state.customPalette,
+                motionTuning = state.motionTuning,
+                typographyOverride = typographyOverride,
+            ) {
+                HabitatAppShell(state = state, viewModel = viewModel)
             }
         }
     }
@@ -1273,6 +1231,10 @@ private fun HabitatAppShell(
             )
 
             // Clean 52.dp frosted Lockdown top chrome strip (LOCKED / MM:SS · Xm · CB·SZ · SYNC · ⚙)
+            val isCompactRoot = rootWindowSizeTier.value == WindowSizeTier.COMPACT
+            val floatingPillHasSettings = isCompactRoot &&
+                NavigationChromeStyle.fromName(state.navigationChromeStyle) == NavigationChromeStyle.FLOATING_PILL &&
+                HabitatTabId.SETTINGS in activeTabs
             LockdownTopStrip(
                 activeBumWindow = activeBumWindow,
                 studyFocusActive = state.activeFocus != null,
@@ -1282,7 +1244,7 @@ private fun HabitatAppShell(
                 bankedMinutes = bankedMinutes,
                 systemApiSnapshot = systemApiSnapshot,
                 syncSnapshot = syncSnapshot,
-                compactMode = rootWindowSizeTier.value == WindowSizeTier.COMPACT,
+                compactMode = isCompactRoot,
                 onOpenTimeBank = { showTimeBankSheet = true },
                 onOpenSystemApi = { viewModel.setShowSystemApiSheet(true) },
                 onOpenSync = { viewModel.setShowSyncSheet(true) },
@@ -1292,6 +1254,7 @@ private fun HabitatAppShell(
                     appContainer.timeBankStore.expireWindowIfElapsed()
                     viewModel.emitSnackbar("Bum Time ended — distractions re-locked.")
                 },
+                showSettingsGear = !floatingPillHasSettings,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
 

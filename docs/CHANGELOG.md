@@ -4,6 +4,23 @@ All notable changes to Habitat Companion are documented in this file. Format fol
 
 ---
 
+## [Unreleased] — Phase 8.5: Dot-Stipple Boss Engravings, 120Hz Focus Ruler, Accordion Appearance Studio & Layout Fixes
+
+### Fixed
+- **Time Bank KPI & Home Spacing (`LogHubScreen.kt`, `TimeBankHeroCard.kt`, `LockCommandScreen.kt`):** Fixed overlapping Time Bank summary chips and aligned `TimeBankHeroCard` into a single calm hierarchy with an upper-right engraving clear of the ruler and consistent spacing before the earn list.
+- **Skill Tree Guide Lines & Dock Clearance (`SkillTreeScreen.kt`):** Removed horizontal/vertical crosshair lines intersecting `Root Anchor`, boosted floating zoom/fit/reset control contrast, and cleared the bottom navigation dock inset.
+- **Duplicate Settings Gear & Nav Scrim (`MainActivity.kt`, `LockdownTopStrip.kt`, `HabitatNavChrome.kt`):** Hid the top-bar Settings gear when the Floating Pill dock already shows its detached circular Settings button, added soft bottom dock fade scrims, and removed nav-tab click particle burst spam.
+
+### Changed
+- **Curbox-Grade Dot-Stipple Bosses & Color Mode (`BossRigRenderer.kt`, `HabitatShapes.kt`, `AppearanceStore.kt`, `SyncedAppearanceMapper.kt`):** Upgraded 5-layer engravings to `>= 90%` Halton(2,3) weighted dot-stipple with whisper contours and added `BossArtColorMode` (`Follow App Theme` vs `Boss Signature`).
+- **120Hz Focus Ruler & Selective Wavy Progress (`HabitatExpressiveKit.kt`, `LockCommandScreen.kt`, `TimeBankHeroCard.kt`):** Rebuilt `CurboxTickRuler` with snapping `LazyRow` physics and compact preset pills, and restricted wavy progress animation strictly to active countdown bars (`allowWavy = true`).
+- **Dropdown-First Accordion Studio & Placebo Pruning (`AppearanceFeelStudio.kt`, `SettingsSearchCatalog.kt`, `HabitatViewModel.kt`):** Reorganized `Appearance & Feel` into 5 collapsible accordion sections using `HabitatDropdownRow` beneath the pinned Live Preview, and pruned dead controls (`HomeCardLayoutStyle`, `PreferredRefreshRate`, `displayDensityScale`, `uiEnhancementsEnabled`, and `RAINBOW`/`FRUIT_SALAD` palettes with safe `EXPRESSIVE` fallback).
+
+### Verification
+- **Tests (`Phase8UnifiedOverhaulTest.kt`):** Added coverage for `computeStippleLayerComposition`, `resolveBossArtPalette`, `clampFocusDurationMinutes`/`snapToDurationPreset`, and `PaletteStyleMode` fallback (`218/218` passing across `33` test suites).
+
+---
+
 ## [Unreleased] — Phase 8: Whole-App In-Place Overhaul, Living Articulated Boss Rigs, Metrolist Expressive Kit, Particle Bursts & ProfileInstaller 120Hz Polish
 
 ### Fixed

@@ -1,17 +1,17 @@
 package com.habitat.companion
 
+import androidx.compose.ui.graphics.Color
 import com.habitat.companion.core.database.PersistedAppearanceState
 import com.habitat.companion.core.database.SyncedAppearanceMapper
 import com.habitat.companion.core.sync.SyncMergeEngine
 import com.habitat.companion.core.sync.SyncedAppearanceState
+import com.habitat.companion.core.theme.BossArtColorMode
 import com.habitat.companion.core.theme.BurstKinematics
 import com.habitat.companion.core.theme.CustomFontVault
 import com.habitat.companion.core.theme.PaletteStyleMode
 import com.habitat.companion.core.theme.ParticleBurstMode
-import com.habitat.companion.core.theme.PreferredRefreshRate
 import com.habitat.companion.core.theme.ThemeDisplayMode
 import com.habitat.companion.core.theme.burstKinematicsFor
-import com.habitat.companion.core.theme.clampDisplayDensityScale
 import com.habitat.companion.core.theme.clampSliderThicknessDp
 import com.habitat.companion.core.theme.parseHexColorOrNull
 import com.habitat.companion.feature.rpg.BossRigLayerType
@@ -19,10 +19,14 @@ import com.habitat.companion.feature.rpg.BossRigMath
 import com.habitat.companion.feature.rpg.BossShowcaseState
 import com.habitat.companion.feature.rpg.EngravingRegistry
 import com.habitat.companion.feature.rpg.computeSquareFitPlacement
+import com.habitat.companion.feature.rpg.computeStippleLayerComposition
+import com.habitat.companion.feature.rpg.resolveBossArtPalette
 import com.habitat.companion.feature.settings.SettingsSearchCatalog
 import com.habitat.companion.feature.settings.WalkthroughTarget
 import com.habitat.companion.ui.components.BurstKind
 import com.habitat.companion.ui.components.BurstParticlePool
+import com.habitat.companion.ui.components.clampFocusDurationMinutes
+import com.habitat.companion.ui.components.snapToDurationPreset
 import com.habitat.companion.ui.state.BossArchetype
 import com.habitat.companion.ui.state.BossCatalog
 import com.habitat.companion.ui.state.BossId
@@ -230,9 +234,17 @@ class Phase8UnifiedOverhaulTest {
         assertEquals(8f, clampSliderThicknessDp(20f), 0.001f)
         assertEquals(5.5f, clampSliderThicknessDp(5.5f), 0.001f)
 
-        assertEquals(0.85f, clampDisplayDensityScale(0.5f), 0.001f)
-        assertEquals(1.15f, clampDisplayDensityScale(2.0f), 0.001f)
-        assertEquals(1.05f, clampDisplayDensityScale(1.05f), 0.001f)
+        // Removed filler palette names cleanly fall back to EXPRESSIVE
+        assertEquals(PaletteStyleMode.EXPRESSIVE, PaletteStyleMode.fromName("RAINBOW"))
+        assertEquals(PaletteStyleMode.EXPRESSIVE, PaletteStyleMode.fromName("FRUIT_SALAD"))
+        assertEquals(7, PaletteStyleMode.entries.size)
+
+        // Focus duration ruler clamps & preset snapping
+        assertEquals(5, clampFocusDurationMinutes(1))
+        assertEquals(180, clampFocusDurationMinutes(240))
+        assertEquals(42, clampFocusDurationMinutes(42))
+        assertEquals(45, snapToDurationPreset(41, listOf(15, 25, 45, 60, 90)))
+        assertEquals(25, snapToDurationPreset(22, listOf(15, 25, 45, 60, 90)))
 
         assertTrue(CustomFontVault.hasValidFontHeader(byteArrayOf(0x00, 0x01, 0x00, 0x00)))
         assertTrue(CustomFontVault.hasValidFontHeader("OTTO".toByteArray()))
@@ -242,26 +254,53 @@ class Phase8UnifiedOverhaulTest {
     }
 
     @Test
+    fun stippleCompositionAndBossArtColorModes_matchCraftSpecs() {
+        val bossSpec = EngravingRegistry.specForAssetKey(BossId.entries.first().id)
+        val stats = computeStippleLayerComposition(bossSpec, targetDots = 6000)
+        assertTrue("Expected >= 90% stipple dots, got ${stats.stippleRatio}", stats.stippleRatio >= 0.90f)
+        assertTrue("Expected <= 10% whisper contours, got ${stats.contourRatio}", stats.contourRatio <= 0.10f)
+        assertTrue("Expected dots in body anchor layer", stats.bodyDots > 0)
+        assertTrue("Expected dots in accent core layer", stats.accentDots > 0)
+
+        val themeAccent = Color(0xFF4F46E5L)
+        val followTheme = resolveBossArtPalette(
+            spec = bossSpec,
+            isDark = true,
+            colorMode = BossArtColorMode.FOLLOW_APP_THEME,
+            themeAccent = themeAccent,
+        )
+        assertEquals(themeAccent, followTheme.accent)
+
+        val bossSig = resolveBossArtPalette(
+            spec = bossSpec,
+            isDark = true,
+            colorMode = BossArtColorMode.BOSS_SIGNATURE,
+            themeAccent = themeAccent,
+        )
+        assertTrue("Expected signature color to differ from arbitrary theme accent", bossSig.accent != themeAccent)
+    }
+
+    @Test
     fun syncedAppearanceMapper_preservesPerDeviceDisplayAndFontFields() {
         val local = PersistedAppearanceState(
-            preferredRefreshRate = PreferredRefreshRate.HZ_120.name,
-            displayDensityScale = 0.92f,
             landscapeScaling = true,
             customFontPath = "/data/user/0/com.habitat.companion/files/custom_fonts/active_user_font.ttf",
             customFontDisplayName = "MySerif.ttf",
         )
         val remote = SyncedAppearanceState(
             themeDisplayMode = ThemeDisplayMode.PURE_BLACK_AMOLED.name,
+            paletteStyleMode = "RAINBOW",
+            bossArtColorMode = BossArtColorMode.BOSS_SIGNATURE.name,
             sliderThicknessDp = 6f,
         )
 
         val merged = SyncedAppearanceMapper.applyToPersisted(remote, local)
-        // Synced appearance fields update
+        // Synced appearance fields update & normalize legacy strings
         assertEquals(ThemeDisplayMode.PURE_BLACK_AMOLED.name, merged.themeDisplayMode)
+        assertEquals(PaletteStyleMode.EXPRESSIVE.name, merged.paletteStyleMode)
+        assertEquals(BossArtColorMode.BOSS_SIGNATURE.name, merged.bossArtColorMode)
         assertEquals(6f, merged.sliderThicknessDp, 0.001f)
         // Per-device display & custom font fields remain strictly local
-        assertEquals(PreferredRefreshRate.HZ_120.name, merged.preferredRefreshRate)
-        assertEquals(0.92f, merged.displayDensityScale, 0.001f)
         assertTrue(merged.landscapeScaling)
         assertEquals(local.customFontPath, merged.customFontPath)
         assertEquals("MySerif.ttf", merged.customFontDisplayName)
@@ -270,7 +309,7 @@ class Phase8UnifiedOverhaulTest {
     @Test
     fun settingsSearchCatalogAndWalkthroughTargets_coverAllPhase8Keywords() {
         val keywords = listOf(
-            "hex", "font", "amoled", "120hz", "refresh", "density",
+            "hex", "font", "amoled", "stipple", "signature", "tablet",
             "floating", "wavy", "thickness", "cookie", "particle",
             "burst", "ruler", "sway", "rig", "poke",
         )

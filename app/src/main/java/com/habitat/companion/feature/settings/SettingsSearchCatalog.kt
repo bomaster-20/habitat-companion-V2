@@ -47,11 +47,11 @@ data class SettingsSearchEntry(
  */
 object SettingsSearchCatalog {
     val entries: List<SettingsSearchEntry> = listOf(
-        // Appearance & Feel (Phase 8: 6 Metrolist-style sub-pages)
+        // Appearance & Feel (Collapsible dropdown-first studio)
         SettingsSearchEntry(
             id = "theme_colors",
             title = "Theme & Colors",
-            description = "Display mode (AMOLED), 12 themes, 9 palette styles, custom #HEX seed, reroll & undo",
+            description = "Display mode (AMOLED), 12 themes, 7 M3 palette styles, custom #HEX seed, reroll & undo",
             category = SettingsCategoryId.APPEARANCE_FEEL,
             highlightKey = "appearance_theme",
             keywords = listOf("theme", "color", "palette", "reroll", "light", "dark", "paper", "amoled", "undo", "preset", "hex", "seed", "material you", "swatch", "contrast"),
@@ -66,43 +66,35 @@ object SettingsSearchCatalog {
         ),
         SettingsSearchEntry(
             id = "typography_fonts",
-            title = "Typography & Custom Fonts",
-            description = "5 built-in font pairings, SAF .ttf/.otf import, Reset font, and UI Enhancements",
+            title = "Typography & Controls",
+            description = "5 built-in font pairings, SAF .ttf/.otf import, Reset font, slider style & thickness",
             category = SettingsCategoryId.APPEARANCE_FEEL,
             highlightKey = "appearance_typography",
-            keywords = listOf("font", "typography", "ttf", "otf", "serif", "mono", "sans", "import", "editorial", "enhancements", "reset"),
+            keywords = listOf("font", "typography", "ttf", "otf", "serif", "mono", "sans", "import", "editorial", "reset", "wavy", "slider", "thickness", "monochrome"),
         ),
         SettingsSearchEntry(
             id = "layout_chrome",
             title = "Layout Style & Chrome",
-            description = "Modern/Editorial/Classic card, floating pill nav, live-focus bar, wavy slider & thickness",
+            description = "Floating pill nav, live-focus bar, corner shape family, stack gap & tablet scaling",
             category = SettingsCategoryId.APPEARANCE_FEEL,
             highlightKey = "appearance_layout",
-            keywords = listOf("layout", "chrome", "floating", "pill", "cookie", "scallop", "wavy", "slider", "thickness", "ruler", "stack", "gap", "shape", "squircle", "modern", "editorial", "classic", "monochrome", "hero"),
+            keywords = listOf("layout", "chrome", "floating", "pill", "cookie", "scallop", "ruler", "stack", "gap", "shape", "squircle", "hero", "landscape", "tablet"),
         ),
         SettingsSearchEntry(
             id = "bum_time_art",
-            title = "Home Card Artwork",
-            description = "Switch With Art or Clean, art opacity, animations, and 11 archival plates",
+            title = "Home Card Artwork & Boss Colors",
+            description = "With Art vs Clean, Boss Signature vs App Theme engraving colors, opacity, and 11 archival plates",
             category = SettingsCategoryId.APPEARANCE_FEEL,
             highlightKey = "appearance_artwork",
-            keywords = listOf("art", "clean", "engraving", "bum", "home", "card", "preview", "plate", "astrolabe", "swap", "opacity", "backdrop"),
+            keywords = listOf("art", "clean", "engraving", "stipple", "signature", "bum", "home", "card", "preview", "plate", "astrolabe", "swap", "opacity", "backdrop"),
         ),
         SettingsSearchEntry(
             id = "motion_feel",
             title = "Motion, Particles & Boss Physics",
-            description = "Calm/Expressive/Maximum springs, particle bursts, transitions, sway & hit intensity",
+            description = "Calm/Expressive/Maximum springs, particle effects, transitions, sway & hit intensity",
             category = SettingsCategoryId.APPEARANCE_FEEL,
             highlightKey = "appearance_motion",
             keywords = listOf("motion", "bounce", "morph", "spring", "vibrancy", "roundness", "physics", "reduce", "haptic", "calm", "particle", "burst", "teleport", "sway", "rig", "poke", "recoil", "amplitude"),
-        ),
-        SettingsSearchEntry(
-            id = "display_smoothness",
-            title = "Display & Smoothness (Per-Device)",
-            description = "120Hz preferred refresh rate, display density scale, and landscape scaling",
-            category = SettingsCategoryId.APPEARANCE_FEEL,
-            highlightKey = "appearance_display",
-            keywords = listOf("display", "smooth", "120hz", "90hz", "60hz", "refresh", "rate", "density", "scale", "landscape", "per-device", "fps"),
         ),
         SettingsSearchEntry(
             id = "abyssal_mode",

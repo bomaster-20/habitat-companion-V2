@@ -6,7 +6,7 @@ A self-hosted Android focus companion that turns verified study sessions, AnkiDr
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?logo=kotlin&logoColor=white)
 ![UI](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
 ![Cost](https://img.shields.io/badge/Cost-100%25%20Free%20%2F%20BYOK-0F9D58)
-![Tests](https://img.shields.io/badge/Unit%20Tests-217%2F217-success)
+![Tests](https://img.shields.io/badge/Unit%20Tests-218%2F218-success)
 
 ---
 
@@ -37,7 +37,7 @@ Real device screenshots can be dropped into `docs/assets/` using the filenames b
 
 ## Implemented Capabilities
 
-Every capability listed below is implemented and verified on disk across 33 test suites (**217/217** passing):
+Every capability listed below is implemented and verified on disk across 33 test suites (**218/218** passing):
 
 | Capability | Verified Implementation |
 | :--- | :--- |
@@ -47,7 +47,7 @@ Every capability listed below is implemented and verified on disk across 33 test
 | **Tasks, Calendar & Anki** | Android `CalendarContract` read/write (UTC-midnight `ALL_DAY=1` safe), Google Tasks OAuth (`tasks` scope), read-only two-stage AnkiDroid (`anki_daily_` +`15m`, `anki_clear_` +`10m` extra, empty-deck guard, `rated:1` footnote), BYOK Gemini **Import Schedule** (pasted text or SAF image/PDF, `8 MB` cap, editable preview, `[CAT:...]` tagging, optional Calendar write), `Today | Upcoming | Anytime | Done | Anki` task tabs + Proof Gallery access |
 | **Cross-Device Sync & Security** | **6-layer `SyncMergeEngine`** (`eventId` dedupe, post-merge category cap + non-negative overdraft clamping, monotonic `AI_VERIFIED` & tombstones, wall-clock `LockdownSyncState` & Emergency Override cooldown propagation, `5m` clock-tamper/unlock-window clamping with inspectable **Conflict Audit Log**, secret stripping), **Layer 1 Instant LAN Sync** (`NsdManager` `_habitat-sync._tcp.` + AES-256-GCM frames & replay guard), **Pairing-Code Encrypted Gemini Key Vault** (`PBKDF2WithHmacSHA256 >= 100k`, `5m` TTL, `5`-attempt lockout, LAN or Drive `appDataFolder`), Google Drive `appDataFolder`, SAF/Syncthing, manual `.jsonl`, `WorkManager` (`pruneWork()` + `UPDATE`), per-device `LocalCurboxGroupMap` |
 | **Privileged API Bridge** | Independent Shizuku API `13.1.5` manager & `ShizukuUserService` (works with Shizuku and Sui) |
-| **Theming & Adaptive UI** | Curbox-serious **5-tab shell** (`Home | Tasks | Shop | More | Settings`) defaulting to `PAPER` / `LIGHT` / `NORMAL_SOFT`, **Master-Detail `Settings` Dashboard Hub** (Search, 5-chip live Health Strip, 5 grouped category cards, tablet split pane), **Appearance & Feel Studio** (pinned collapsible truth-locked Live Preview, Boss-independent **`With Art | Clean`** + **`Archival Focus Art | Current Week Boss`** artwork picker across 11 Focus plates & 52 weekly bosses, motion tuning, 3×3 adaptive icon picker), inline plain-English hints & dismissible banners, compile-time-safe **Walkthrough Tour** (`Quick Start` + 3 mini-tours), reworked **Aspect Tree**, **`SyncedAppearanceState`** LWW sync (per-device Curbox maps strictly excluded) |
+| **Theming & Adaptive UI** | Curbox-serious **5-tab shell** (`Home | Tasks | Shop | More | Settings`) defaulting to `PAPER` / `LIGHT` / `NORMAL_SOFT`, **Master-Detail `Settings` Dashboard Hub** (Search, 5-chip live Health Strip, 5 grouped category cards, tablet split pane), dropdown-first accordion **Appearance & Feel Studio** (pinned collapsible truth-locked Live Preview, 5-layer Halton(2,3) dot-stipple Focus & Boss engravings with `Follow App Theme | Boss Signature` palette mode, 120Hz snapping `CurboxTickRuler`, motion tuning, 3×3 adaptive icon picker), inline plain-English hints & dismissible banners, compile-time-safe **Walkthrough Tour** (`Quick Start` + 3 mini-tours), reworked **Aspect Tree**, **`SyncedAppearanceState`** LWW sync (per-device Curbox maps strictly excluded) |
 
 ---
 
@@ -84,7 +84,7 @@ All versions below match `gradle/libs.versions.toml`, `gradle/wrapper/gradle-wra
 
 ```bash
 # Requires JDK 21 (builds Java 17 bytecode) and Android SDK 36/37
-./gradlew :app:testDebugUnitTest      # Run all JVM unit tests (217 tests)
+./gradlew :app:testDebugUnitTest      # Run all JVM unit tests (218 tests)
 ./gradlew :app:assembleDebug          # Build debug APK
 ./gradlew :app:minifyReleaseWithR8    # Verify R8 shrinking & keep rules
 ```

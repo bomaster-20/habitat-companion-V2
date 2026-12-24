@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -710,7 +711,7 @@ private fun AspectTreeCanvas(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(fitZoom) {
-                    androidx.compose.foundation.gestures.detectTapGestures(
+                    detectTapGestures(
                         onDoubleTap = { focusOnNode("r_core", targetZoom = fitZoom.coerceAtLeast(0.72f)) },
                     )
                 }

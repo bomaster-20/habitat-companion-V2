@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitat.companion.feature.anki.AnkiVerificationSnapshot
 import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.feature.settings.walkthroughTarget
 import com.habitat.companion.feature.rpg.AspectViewMode
 import com.habitat.companion.feature.rpg.BossCategoryTab
 import com.habitat.companion.feature.rpg.BossScreen
@@ -152,13 +153,27 @@ fun LogHubScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             availableSections.forEach { tab ->
+                val targetMod = when (tab) {
+                    LogHubSection.SKILL_TREE -> Modifier.walkthroughTarget(com.habitat.companion.feature.settings.WalkthroughTarget.ASPECT_TREE, cornerRadius = 12.dp)
+                    LogHubSection.CHALLENGES -> Modifier.walkthroughTarget(com.habitat.companion.feature.settings.WalkthroughTarget.BOSS_CODEX, cornerRadius = 12.dp)
+                    else -> Modifier
+                }
                 FilterChip(
                     selected = effectiveSection == tab,
                     onClick = { section = tab },
                     label = { Text(tab.label, maxLines = 1) },
-                    modifier = Modifier.height(48.dp).testTag("log_hub_tab_${tab.name.lowercase()}"),
+                    modifier = Modifier.height(48.dp).then(targetMod).testTag("log_hub_tab_${tab.name.lowercase()}"),
                 )
             }
+        }
+        if (state != null && viewModel != null) {
+            com.habitat.companion.feature.settings.ContextTipBanner(
+                tipId = com.habitat.companion.feature.settings.SettingHintCatalog.TIP_MORE,
+                showHintsAndTips = state.showHintsAndTips,
+                dismissedTips = state.dismissedTips,
+                onDismiss = { viewModel.dismissTip(it) },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
         }
 
         when (effectiveSection) {

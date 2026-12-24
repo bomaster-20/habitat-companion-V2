@@ -149,12 +149,17 @@ data class PersistedAppearanceState(
     val onboardingCompleted: Boolean = false,
     // Phase 6 expressive physics & truth-locked Home/Preview toggles
     val bumTimeShowArt: Boolean = true,
+    val bumTimeArtSource: String = "ARCHIVAL_FOCUS",
+    val bumTimeFocusArtworkId: String = FocusArtworkId.ORBITAL_ASTROLABE.name,
     val showBossCardOnHome: Boolean = false,
     val motionCalibration: String = "EXPRESSIVE",
     val bounceIntensity: Float = 0.72f,
     val shapeMorphAmount: Float = 0.72f,
     val colorVibrancy: Float = 0.70f,
     val cornerRoundness: Float = 0.65f,
+    // Phase 7 local hints & context tips state
+    val showHintsAndTips: Boolean = true,
+    val dismissedTips: List<String> = emptyList(),
 )
 
 private inline fun <reified T : Enum<T>> enumOrDefault(name: String, fallback: T): T =
@@ -242,12 +247,16 @@ fun HabitatUiState.toPersistedAppearance(onboardingCompleted: Boolean = !showOnb
         homeSpotlightMode = homeSpotlightMode.name,
         onboardingCompleted = onboardingCompleted,
         bumTimeShowArt = bumTimeShowArt,
+        bumTimeArtSource = bumTimeArtSource,
+        bumTimeFocusArtworkId = bumTimeFocusArtworkId,
         showBossCardOnHome = showBossCardOnHome,
         motionCalibration = motionCalibration,
         bounceIntensity = bounceIntensity.coerceIn(0f, 1f),
         shapeMorphAmount = shapeMorphAmount.coerceIn(0f, 1f),
         colorVibrancy = colorVibrancy.coerceIn(0f, 1f),
         cornerRoundness = cornerRoundness.coerceIn(0f, 1f),
+        showHintsAndTips = showHintsAndTips,
+        dismissedTips = dismissedTips.toList(),
     )
 
 fun PersistedAppearanceState.applyTo(state: HabitatUiState): HabitatUiState =
@@ -334,12 +343,16 @@ fun PersistedAppearanceState.applyTo(state: HabitatUiState): HabitatUiState =
         homeSpotlightMode = enumOrDefault(homeSpotlightMode, HomeSpotlightMode.BALANCED),
         showOnboardingPreview = state.showOnboardingPreview,
         bumTimeShowArt = bumTimeShowArt,
+        bumTimeArtSource = bumTimeArtSource,
+        bumTimeFocusArtworkId = bumTimeFocusArtworkId,
         showBossCardOnHome = showBossCardOnHome,
         motionCalibration = motionCalibration,
         bounceIntensity = bounceIntensity.coerceIn(0f, 1f),
         shapeMorphAmount = shapeMorphAmount.coerceIn(0f, 1f),
         colorVibrancy = colorVibrancy.coerceIn(0f, 1f),
         cornerRoundness = cornerRoundness.coerceIn(0f, 1f),
+        showHintsAndTips = showHintsAndTips,
+        dismissedTips = dismissedTips.toSet(),
     )
 
 /**

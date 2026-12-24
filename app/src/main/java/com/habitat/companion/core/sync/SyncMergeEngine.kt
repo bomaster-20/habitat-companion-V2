@@ -47,6 +47,9 @@ object SyncMergeEngine {
         "shared_key",
         "pairing",
         "vault",
+        "curbox",
+        "local_curbox",
+        "group_map",
     )
 
     private const val SOURCE_GOOGLE_TASK = "GOOGLE_TASK"

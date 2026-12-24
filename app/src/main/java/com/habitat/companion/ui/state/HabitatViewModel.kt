@@ -1159,6 +1159,54 @@ class HabitatViewModel(
         _uiState.update { it.copy(bumTimeShowArt = showArt) }
     }
 
+    fun setBumTimeArtSource(source: String) {
+        _uiState.update { it.copy(bumTimeArtSource = source) }
+    }
+
+    fun setBumTimeFocusArtworkId(artwork: FocusArtworkId) {
+        val safe = if (artwork == FocusArtworkId.FOLLOW_BOSS) FocusArtworkId.ORBITAL_ASTROLABE else artwork
+        _uiState.update { it.copy(bumTimeFocusArtworkId = safe.name) }
+    }
+
+    fun cycleBumTimeFocusArtwork() {
+        val plates = FocusArtworkId.entries.filter { it != FocusArtworkId.FOLLOW_BOSS }
+        _uiState.update { state ->
+            val currentIdx = plates.indexOfFirst { it.name == state.bumTimeFocusArtworkId }.coerceAtLeast(0)
+            val next = plates[(currentIdx + 1) % plates.size]
+            state.copy(bumTimeFocusArtworkId = next.name)
+        }
+    }
+
+    fun resetMotionToPreset(calibration: com.habitat.companion.core.theme.MotionCalibration) {
+        val (bounce, morph, vibrancy, roundness) = when (calibration) {
+            com.habitat.companion.core.theme.MotionCalibration.CALM -> listOf(0.32f, 0.28f, 0.48f, 0.50f)
+            com.habitat.companion.core.theme.MotionCalibration.EXPRESSIVE -> listOf(0.72f, 0.72f, 0.70f, 0.65f)
+            com.habitat.companion.core.theme.MotionCalibration.MAXIMUM -> listOf(0.95f, 0.92f, 0.90f, 0.85f)
+        }
+        _uiState.update { state ->
+            state.copy(
+                motionCalibration = calibration.name,
+                bounceIntensity = bounce,
+                shapeMorphAmount = morph,
+                colorVibrancy = vibrancy,
+                cornerRoundness = roundness,
+                densityPreset = DensityPreset.COMFORTABLE,
+            )
+        }
+    }
+
+    fun setShowHintsAndTips(show: Boolean) {
+        _uiState.update { it.copy(showHintsAndTips = show) }
+    }
+
+    fun dismissTip(tipId: String) {
+        _uiState.update { it.copy(dismissedTips = it.dismissedTips + tipId) }
+    }
+
+    fun resetDismissedTips() {
+        _uiState.update { it.copy(dismissedTips = emptySet(), showHintsAndTips = true) }
+    }
+
     fun setShowBossCardOnHome(show: Boolean) {
         _uiState.update { it.copy(showBossCardOnHome = show) }
     }

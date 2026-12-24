@@ -4,6 +4,48 @@ All notable changes to Habitat Companion are documented in this file. Format fol
 
 ---
 
+## [Unreleased] — Phase 6: Expressive Motion, Truth-Locked Preview, Theme Gallery, 9 Upgraded Icons, Segmented Settings, Reorderable Layouts, Boss Re-Add & Guided Curbox Wizard
+
+### Added
+- **Expressive Morphing Physics (`core/theme/HabitatShapes.kt`):** Added `MotionCalibration` (`CALM | EXPRESSIVE (default) | MAXIMUM`), `HabitatMotionTuning`, `LocalHabitatMotionTuning`, `metrolistGroupShape()`, and GPU-only `Modifier.bouncyPress()` (squash + spring overshoot + haptic tick, respects `reduceMotion`). Material 3 `1.5.0` confirmed active.
+- **Truth-Locked Home / Preview Parity (`feature/lockdown/TimeBankHeroCard.kt`, `LockCommandScreen.kt`, `SettingsHubSections.kt`):** Shared single-source-of-truth `TimeBankHeroCard` identically between `Home` (`With Art | Clean`) and `Settings → Customization`'s pinned collapsible Live Preview (`Show Preview` / `Hide Preview`, `rememberSaveable`). Added persisted & synced `bumTimeShowArt`, `showBossCardOnHome`, `motionCalibration`, `bounceIntensity`, `shapeMorphAmount`, `colorVibrancy`, and `cornerRoundness`.
+- **Consolidated Theme Gallery & 9 Upgraded Adaptive Icons (`core/theme/ThemeCatalog.kt`, `feature/settings/ThemePickerSheet.kt`, `res/drawable/ic_launcher_*`):** Consolidated 12 searchable/filterable themes with `Reroll`, `Lock Light/Dark`, `Undo`, `Aa` contrast swatch grid, and cross-device sync (default ON). Upgraded all 27 adaptive icon vector drawables (`9` icons × `bg`/`fg`/`mono`) strictly inside the 66dp safe zone.
+- **Segmented 6-Sub-Tab Settings & Reorderable Layouts (`feature/settings/SettingsHubSections.kt`, `LayoutOrderStore.kt`, `SettingsScreen.kt`):** Added `Customization | Layout | Lock & Curbox | Study & AI | Sync & Backup | Diagnostics`, persistent top live Search, 5-pill live Health Strip (`Curbox | Shizuku | Sync | Gemini | Anki`), and reorderable tabs/sections (`Settings` protected, non-hideable).
+- **Impossible-to-Lose Boss Menu Re-Add (`ModuleVisibilityCoordinator`, `LogHubScreen.kt`, `SettingsHubSections.kt`):** Unified `challengesAndBossesEnabled` ↔ `LayoutOrderState` with 3 explicit 1-tap restore entry points (inside `More`, `Settings → Customization`, and `Settings → Layout`) preserving all XP, skills, and defeated bosses.
+- **Guided 6-Step Curbox Setup Wizard & Drift Inspector (`core/curbox/CurboxSyncHealth.kt`, `feature/settings/CurboxSetupWizard.kt`):** Added `Reducers → Advanced → Curbox API → Allow other apps` step-by-step guidance, live auto-discovered group dropdowns with 1-group fallback, `IN_SYNC | SYNC_MISMATCH | UNBOUND | PERMISSION_NEEDED` drift evaluator, `10s` auto-release round-trip test lock, and redacted diagnostics copy.
+- **ISO Week 53 Overtime Guard (`HabitatContracts.kt`, `BossScreen.kt`):** Clamps `2026-12-28`..`2027-01-03` cleanly onto `w52_year_sovereign` labeled `Year-End Overtime`.
+- **Performance & Packaging Slimming (`EngravingMaskEngine.kt`, `LedgerDatabase.kt`, `app/build.gradle.kts`):** Switched engraving contour scratch to compact quantized `ByteArray` (75% less transient mask RAM), added non-destructive `idx_ledger_events_type` & `idx_ledger_events_device_ts` indexes, and expanded `META-INF` resource excludes.
+- **Tests & Verified Metrics (`Phase6OverhaulAndOptimizationTest.kt`):** Added 8 new tests bringing total to **`204/204` passing** across **31** suites (`0` failures/errors/skipped); debug APK **`32,504,946` bytes**; release APK **`4,469,237` bytes (`4.26 MiB`)** with `isShrinkResources = true`; single R8 dex **`6,754,720` bytes** (`DEX_COUNT=1`, `missing_rules.txt` absent).
+
+---
+
+## [Unreleased] — Phase 5B: 52-Week Boss Roster, Two-Stage Stipple Engraving Engine & 3-Mode Showcase
+
+### Added
+- **52 Curated Weekly Bosses (*The Year of Four Monuments*, `HabitatContracts.kt`, `LegacyBossArchive.kt`, `RiteCatalog.kt`, `BossThemeProfiles.kt`):** Replaced all 30 retired pre-Phase-5B bosses with **52 unique bosses** across 4 × 13-week Acts (`SUNKEN_WATCH` Q1, `IRON_QUARRY` Q2, `PALE_OBSERVATORY` Q3, `BLACK_ARCHIVE` Q4), double-ring Quarter Finales (`W13`, `W26`, `W39`), and triple-ring Year-End Finale (`W52`). Every `aspectWeakness` binds strictly to Phase 5A `SkillTreeCatalog.BRANCH_ORDER` IDs (`DEPTH`, `VEIL`, `REAPER`, `CRAFT`). Added read-only `LegacyBossArchive` fallback mapping all 30 retired IDs so older defeats and sync envelopes remain safe.
+- **Two-Stage Stipple Engraving Pipeline & Bounded LRU Cache (`EngravingSpecs.kt`, `EngravingMaskEngine.kt`, `EngravingBitmapCache.kt`, `StipplePointCloudCanvas.kt`, `PointCloudProvider.kt`):** Deleted the 5 legacy `feature/rpg/bossart/*.kt` builders and empty `bossart/` directory. Added pure-JVM tonal-mask SDF + Halton(2,3) blue-noise weighted stipple + cross-hatching + edge-boost contours for all 52 bosses and 11 Focus artworks. Bakes off-thread on `Dispatchers.Default` into a bounded per-LOD LRU `ImageBitmap` cache (`FULL_SCREEN: 2`, `HALF_SCREEN: 4`, `THUMB: 16`) with `HabitatCompanionApp.onTrimMemory()` / `onLowMemory()` eviction, lower-LOD instant preview cross-fade, polarity-aware `PAPER` light vs `Abyssal Mode` dark plates, Act corner glyphs, Roman numeral plates, and GPU-only `graphicsLayer` tap feedback.
+- **3-Mode Expandable Boss Showcase, Codex & Aspect Tree Jump (`BossShowcaseState.kt`, `BossShowcaseViews.kt`, `BossScreen.kt`, `LogHubScreen.kt`, `SkillTreeScreen.kt`):** Added `WINDOW` inline card, `HALF_SCREEN` (`COMPACT` bottom sheet / `EXPANDED` side-by-side split pane with `BackHandler`), and `FULL_SCREEN` edge-to-edge zoomable gallery (`1.0x–3.0x` pinch/pan, double-tap reset, toggleable minimal HUD, `Prev/Next` wrapping with neighbor thumbnail prefetch), ISO-week rotation (`Africa/Cairo`), filterable 52-Week Codex (`All | Defeated | Current | Upcoming`, `Q1–Q4`, shadowed locked silhouettes), and direct weakness-chip jumping to the matching reworked Aspect Tree branch.
+- **Tests & Verified Metrics (`Phase5BBossesAndStippleTest.kt`):** Added 7 new tests bringing total to **`196/196` passing** across **30** test suites (`0` failures/errors/skipped), debug APK **`31,507,143` bytes** (`+1,674` vs Phase 5A), single R8 dex **`6,610,204` bytes** (`+33,112` vs Phase 5A), and `missing_rules.txt` absent.
+
+---
+
+## [Unreleased] — Phase 5A: App-Wide Bug & UI Audit, Carryovers & Aspect Tree Rework
+
+### Added
+- **Aspect Tree (Skill Tree) Rework (`feature/rpg/SkillTreeScreen.kt`, `AspectTreeInspector.kt`, `ui/state/HabitatContracts.kt`):**
+  - Added polarity-aware high-contrast branch accents for both `PAPER` light (architectural blueprint grid) and `Abyssal Mode` dark (constellation star chart), eliminating hardcoded low-contrast cyan.
+  - Pre-allocated cached `Path` and `PathEffect` primitives outside `Canvas` `onDraw` (zero per-frame allocations) and rendered **4 edge states** (`LOCKED`, `AVAILABLE`, `UNLOCKED`, `HIGHLIGHTED` full upstream + downstream chain).
+  - Added distinct tier shapes (Ring 0 double-bordered Starter, Ring 1–2 Core, Ring 3 chamfered Keystone, Ring 4 double-bordered Apex bridge), cardinal branch axis labels, unlock ring-burst feedback (respects `reduceMotion`), and `HabitatHaptics` feedback.
+  - Switched `EXPANDED` (`>= 600.dp`) tablets to a persistent right-hand inspector pane while keeping `COMPACT` phones on a `BackHandler`-dismissible bottom sheet; added clickable **Unlocks Paths** downstream rows alongside **Prerequisites**.
+  - Converted `List` mode to collapsible branch accordions with `LinearProgressIndicator` bars, `contentType = "branch_header"`, and `rememberSaveable` collapse state.
+  - Exposed public `SkillTreeCatalog.BRANCH_ORDER`, `prerequisiteChain()`, `downstreamDependents()`, and `validateDag()` helpers for Phase 5B boss weakness linking.
+- **Atomic Unlock Guard & Tests (`ProgressionEconomyController.kt`, `HabitatViewModel.kt`, `Phase5ASkillTreeAndAuditTest.kt`):** Added pure `attemptUnlockNode()` sealed outcome serialized by `skillTreeLock` to eliminate rapid-tap double-spends, plus 8 new tests bringing the suite to **`189/189` passing** across **29** test suites (`0` failures), single R8 dex (`6,577,092` bytes), and debug APK (`31,505,469` bytes).
+
+### Fixed
+- **App-Wide Audit Fixes:** Fixed frozen Emergency Override cooldown countdown ticker in `LockCommandScreen`; added `maxLines`/`Ellipsis` overflow guards in `LockCommandScreen` and `SettingsScreen`; switched tab/sub-tab/filter/code state to `rememberSaveable` across `MainActivity`, `PassConfirmSheet`, `ProofGallerySheet`, `SettingsScreen`, `SyncDevicesSections`, and `SkillTreeScreen`; added scrolling + IME/nav-bar padding to `TimeBankSheet` and `QuestsHubScreen` two-pane left summary; fixed `PassConfirmSheet` Fast Preview chip `48.dp` target and `SyncDevicesSections` full-row `Switch` accessibility; added `Locale.US` formatting; refreshed `QuestsHubScreen` `todayDate` on midnight rollover; added explicit `key`/`contentType` keys in `QuestsHubScreen`, `ShopScreen`, `SettingsScreen`, `QuickCommandPalette`, and `DurationWheelPicker`.
+
+---
+
 ## [Unreleased] — Phase 4: Curbox-Serious 5-Tab Polish, Cached Stipples, Day-Pass Cross-Check & Pre-Publish Audit
 
 ### Added

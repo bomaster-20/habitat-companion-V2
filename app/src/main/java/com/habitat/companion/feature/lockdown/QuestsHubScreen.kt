@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -38,7 +39,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -133,7 +139,16 @@ fun QuestsHubScreen(
     onDiscardEndOfUnitBlock: () -> Unit = {},
 ) {
     val semantics = HabitatTheme.colors
-    val todayDate = remember { LocalDate.now() }
+    var todayDate by remember { mutableStateOf(LocalDate.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            val nowDate = LocalDate.now()
+            if (nowDate != todayDate) {
+                todayDate = nowDate
+            }
+        }
+    }
     val allItems = state.unifiedTasksSnapshot.items
 
     val filteredItems = remember(allItems, selectedSubTab, todayDate) {
@@ -573,65 +588,38 @@ private fun AnkiTabContent(
         }
     }
 
-    val deckListContent: @Composable (Modifier) -> Unit = { listMod ->
-        LazyColumn(
-            modifier = listMod,
-            contentPadding = PaddingValues(
-                bottom = contentBottomPadding.calculateBottomPadding() + 16.dp,
+    val deckCard: @Composable (AnkiDeckInfo) -> Unit = { deck ->
+        val checked = deck.deckId in prefs.trackedDeckIds
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = semantics.cardElevated,
+            border = BorderStroke(
+                0.75.dp,
+                if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else semantics.subtleBorder,
             ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onToggleDeck(deck.deckId) },
         ) {
-            item {
-                Text(
-                    text = "Tracked Decks (check decks you must clear)",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = semantics.mutedCaption,
-                )
-            }
-            if (decks.isEmpty()) {
-                item {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = checked, onCheckedChange = { onToggleDeck(deck.deckId) })
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "No decks loaded yet. Connect AnkiDroid above and tap Refresh.",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = deck.name,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "New ${deck.newCount} · Learn ${deck.learnCount} · Rev ${deck.reviewCount}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = semantics.mutedCaption,
                     )
                 }
-            } else {
-                items(decks, key = { it.deckId }) { deck ->
-                    val checked = deck.deckId in prefs.trackedDeckIds
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = semantics.cardElevated,
-                        border = BorderStroke(
-                            0.75.dp,
-                            if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else semantics.subtleBorder,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleDeck(deck.deckId) },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked = checked, onCheckedChange = { onToggleDeck(deck.deckId) })
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = deck.name,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "New ${deck.newCount} · Learn ${deck.learnCount} · Rev ${deck.reviewCount}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = semantics.mutedCaption,
-                                )
-                            }
-                            PayoutPill("${deck.dueTotal} due")
-                        }
-                    }
-                }
+                PayoutPill("${deck.dueTotal} due")
             }
         }
     }
@@ -643,8 +631,42 @@ private fun AnkiTabContent(
                 .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) { summaryPanel() }
-            deckListContent(Modifier.weight(1f))
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = contentBottomPadding.calculateBottomPadding() + 16.dp),
+            ) {
+                summaryPanel()
+            }
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(
+                    bottom = contentBottomPadding.calculateBottomPadding() + 16.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "anki_decks_hdr", contentType = "section_header") {
+                    Text(
+                        text = "Tracked Decks (check decks you must clear)",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = semantics.mutedCaption,
+                    )
+                }
+                if (decks.isEmpty()) {
+                    item(key = "anki_decks_empty", contentType = "empty_state") {
+                        Text(
+                            text = "No decks loaded yet. Connect AnkiDroid above and tap Refresh.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = semantics.mutedCaption,
+                        )
+                    }
+                } else {
+                    items(decks, key = { it.deckId }, contentType = { "anki_deck" }) { deck ->
+                        deckCard(deck)
+                    }
+                }
+            }
         }
     } else {
         LazyColumn(
@@ -657,8 +679,8 @@ private fun AnkiTabContent(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item { summaryPanel() }
-            item {
+            item(key = "anki_summary_panel", contentType = "anki_summary") { summaryPanel() }
+            item(key = "anki_decks_hdr", contentType = "section_header") {
                 Text(
                     text = "Tracked Decks",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -666,7 +688,7 @@ private fun AnkiTabContent(
                 )
             }
             if (decks.isEmpty()) {
-                item {
+                item(key = "anki_decks_empty", contentType = "empty_state") {
                     Text(
                         text = "No decks loaded yet. Connect AnkiDroid above and tap Refresh.",
                         style = MaterialTheme.typography.bodySmall,
@@ -674,40 +696,8 @@ private fun AnkiTabContent(
                     )
                 }
             } else {
-                items(decks, key = { it.deckId }) { deck ->
-                    val checked = deck.deckId in prefs.trackedDeckIds
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = semantics.cardElevated,
-                        border = BorderStroke(
-                            0.75.dp,
-                            if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else semantics.subtleBorder,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggleDeck(deck.deckId) },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked = checked, onCheckedChange = { onToggleDeck(deck.deckId) })
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = deck.name,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "New ${deck.newCount} · Learn ${deck.learnCount} · Rev ${deck.reviewCount}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    color = semantics.mutedCaption,
-                                )
-                            }
-                            PayoutPill("${deck.dueTotal} due")
-                        }
-                    }
+                items(decks, key = { it.deckId }, contentType = { "anki_deck" }) { deck ->
+                    deckCard(deck)
                 }
             }
         }

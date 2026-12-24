@@ -327,7 +327,7 @@ fun QuickCommandPalette(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(filtered, key = { it.id }) { action ->
+                    items(filtered, key = { it.id }, contentType = { "command_action" }) { action ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

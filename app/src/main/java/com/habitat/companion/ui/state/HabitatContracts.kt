@@ -184,11 +184,31 @@ enum class DotArtMode(val label: String, val shortLabel: String) {
     ASCII_GLYPH("ASCII Glyph", "ASCII"),
 }
 
-enum class BossFamily(val label: String) {
-    COSMIC("Cosmic"),
-    BEASTS("Beasts"),
-    HUMANOIDS("Humanoids"),
-    HORRORS("Horrors"),
+/** Four narrative Acts spanning the 52-week Year of Four Monuments. */
+enum class BossFamily(
+    val label: String,
+    val actCode: String,
+    val quarter: Int,
+    val subtitle: String,
+    val darkAccentHex: Long,
+    val lightInkHex: Long,
+) {
+    SUNKEN_WATCH("The Sunken Watch", "Act I", 1, "Trench depth, flooded brass, silence", 0xFF6BC2F5L, 0xFF0E6495L),
+    IRON_QUARRY("The Iron Quarry", "Act II", 2, "Brutalist stone, kilns, gears, weight", 0xFFE59A5CL, 0xFF8C4A1EL),
+    PALE_OBSERVATORY("The Pale Observatory", "Act III", 3, "Domes, optics, eclipses, precision", 0xFFD9C382L, 0xFF7A6326L),
+    BLACK_ARCHIVE("The Black Archive", "Act IV", 4, "Tall stacks, seals, silent monuments", 0xFFD47A7AL, 0xFF7C2E35L),
+}
+
+/** Eight modular procedural engraving rigs used by the Stage A silhouette pipeline. */
+enum class BossArchetype(val code: String, val label: String) {
+    MON("MON", "Monolith"),
+    SNT("SNT", "Armored Sentinel"),
+    WYM("WYM", "Abyssal Wyrm"),
+    AUT("AUT", "Astral Automaton"),
+    LNT("LNT", "Lantern-Bearer"),
+    HRN("HRN", "Horned Colossus"),
+    SRP("SRP", "Winged Seraph"),
+    SOV("SOV", "Crowned Sovereign"),
 }
 
 enum class BossPhase(val standardLabel: String, val abyssalLabel: String) {
@@ -199,60 +219,95 @@ enum class BossPhase(val standardLabel: String, val abyssalLabel: String) {
 }
 
 /**
- * 20 genuinely distinct procedural boss architectures organized into 4 thematic families.
- * Every entry maps 1-to-1 to an authentic algorithmic point-cloud builder in ui/components/bossart/.
+ * 52 brand-new curated weekly bosses ("The Year of Four Monuments").
+ * Every boss binds [aspectWeakness] strictly to a real branch ID in [SkillTreeCatalog.BRANCH_ORDER]
+ * (`"DEPTH"`, `"VEIL"`, `"REAPER"`, `"CRAFT"`), and carries escalating HP, rewards, lore,
+ * and a unique structural [com.habitat.companion.feature.rpg.EngravingSpec].
  */
 enum class BossId(
+    val weekNumber: Int,
     val id: String,
     val label: String,
+    val epithet: String,
     val family: BossFamily,
-    val tier: EnemyTier = EnemyTier.WEEKLY_BOSS,
-    val audioProfile: BossAudioProfile = BossAudioProfile.COSMIC_MONOLITH,
+    val archetype: BossArchetype,
+    val aspectWeakness: String,
+    val baseHp: Int,
+    val rewardGold: Int,
+    val rewardBumTimeMinutes: Int,
+    val paletteAccentHex: Long,
+    val loreLine: String,
+    val audioProfile: BossAudioProfile,
+    val isQuarterFinale: Boolean = false,
+    val isYearFinale: Boolean = false,
 ) {
-    // Family 1: Cosmic (5)
-    EVENT_HORIZON("event_horizon", "Event Horizon", BossFamily.COSMIC, EnemyTier.WEEKLY_BOSS, BossAudioProfile.COSMIC_MONOLITH),
-    RINGED_LEVIATHAN("ringed_leviathan", "Ringed Giant", BossFamily.COSMIC, EnemyTier.WEEKLY_BOSS, BossAudioProfile.COSMIC_MONOLITH),
-    OBELISK_ECLIPSE("obelisk_eclipse", "Solar Monolith", BossFamily.COSMIC, EnemyTier.WEEKLY_BOSS, BossAudioProfile.COSMIC_MONOLITH),
-    SUNKEN_CATHEDRAL("sunken_cathedral", "Sunken Cathedral", BossFamily.COSMIC, EnemyTier.WEEKLY_BOSS, BossAudioProfile.COSMIC_MONOLITH),
-    VOID_EYE("void_eye", "Void Eye", BossFamily.COSMIC, EnemyTier.WEEKLY_BOSS, BossAudioProfile.COSMIC_MONOLITH),
+    // Act I — The Sunken Watch (Q1, Weeks 1–13)
+    W01_TIDE_BELL(1, "w01_tide_bell", "The Drowned Bell", "First Toll of the Shallows", BossFamily.SUNKEN_WATCH, BossArchetype.LNT, "DEPTH", 450, 90, 20, 0xFF6BC2F5L, "Cracked bronze hanging on frayed anchor rope; rings once for every postponed hour.", BossAudioProfile.ABYSSAL_LEVIATHAN),
+    W02_BRINE_WARD(2, "w02_brine_ward", "Salthelm", "Warden of the Floodgate", BossFamily.SUNKEN_WATCH, BossArchetype.SNT, "VEIL", 475, 95, 20, 0xFF7BC8BFL, "Encrusted iron visor bolted shut against leaking impulses.", BossAudioProfile.COLOSSUS_IRON),
+    W03_KEEL_DRAGGER(3, "w03_keel_dragger", "The Keel-Dragger", "Scavenger of Split Hulls", BossFamily.SUNKEN_WATCH, BossArchetype.WYM, "REAPER", 500, 100, 20, 0xFF5CA8D8L, "Coiled timber-ribbed serpent dragging broken vows across the shoals.", BossAudioProfile.ABYSSAL_LEVIATHAN),
+    W04_GLASS_NAUTILUS(4, "w04_glass_nautilus", "Pale Nautilus", "Spiral of Measured Breath", BossFamily.SUNKEN_WATCH, BossArchetype.AUT, "DEPTH", 525, 105, 20, 0xFFA2D6E6L, "Logarithmic chambers balanced inside brass meridian calipers.", BossAudioProfile.COSMIC_MONOLITH),
+    W05_CHAIN_CHOIR(5, "w05_chain_choir", "The Anchor Choir", "Six Links in Frozen Current", BossFamily.SUNKEN_WATCH, BossArchetype.MON, "CRAFT", 550, 110, 20, 0xFF7DA3B8L, "Six iron links stacked upright like tuning forks in cold water.", BossAudioProfile.COLOSSUS_IRON),
+    W06_LANTERN_MAW(6, "w06_lantern_maw", "Bathyscaphe IX", "The Unlit Pressure Hull", BossFamily.SUNKEN_WATCH, BossArchetype.LNT, "DEPTH", 575, 115, 25, 0xFFD9BE7AL, "Riveted diving sphere carrying a single shuttered headlamp.", BossAudioProfile.ABYSSAL_LEVIATHAN),
+    W07_REED_STAG(7, "w07_reed_stag", "Marrow-Coral Stag", "Grazer of the Bleached Shelf", BossFamily.SUNKEN_WATCH, BossArchetype.HRN, "VEIL", 600, 120, 25, 0xFFCFE2E0L, "Branching calcified antlers rising above quiet silt meadows.", BossAudioProfile.BEAST_CHITIN),
+    W08_SILT_SCRIBE(8, "w08_silt_scribe", "The Silt Archivist", "Ledger of Forgotten Hours", BossFamily.SUNKEN_WATCH, BossArchetype.SOV, "CRAFT", 625, 125, 25, 0xFF9AC2D4L, "Water-stained crown resting above tallies washed clear by the tide.", BossAudioProfile.HORROR_WRAITH),
+    W09_RIB_ARCH(9, "w09_rib_arch", "Whalefall Gate", "Span of the Trench Floor", BossFamily.SUNKEN_WATCH, BossArchetype.MON, "REAPER", 650, 130, 25, 0xFFDDD6C6L, "Colossal curved ribcage vault framing the descent past daylight.", BossAudioProfile.COLOSSUS_IRON),
+    W10_OAR_SERAPH(10, "w10_oar_seraph", "Six-Oar Seraph", "Rowing Against Still Water", BossFamily.SUNKEN_WATCH, BossArchetype.SRP, "DEPTH", 675, 135, 25, 0xFF7FD1D8L, "Six feathered oar-blades sweeping in slow, tireless cadence.", BossAudioProfile.HORROR_WRAITH),
+    W11_BLACK_LAMPREY(11, "w11_black_lamprey", "The Sounding Coil", "Fathom-Cutter of the Shelf", BossFamily.SUNKEN_WATCH, BossArchetype.WYM, "VEIL", 700, 140, 25, 0xFF5A9CC4L, "Weighted plumb-coil spiraling straight down into silence.", BossAudioProfile.ABYSSAL_LEVIATHAN),
+    W12_BRASS_DIVER(12, "w12_brass_diver", "Suit No. Zero", "The Diver Who Stayed Down", BossFamily.SUNKEN_WATCH, BossArchetype.SNT, "REAPER", 725, 145, 30, 0xFFD9B26FL, "Heavy twelve-bolt copper helm with a cracked salt-clouded viewport.", BossAudioProfile.COLOSSUS_IRON),
+    W13_TRENCH_LEVIATHAN(13, "w13_trench_leviathan", "MARIS REX", "Q1 Finale · Sovereign of Crush Depth", BossFamily.SUNKEN_WATCH, BossArchetype.WYM, "DEPTH", 1050, 240, 45, 0xFF4FB3E8L, "Double-ringed leviathan coiled around the floor of the first quarter.", BossAudioProfile.ABYSSAL_LEVIATHAN, isQuarterFinale = true),
 
-    // Family 2: Beasts (5)
-    ABYSSAL_LEVIATHAN("abyssal_leviathan", "Abyssal Leviathan", BossFamily.BEASTS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.ABYSSAL_LEVIATHAN),
-    GLASS_JELLYFISH("glass_jellyfish", "Glass Jellyfish", BossFamily.BEASTS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.ABYSSAL_LEVIATHAN),
-    KRAKEN_MAW("kraken_maw", "Kraken Maw", BossFamily.BEASTS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.ABYSSAL_LEVIATHAN),
-    HOUND_OF_ASH("hound_of_ash", "Hound of Ash", BossFamily.BEASTS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.BEAST_CHITIN),
-    BONE_STAG("bone_stag", "Bone Stag", BossFamily.BEASTS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.BEAST_CHITIN),
+    // Act II — The Iron Quarry (Q2, Weeks 14–26)
+    W14_PLUMB_BOB(14, "w14_plumb_bob", "The Plumb Line", "Weight That Never Sways", BossFamily.IRON_QUARRY, BossArchetype.MON, "CRAFT", 650, 130, 25, 0xFFD49E6AL, "Octagonal brass weight suspended dead-center over quarry bedrock.", BossAudioProfile.COLOSSUS_IRON),
+    W15_CINDER_OX(15, "w15_cinder_ox", "Kiln-Bull", "Furnace of Heavy Mornings", BossFamily.IRON_QUARRY, BossArchetype.HRN, "REAPER", 680, 135, 25, 0xFFE87E4AL, "Angular grate-faced bull venting quiet heat from twin smokestack horns.", BossAudioProfile.BEAST_CHITIN),
+    W16_SLATE_HERALD(16, "w16_slate_herald", "The Slate Herald", "Bearer of Unstruck Chisels", BossFamily.IRON_QUARRY, BossArchetype.SNT, "VEIL", 710, 140, 25, 0xFF9EA8B4L, "Shale pauldrons notched with every clean block cut from the wall.", BossAudioProfile.COLOSSUS_IRON),
+    W17_COUNTERWEIGHT(17, "w17_counterweight", "Counterweight IV", "Pulley of the Long Shaft", BossFamily.IRON_QUARRY, BossArchetype.AUT, "CRAFT", 740, 145, 25, 0xFFC8A678L, "Balanced iron blocks rising only when equal labor sinks below.", BossAudioProfile.COLOSSUS_IRON),
+    W18_MORTAR_WIDOW(18, "w18_mortar_widow", "The Mortar Saint", "Binder of Dry Masonry", BossFamily.IRON_QUARRY, BossArchetype.LNT, "VEIL", 770, 150, 25, 0xFFDCCBB4L, "Troweled lantern hood casting plumb lines over fresh stone courses.", BossAudioProfile.HORROR_WRAITH),
+    W19_ESCAPEMENT(19, "w19_escapement", "Great Escapement", "Tooth of the Borrowed Hour", BossFamily.IRON_QUARRY, BossArchetype.AUT, "DEPTH", 800, 155, 30, 0xFFE2B466L, "Interlocked anchor wheel releasing time one measured click at a time.", BossAudioProfile.COSMIC_MONOLITH),
+    W20_IRON_CRANE(20, "w20_iron_crane", "Gantry Colossus", "Sky-Beam Above the Pit", BossFamily.IRON_QUARRY, BossArchetype.HRN, "CRAFT", 830, 160, 30, 0xFFC28258L, "Riveted lattice horns towering above the limestone terrace.", BossAudioProfile.COLOSSUS_IRON),
+    W21_LEAD_VEIL(21, "w21_lead_veil", "The Lead Curtain", "Keeper of the Deaf Room", BossFamily.IRON_QUARRY, BossArchetype.MON, "VEIL", 860, 165, 30, 0xFF8E9AA6L, "Heavy draped slab muting every chime from the outside yard.", BossAudioProfile.COLOSSUS_IRON),
+    W22_RIVET_ANGEL(22, "w22_rivet_angel", "Riveted Seraph", "Pinion of Sheet Iron", BossFamily.IRON_QUARRY, BossArchetype.SRP, "REAPER", 890, 170, 30, 0xFFD49068L, "Overlapping steel feathers stamped with quarry inspection marks.", BossAudioProfile.HORROR_WRAITH),
+    W23_BOILER_WYRM(23, "w23_boiler_wyrm", "The Flue Serpent", "Breath of Soot and Pressure", BossFamily.IRON_QUARRY, BossArchetype.WYM, "DEPTH", 920, 175, 30, 0xFFE47B48L, "Coiled stove-pipe body glowing along every riveted seam.", BossAudioProfile.BEAST_CHITIN),
+    W24_ANVIL_KING(24, "w24_anvil_king", "Hammerless Regent", "Judge of Untempered Steel", BossFamily.IRON_QUARRY, BossArchetype.SOV, "CRAFT", 950, 180, 30, 0xFFCAA570L, "Crowned horn-anvil waiting silently for a clean strike.", BossAudioProfile.COLOSSUS_IRON),
+    W25_BELL_FOUNDRY(25, "w25_bell_foundry", "The Cracked Mold", "Casting of the Final Strike", BossFamily.IRON_QUARRY, BossArchetype.LNT, "REAPER", 980, 185, 35, 0xFFDF8B56L, "Split clay core glowing white along a hairline seam.", BossAudioProfile.COLOSSUS_IRON),
+    W26_BASALT_COLOSSUS(26, "w26_basalt_colossus", "THE FOUNDER'S PILLAR", "Q2 Finale · Atlas of the Quarry Floor", BossFamily.IRON_QUARRY, BossArchetype.HRN, "REAPER", 1350, 280, 45, 0xFFE8914EL, "Double-ringed basalt giant bearing the full weight of midyear.", BossAudioProfile.COLOSSUS_IRON, isQuarterFinale = true),
 
-    // Family 3: Humanoids (5)
-    FALLEN_SERAPH("fallen_seraph", "Fallen Seraph", BossFamily.HUMANOIDS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.HORROR_WRAITH),
-    COLOSSUS_TITAN("colossus_titan", "Colossus Titan", BossFamily.HUMANOIDS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.COLOSSUS_IRON),
-    ORC_WARLORD("orc_warlord", "Iron Warlord", BossFamily.HUMANOIDS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.COLOSSUS_IRON),
-    GOBLIN_STALKER("goblin_stalker", "Clockwork Stalker", BossFamily.HUMANOIDS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.BEAST_CHITIN),
-    HOLLOW_KNIGHT("hollow_knight", "Hollow Knight", BossFamily.HUMANOIDS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.COLOSSUS_IRON),
+    // Act III — The Pale Observatory (Q3, Weeks 27–39)
+    W27_SUNDIAL_SPEAR(27, "w27_sundial_spear", "Gnomon", "Blade of the Noon Shadow", BossFamily.PALE_OBSERVATORY, BossArchetype.MON, "DEPTH", 820, 165, 30, 0xFFDCC888L, "Needle-sharp bronze fin dividing morning from afternoon cleanly.", BossAudioProfile.COSMIC_MONOLITH),
+    W28_LENS_EYE(28, "w28_lens_eye", "The Third Objective", "Aperture That Never Blinks", BossFamily.PALE_OBSERVATORY, BossArchetype.AUT, "VEIL", 855, 170, 30, 0xFFE8D8A2L, "Concentric brass iris leaves calibrated down to zero drift.", BossAudioProfile.COSMIC_MONOLITH),
+    W29_CHALK_IBIS(29, "w29_chalk_ibis", "Chalk Ibis", "Measure of the Dry Wind", BossFamily.PALE_OBSERVATORY, BossArchetype.SRP, "VEIL", 890, 175, 30, 0xFFEAE5D8L, "Swept bone-white wings tracing arcs across slate dome plates.", BossAudioProfile.HORROR_WRAITH),
+    W30_ASTROLABE_KNIGHT(30, "w30_astrolabe_knight", "Meridian Guard", "Oath of the Zero Line", BossFamily.PALE_OBSERVATORY, BossArchetype.SNT, "CRAFT", 925, 180, 30, 0xFFD4B974L, "Armored helm framed by degree-marked brass altitude arcs.", BossAudioProfile.COLOSSUS_IRON),
+    W31_VERMILION_COMET(31, "w31_vermilion_comet", "Aphelion Hound", "Runner at the Furthest Arc", BossFamily.PALE_OBSERVATORY, BossArchetype.HRN, "REAPER", 960, 185, 30, 0xFFE27C60L, "Horned silhouette trailing a narrow comet plume across the zenith.", BossAudioProfile.BEAST_CHITIN),
+    W32_PRISM_LAMP(32, "w32_prism_lamp", "Refractor", "Splitter of Single Intent", BossFamily.PALE_OBSERVATORY, BossArchetype.LNT, "DEPTH", 995, 190, 35, 0xFF9ACCF2L, "Stacked crown-glass wedges bending pale light into clean bands.", BossAudioProfile.COSMIC_MONOLITH),
+    W33_ORRERY_EEL(33, "w33_orrery_eel", "The Ecliptic Coil", "Rings Turning Out of Phase", BossFamily.PALE_OBSERVATORY, BossArchetype.WYM, "CRAFT", 1030, 195, 35, 0xFFD9BE78L, "Orbiting planetary wireframes braided around a brass spine.", BossAudioProfile.COSMIC_MONOLITH),
+    W34_MARBLE_BUST(34, "w34_marble_bust", "The Blind Surveyor", "Triangulator of Empty Peaks", BossFamily.PALE_OBSERVATORY, BossArchetype.SOV, "VEIL", 1065, 200, 35, 0xFFE2DDD0L, "Alabaster head ringed with theodolite vernier ticks.", BossAudioProfile.COSMIC_MONOLITH),
+    W35_PLUMB_WING(35, "w35_plumb_wing", "Zenith Seraph", "Pinions Hung in Thin Air", BossFamily.PALE_OBSERVATORY, BossArchetype.SRP, "DEPTH", 1100, 205, 35, 0xFFCDE0F0L, "Symmetrical barometer wings poised at the dome's highest oculus.", BossAudioProfile.HORROR_WRAITH),
+    W36_MERCURY_WELL(36, "w36_mercury_well", "Quicksilver Pool", "Mirror of the Still Ceiling", BossFamily.PALE_OBSERVATORY, BossArchetype.MON, "VEIL", 1135, 210, 35, 0xFFB8C6D4L, "Parabolic liquid basin held motionless inside a stone rim.", BossAudioProfile.COSMIC_MONOLITH),
+    W37_PENDULUM_WARDEN(37, "w37_pendulum_warden", "Foucault's Knight", "Slow Turn of the Earth", BossFamily.PALE_OBSERVATORY, BossArchetype.SNT, "CRAFT", 1170, 215, 35, 0xFFD9B86AL, "Sweeping iron bob swinging faithfully over engraved compass lines.", BossAudioProfile.COLOSSUS_IRON),
+    W38_TRANSIT_RING(38, "w38_transit_ring", "The Brass Meridian", "Cradle of Passing Stars", BossFamily.PALE_OBSERVATORY, BossArchetype.AUT, "REAPER", 1205, 220, 40, 0xFFE4CA78L, "Counter-balanced transit circle locked squarely on true north.", BossAudioProfile.COSMIC_MONOLITH),
+    W39_ECLIPSE_CROWN(39, "w39_eclipse_crown", "SOLIS UMBRA", "Q3 Finale · Witness of the Black Ring", BossFamily.PALE_OBSERVATORY, BossArchetype.SOV, "VEIL", 1650, 320, 45, 0xFFF0CA64L, "Stark solar corona blazing behind an occluded black disc.", BossAudioProfile.COSMIC_MONOLITH, isQuarterFinale = true),
 
-    // Family 4: Horrors (5)
-    THREE_HEADED_HYDRA("three_headed_hydra", "Three-Headed Hydra", BossFamily.HORRORS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.BEAST_CHITIN),
-    WIDOW_SPIDER("widow_spider", "Widow Weaver", BossFamily.HORRORS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.BEAST_CHITIN),
-    PALE_MOTH("pale_moth", "Pale Moth", BossFamily.HORRORS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.HORROR_WRAITH),
-    IRON_GOLEM("iron_golem", "Iron Golem", BossFamily.HORRORS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.COLOSSUS_IRON),
-    CROWNED_IDOL("crowned_idol", "Crowned Idol", BossFamily.HORRORS, EnemyTier.WEEKLY_BOSS, BossAudioProfile.HORROR_WRAITH),
+    // Act IV — The Black Archive (Q4, Weeks 40–52)
+    W40_WAX_SENTINEL(40, "w40_wax_sentinel", "Red Seal Guard", "Warden of the Closed Margin", BossFamily.BLACK_ARCHIVE, BossArchetype.SNT, "REAPER", 1020, 195, 35, 0xFFD46464L, "Carved wax crest bolted across iron clasp-plates.", BossAudioProfile.COLOSSUS_IRON),
+    W41_MOTH_FOLIO(41, "w41_moth_folio", "The Index Moth", "Wing of Torn Footnotes", BossFamily.BLACK_ARCHIVE, BossArchetype.SRP, "VEIL", 1060, 200, 35, 0xFFDCCDC2L, "Layered vellum wings etched with tiny line numbers and errata.", BossAudioProfile.HORROR_WRAITH),
+    W42_SPINE_WORM(42, "w42_spine_worm", "Binding Wyrm", "Stitcher of Loose Leaves", BossFamily.BLACK_ARCHIVE, BossArchetype.WYM, "CRAFT", 1100, 205, 35, 0xFFC29076L, "Segmented leather spine laced tight with waxed linen cord.", BossAudioProfile.BEAST_CHITIN),
+    W43_IRON_LECTERN(43, "w43_iron_lectern", "The High Lectern", "Pulpit Above the Stacks", BossFamily.BLACK_ARCHIVE, BossArchetype.MON, "DEPTH", 1140, 210, 35, 0xFF9EA2B0L, "Tall wrought-iron reading desk dominating the unlit gallery.", BossAudioProfile.COLOSSUS_IRON),
+    W44_CANDELABRA_ELK(44, "w44_candelabra_elk", "Tallow Hart", "Seven Flames in Silent Aisle", BossFamily.BLACK_ARCHIVE, BossArchetype.HRN, "DEPTH", 1180, 215, 35, 0xFFE8B978L, "Seven steady taper flames perched atop broad antler branches.", BossAudioProfile.HORROR_WRAITH),
+    W45_HOURGLASS_ABBOT(45, "w45_hourglass_abbot", "Abbot of Last Grains", "Keeper of the Narrow Neck", BossFamily.BLACK_ARCHIVE, BossArchetype.LNT, "VEIL", 1220, 220, 40, 0xFFD8B078L, "Hooded robe parting around a lit glass waist of falling sand.", BossAudioProfile.HORROR_WRAITH),
+    W46_KEY_AUTOMATON(46, "w46_key_automaton", "The Master Tumbler", "Seven Teeth of the Vault", BossFamily.BLACK_ARCHIVE, BossArchetype.AUT, "CRAFT", 1260, 225, 40, 0xFFC8A670L, "Stacked brass ward-pins waiting for the single right profile.", BossAudioProfile.COLOSSUS_IRON),
+    W47_QUILL_ARCHON(47, "w47_quill_archon", "Iron Nib", "Recorder of Broken Vows", BossFamily.BLACK_ARCHIVE, BossArchetype.SRP, "REAPER", 1300, 230, 40, 0xFFC87478L, "Split steel feather poised cleanly over an open ruling line.", BossAudioProfile.HORROR_WRAITH),
+    W48_VELVET_JUDGE(48, "w48_velvet_judge", "The Unopened Folio", "Chapter Without Return", BossFamily.BLACK_ARCHIVE, BossArchetype.SOV, "DEPTH", 1340, 235, 40, 0xFFBA6874L, "Heavy clasped tome crowned with a brass corner bookmark.", BossAudioProfile.HORROR_WRAITH),
+    W49_BONE_ABACUS(49, "w49_bone_abacus", "The Final Tally", "Beads Drawn to One End", BossFamily.BLACK_ARCHIVE, BossArchetype.AUT, "CRAFT", 1380, 240, 40, 0xFFE2DACCL, "Parallel rods holding every kept and spent session of the year.", BossAudioProfile.COSMIC_MONOLITH),
+    W50_ASH_BELL(50, "w50_ash_bell", "Vesper Hound", "Sentinel of Midnight Doors", BossFamily.BLACK_ARCHIVE, BossArchetype.HRN, "REAPER", 1420, 245, 40, 0xFFD06A64L, "Low iron muzzle ringed in faint cinders outside the archive gate.", BossAudioProfile.BEAST_CHITIN),
+    W51_GATE_TITAN(51, "w51_gate_titan", "The Twelfth Threshold", "Hinge Between Two Years", BossFamily.BLACK_ARCHIVE, BossArchetype.SNT, "VEIL", 1480, 260, 45, 0xFFB8A89CL, "Twin armored doors standing ajar between December and January.", BossAudioProfile.COLOSSUS_IRON),
+    W52_YEAR_SOVEREIGN(52, "w52_year_sovereign", "CHRONARCH OF THE STILL YEAR", "Year-End Finale · Sovereign of All Fifty-Two", BossFamily.BLACK_ARCHIVE, BossArchetype.SOV, "REAPER", 2100, 420, 45, 0xFFE6C26CL, "Towering crowned monument ringed by fifty-two engraved dial ticks inside a triple archival plate.", BossAudioProfile.COSMIC_MONOLITH, isYearFinale = true),
+    ;
 
-    // Extra Batch 1 (10 — OPTIONAL_FUTURE_BACKLOG Daily Encounter pool)
-    LANTERN_ANGLER("lantern_angler", "Abyssal Angler", BossFamily.BEASTS, EnemyTier.EXTRA_ENEMY, BossAudioProfile.ABYSSAL_LEVIATHAN),
-    DIVING_BELL_HUSK("diving_bell_husk", "Drowned Diver", BossFamily.HUMANOIDS, EnemyTier.EXTRA_ENEMY, BossAudioProfile.COLOSSUS_IRON),
-    SHROUDED_REAPER("shrouded_reaper", "Ash Scythe", BossFamily.HORRORS, EnemyTier.EXTRA_ENEMY, BossAudioProfile.HORROR_WRAITH),
-    CENTIPEDE_OF_ASH("centipede_of_ash", "Trench Wyrm", BossFamily.BEASTS, EnemyTier.EXTRA_ENEMY, BossAudioProfile.BEAST_CHITIN),
-    ASTRAL_ORRERY("astral_orrery", "Shattered Astrolabe", BossFamily.COSMIC, EnemyTier.EXTRA_ENEMY, BossAudioProfile.COSMIC_MONOLITH),
-    RIBCAGE_MAW("ribcage_maw", "Bone Vault", BossFamily.HORRORS, EnemyTier.EXTRA_ENEMY, BossAudioProfile.BEAST_CHITIN),
-    TIDE_MANTIS("tide_mantis", "Reef Stalker", BossFamily.BEASTS, EnemyTier.EXTRA_ENEMY, BossAudioProfile.BEAST_CHITIN),
-    CHANDELIER_SIPHON("chandelier_siphon", "Deep Siphonophore", BossFamily.BEASTS, EnemyTier.EXTRA_ENEMY, BossAudioProfile.ABYSSAL_LEVIATHAN),
-    WEEPING_MASK("weeping_mask", "Silent Visage", BossFamily.HORRORS, EnemyTier.EXTRA_ENEMY, BossAudioProfile.HORROR_WRAITH),
-    TWISTED_ROOTS("twisted_roots", "Hollow Willow", BossFamily.HORRORS, EnemyTier.EXTRA_ENEMY, BossAudioProfile.HORROR_WRAITH),
+    val tier: EnemyTier
+        get() = EnemyTier.WEEKLY_BOSS
 }
 
 /**
- * Ambient stipple artworks selectable on the Home Hero Focus stage.
- * 3 free starters (Drowned Trench, Eclipse Aperture, Silent Horizon) + 4 dual-unlock prestige pieces.
+ * Ambient stipple artworks selectable on the Home Hero Focus stage (upgraded onto the Phase 5B engraving engine).
  */
 enum class FocusArtworkId(
     val id: String,
@@ -269,7 +324,6 @@ enum class FocusArtworkId(
     ABYSSAL_BEACON("abyssal_beacon", "Abyssal Beacon", "Beacon", 140, true),
     CINDER_HEARTH("cinder_hearth", "Cinder Hearth", "Hearth", 110, true),
     SUNKEN_IDOL("sunken_idol", "Sunken Idol", "Idol", 160, true),
-    // Legacy aliases preserved for smooth upgrades
     STARLIGHT_SANCTUM("starlight_sanctum", "Starlight Sanctum", "Sanctum", 0, false),
     CALM_NEBULA("calm_nebula", "Calm Nebula", "Nebula", 0, false),
     ORBITAL_ASTROLABE("orbital_astrolabe", "Orbital Astrolabe", "Astrolabe", 0, false),
@@ -309,308 +363,66 @@ data class BossCatalogEntry(
     val accentColorHex: Long,
     val tier: EnemyTier = EnemyTier.WEEKLY_BOSS,
 ) {
-    val bossId: BossId get() = slot.bossId ?: BossId.EVENT_HORIZON
+    val bossId: BossId get() = slot.bossId ?: BossId.W01_TIDE_BELL
     val family: BossFamily get() = bossId.family
+    val archetype: BossArchetype get() = bossId.archetype
+    val weekNumber: Int get() = bossId.weekNumber
+    val aspectWeakness: String get() = bossId.aspectWeakness
+    val loreLine: String get() = bossId.loreLine
+    val rewardGold: Int get() = bossId.rewardGold
+    val rewardBumTimeMinutes: Int get() = bossId.rewardBumTimeMinutes
+    val isQuarterFinale: Boolean get() = bossId.isQuarterFinale
+    val isYearFinale: Boolean get() = bossId.isYearFinale
     val audioProfile: BossAudioProfile get() = bossId.audioProfile
 }
 
-/** Merge seam so future BossArtExtraBatch2.kt packs plug into Bestiary with 1 line. */
+/** Merge seam so future roster packs plug in cleanly. */
 object EnemyRegistry {
     fun merge(vararg batches: List<BossCatalogEntry>): List<BossCatalogEntry> =
         batches.flatMap { it }
 }
 
+/**
+ * Active 52-week boss rotation registry ("The Year of Four Monuments").
+ * Zero retired pre-Phase-5B bosses appear in [entries].
+ */
 object BossCatalog {
-    val weeklyEntries: List<BossCatalogEntry> = listOf(
-        // 1..5: Cosmic
+    val weeklyEntries: List<BossCatalogEntry> = BossId.entries.mapIndexed { idx, boss ->
         BossCatalogEntry(
-            index = 0, id = "boss_01_event_horizon",
-            slot = PointCloudSlot("boss_01_event_horizon", bossId = BossId.EVENT_HORIZON, seed = 1011L, bakedAssetReady = false),
-            archetypeTag = "COSMIC",
-            standardTitle = "Singularity", abyssalTitle = "The Event Horizon",
-            standardSubtitle = "Warped photon ring testing unbroken deep-work sprints",
-            abyssalSubtitle = "A devouring black core bending wandering eyes inward",
-            archetypeHpMult = 1.00f, accentColorHex = 0xFFF0B84CL,
-        ),
-        BossCatalogEntry(
-            index = 1, id = "boss_02_ringed_leviathan",
-            slot = PointCloudSlot("boss_02_ringed_leviathan", bossId = BossId.RINGED_LEVIATHAN, seed = 2022L, bakedAssetReady = false),
-            archetypeTag = "COSMIC",
-            standardTitle = "Ringed Giant", abyssalTitle = "Saturn's Coffin",
-            standardSubtitle = "Tilted terminator world ringed by weekly endurance bands",
-            abyssalSubtitle = "Dead ice rings orbiting an iron-dark slumber",
-            archetypeHpMult = 1.06f, accentColorHex = 0xFFEBC378L,
-        ),
-        BossCatalogEntry(
-            index = 2, id = "boss_03_obelisk_eclipse",
-            slot = PointCloudSlot("boss_03_obelisk_eclipse", bossId = BossId.OBELISK_ECLIPSE, seed = 3033L, bakedAssetReady = false),
-            archetypeTag = "COSMIC",
-            standardTitle = "Solar Monolith", abyssalTitle = "The Pale Spire",
-            standardSubtitle = "Fractured obsidian needle cutting a blazing eclipse corona",
-            abyssalSubtitle = "Ancient spire standing silent beneath an eclipsed sun",
-            archetypeHpMult = 1.14f, accentColorHex = 0xFFE2DFD7L,
-        ),
-        BossCatalogEntry(
-            index = 3, id = "boss_04_sunken_cathedral",
-            slot = PointCloudSlot("boss_04_sunken_cathedral", bossId = BossId.SUNKEN_CATHEDRAL, seed = 4044L, bakedAssetReady = false),
-            archetypeTag = "COSMIC",
-            standardTitle = "Tidal Citadel", abyssalTitle = "Sunken Cathedral",
-            standardSubtitle = "Rose-window spires emerging through deep ocean swells",
-            abyssalSubtitle = "Twin drowned belfries Toll-marked below the abyssal trench",
-            archetypeHpMult = 1.12f, accentColorHex = 0xFF87CCF2L,
-        ),
-        BossCatalogEntry(
-            index = 4, id = "boss_05_void_eye",
-            slot = PointCloudSlot("boss_05_void_eye", bossId = BossId.VOID_EYE, seed = 5055L, bakedAssetReady = false),
-            archetypeTag = "COSMIC",
-            standardTitle = "Celestial Iris", abyssalTitle = "The Watcher's Lid",
-            standardSubtitle = "Almond slit pupil burning in radial eyelash flare rays",
-            abyssalSubtitle = "Unsleeping cosmic eye measuring every broken promise",
-            archetypeHpMult = 1.04f, accentColorHex = 0xFFD84B4BL,
-        ),
+            index = idx,
+            id = boss.id,
+            slot = PointCloudSlot(
+                assetKey = boss.id,
+                bossId = boss,
+                seed = 7_919L * (idx + 1) + boss.weekNumber * 131L,
+                bakedAssetReady = false,
+            ),
+            archetypeTag = boss.archetype.code,
+            standardTitle = boss.label,
+            abyssalTitle = boss.label,
+            standardSubtitle = boss.epithet,
+            abyssalSubtitle = boss.epithet,
+            archetypeHpMult = when {
+                boss.isYearFinale -> 1.48f
+                boss.isQuarterFinale -> 1.28f
+                else -> 1.0f + ((boss.weekNumber - 1) % 13) * 0.015f
+            },
+            accentColorHex = boss.paletteAccentHex,
+            tier = EnemyTier.WEEKLY_BOSS,
+        )
+    }
 
-        // 6..10: Beasts
-        BossCatalogEntry(
-            index = 5, id = "boss_06_abyssal_leviathan",
-            slot = PointCloudSlot("boss_06_abyssal_leviathan", bossId = BossId.ABYSSAL_LEVIATHAN, seed = 6066L, bakedAssetReady = false),
-            archetypeTag = "BEAST",
-            standardTitle = "Trench Serpent", abyssalTitle = "Abyssal Leviathan",
-            standardSubtitle = "Coiled S-curve sea serpent armored in dorsal fin ridges",
-            abyssalSubtitle = "Colossal jawed horror coiling out of bottomless night",
-            archetypeHpMult = 1.16f, accentColorHex = 0xFF64BFEFL,
-        ),
-        BossCatalogEntry(
-            index = 6, id = "boss_07_glass_jellyfish",
-            slot = PointCloudSlot("boss_07_glass_jellyfish", bossId = BossId.GLASS_JELLYFISH, seed = 7077L, bakedAssetReady = false),
-            archetypeTag = "BEAST",
-            standardTitle = "Glass Jellyfish", abyssalTitle = "The Pale Medusae",
-            standardSubtitle = "Bioluminescent scalloped dome trailing 13 hypnotic tentacles",
-            abyssalSubtitle = "Hollow drifter humming through midnight notification feeds",
-            archetypeHpMult = 0.96f, accentColorHex = 0xFF94DFC7L,
-        ),
-        BossCatalogEntry(
-            index = 7, id = "boss_08_kraken_maw",
-            slot = PointCloudSlot("boss_08_kraken_maw", bossId = BossId.KRAKEN_MAW, seed = 8088L, bakedAssetReady = false),
-            archetypeTag = "BEAST",
-            standardTitle = "Reef Kraken", abyssalTitle = "Maw of the Deep",
-            standardSubtitle = "Six curling sucker-lined arms surrounding a toothed beak",
-            abyssalSubtitle = "Six thrashing limbs dragging idle schedules under water",
-            archetypeHpMult = 1.15f, accentColorHex = 0xFF53E5B0L,
-        ),
-        BossCatalogEntry(
-            index = 8, id = "boss_09_hound_of_ash",
-            slot = PointCloudSlot("boss_09_hound_of_ash", bossId = BossId.HOUND_OF_ASH, seed = 9099L, bakedAssetReady = false),
-            archetypeTag = "BEAST",
-            standardTitle = "Ember Hound", abyssalTitle = "Hound of Ash",
-            standardSubtitle = "Low-slung prowling predator ringed in rising hearth cinders",
-            abyssalSubtitle = "Lean cinder wolf stalking distracted late-night hours",
-            archetypeHpMult = 1.02f, accentColorHex = 0xFFEF6B62L,
-        ),
-        BossCatalogEntry(
-            index = 9, id = "boss_10_bone_stag",
-            slot = PointCloudSlot("boss_10_bone_stag", bossId = BossId.BONE_STAG, seed = 10101L, bakedAssetReady = false),
-            archetypeTag = "BEAST",
-            standardTitle = "Timber Stag", abyssalTitle = "The Pale Hart",
-            standardSubtitle = "Sweeping 5-tine antlers crowned above a quiet woodland skull",
-            abyssalSubtitle = "Branching bone crown haunting the winter study thicket",
-            archetypeHpMult = 1.05f, accentColorHex = 0xFFE2DFD7L,
-        ),
-
-        // 11..15: Humanoids
-        BossCatalogEntry(
-            index = 10, id = "boss_11_fallen_seraph",
-            slot = PointCloudSlot("boss_11_fallen_seraph", bossId = BossId.FALLEN_SERAPH, seed = 11113L, bakedAssetReady = false),
-            archetypeTag = "HUMANOID",
-            standardTitle = "Winged Guardian", abyssalTitle = "The Fallen Seraph",
-            standardSubtitle = "Symmetrical multi-tiered pinion plumes below a crisp halo",
-            abyssalSubtitle = "Ash-feathered warden presiding over unbroken focus blocks",
-            archetypeHpMult = 1.12f, accentColorHex = 0xFFD84B4BL,
-        ),
-        BossCatalogEntry(
-            index = 11, id = "boss_12_colossus_titan",
-            slot = PointCloudSlot("boss_12_colossus_titan", bossId = BossId.COLOSSUS_TITAN, seed = 12127L, bakedAssetReady = false),
-            archetypeTag = "HUMANOID",
-            standardTitle = "Stone Colossus", abyssalTitle = "Rift Titan",
-            standardSubtitle = "Slab-shouldered granite giant pierced by glowing chest fissures",
-            abyssalSubtitle = "Ancient stone hulk cracked along burning tectonic seams",
-            archetypeHpMult = 1.24f, accentColorHex = 0xFFE8BE9DL,
-        ),
-        BossCatalogEntry(
-            index = 12, id = "boss_13_orc_warlord",
-            slot = PointCloudSlot("boss_13_orc_warlord", bossId = BossId.ORC_WARLORD, seed = 13139L, bakedAssetReady = false),
-            archetypeTag = "HUMANOID",
-            standardTitle = "Iron Warlord", abyssalTitle = "Tusked Despot",
-            standardSubtitle = "Horned pauldron silhouette clutching a serrated battleaxe",
-            abyssalSubtitle = "Brutal spiked champion guarding the weekly threshold",
-            archetypeHpMult = 1.18f, accentColorHex = 0xFFF0C37BL,
-        ),
-        BossCatalogEntry(
-            index = 13, id = "boss_14_goblin_stalker",
-            slot = PointCloudSlot("boss_14_goblin_stalker", bossId = BossId.GOBLIN_STALKER, seed = 14143L, bakedAssetReady = false),
-            archetypeTag = "HUMANOID",
-            standardTitle = "Shadow Prowler", abyssalTitle = "Knife-Eared Lurker",
-            standardSubtitle = "Crouched sharp-eared silhouette gripping twin curved blades",
-            abyssalSubtitle = "Twitching scavenger preying on 5-minute context switches",
-            archetypeHpMult = 0.94f, accentColorHex = 0xFF66DFB5L,
-        ),
-        BossCatalogEntry(
-            index = 14, id = "boss_15_hollow_knight",
-            slot = PointCloudSlot("boss_15_hollow_knight", bossId = BossId.HOLLOW_KNIGHT, seed = 15157L, bakedAssetReady = false),
-            archetypeTag = "HUMANOID",
-            standardTitle = "Greatsword Warden", abyssalTitle = "The Hollow Knight",
-            standardSubtitle = "Crested greathelm resting on a grounded longsword hilt",
-            abyssalSubtitle = "Empty suit of cathedral plate still keeping watch",
-            archetypeHpMult = 1.16f, accentColorHex = 0xFF9FD0F2L,
-        ),
-
-        // 16..20: Horrors
-        BossCatalogEntry(
-            index = 15, id = "boss_16_three_headed_hydra",
-            slot = PointCloudSlot("boss_16_three_headed_hydra", bossId = BossId.THREE_HEADED_HYDRA, seed = 16169L, bakedAssetReady = false),
-            archetypeTag = "HORROR",
-            standardTitle = "Three-Headed Hydra", abyssalTitle = "Choir of Fangs",
-            standardSubtitle = "Three fanned serpentine necks roaring over armored scales",
-            abyssalSubtitle = "Triple-crowned beast splitting each severed distraction in two",
-            archetypeHpMult = 1.22f, accentColorHex = 0xFF53E5B0L,
-        ),
-        BossCatalogEntry(
-            index = 16, id = "boss_17_widow_spider",
-            slot = PointCloudSlot("boss_17_widow_spider", bossId = BossId.WIDOW_SPIDER, seed = 17173L, bakedAssetReady = false),
-            archetypeTag = "HORROR",
-            standardTitle = "Silk Weaver", abyssalTitle = "Crimson Widow",
-            standardSubtitle = "Eight arched legs suspended across a stark radial silk web",
-            abyssalSubtitle = "Hourglass-marked arachnid spinning infinite scroll traps",
-            archetypeHpMult = 1.04f, accentColorHex = 0xFFD84B4BL,
-        ),
-        BossCatalogEntry(
-            index = 17, id = "boss_18_pale_moth",
-            slot = PointCloudSlot("boss_18_pale_moth", bossId = BossId.PALE_MOTH, seed = 18181L, bakedAssetReady = false),
-            archetypeTag = "HORROR",
-            standardTitle = "Lunar Moth", abyssalTitle = "The Pale Moth",
-            standardSubtitle = "Four wide eyespot wings framed by feathered antennae plumes",
-            abyssalSubtitle = "Moon-dusted phantom drawn toward unshielded desk lamps",
-            archetypeHpMult = 1.00f, accentColorHex = 0xFFCBBBF2L,
-        ),
-        BossCatalogEntry(
-            index = 18, id = "boss_19_iron_golem",
-            slot = PointCloudSlot("boss_19_iron_golem", bossId = BossId.IRON_GOLEM, seed = 19193L, bakedAssetReady = false),
-            archetypeTag = "HORROR",
-            standardTitle = "Forge Construct", abyssalTitle = "The Iron Furnace",
-            standardSubtitle = "Riveted square hull guarding an exposed ember furnace core",
-            abyssalSubtitle = "Heavy foundry sentinel stoking dead willpower into slag",
-            archetypeHpMult = 1.20f, accentColorHex = 0xFFFFD98AL,
-        ),
-        BossCatalogEntry(
-            index = 19, id = "boss_20_crowned_idol",
-            slot = PointCloudSlot("boss_20_crowned_idol", bossId = BossId.CROWNED_IDOL, seed = 20207L, bakedAssetReady = false),
-            archetypeTag = "HORROR",
-            standardTitle = "Apex Sovereign", abyssalTitle = "The Crowned Idol",
-            standardSubtitle = "Three-spired floating regalia suspended over a dark mask",
-            abyssalSubtitle = "Final hushed relic of the deep archive beneath silent stars",
-            archetypeHpMult = 1.28f, accentColorHex = 0xFFD84B4BL,
-        ),
-    )
-
-    val extraBatch1Entries: List<BossCatalogEntry> = listOf(
-        BossCatalogEntry(
-            index = 20, id = "extra_21_lantern_angler",
-            slot = PointCloudSlot("extra_21_lantern_angler", bossId = BossId.LANTERN_ANGLER, seed = 21211L),
-            archetypeTag = "BEAST",
-            standardTitle = "Abyssal Angler", abyssalTitle = "Lure Maw",
-            standardSubtitle = "Deep trench hunter swaying a glowing lure above toothed jaws",
-            abyssalSubtitle = "A false star dangling over bottomless midnight teeth",
-            archetypeHpMult = 0.96f, accentColorHex = 0xFFD2F055L, tier = EnemyTier.EXTRA_ENEMY,
-        ),
-        BossCatalogEntry(
-            index = 21, id = "extra_22_diving_bell_husk",
-            slot = PointCloudSlot("extra_22_diving_bell_husk", bossId = BossId.DIVING_BELL_HUSK, seed = 22229L),
-            archetypeTag = "HUMANOID",
-            standardTitle = "Drowned Diver", abyssalTitle = "Iron Bell",
-            standardSubtitle = "Riveted brass helmet leaking slow rising air bubbles",
-            abyssalSubtitle = "Empty pressure husk walking the flooded archive floor",
-            archetypeHpMult = 1.08f, accentColorHex = 0xFFE29D62L, tier = EnemyTier.EXTRA_ENEMY,
-        ),
-        BossCatalogEntry(
-            index = 22, id = "extra_23_shrouded_reaper",
-            slot = PointCloudSlot("extra_23_shrouded_reaper", bossId = BossId.SHROUDED_REAPER, seed = 23231L),
-            archetypeTag = "HORROR",
-            standardTitle = "Ash Scythe", abyssalTitle = "Pale Reaper",
-            standardSubtitle = "Hooded cloak silhouette braced behind a sweeping crescent blade",
-            abyssalSubtitle = "Silent harvester pruning wasted afternoon hours",
-            archetypeHpMult = 1.06f, accentColorHex = 0xFFD6D9E0L, tier = EnemyTier.EXTRA_ENEMY,
-        ),
-        BossCatalogEntry(
-            index = 23, id = "extra_24_centipede_of_ash",
-            slot = PointCloudSlot("extra_24_centipede_of_ash", bossId = BossId.CENTIPEDE_OF_ASH, seed = 24247L),
-            archetypeTag = "BEAST",
-            standardTitle = "Trench Wyrm", abyssalTitle = "Ash Centipede",
-            standardSubtitle = "Segmented S-coil armor lined with fluttering razor legs",
-            abyssalSubtitle = "Cinder-plated crawler threading through unguarded minutes",
-            archetypeHpMult = 1.04f, accentColorHex = 0xFFF28B50L, tier = EnemyTier.EXTRA_ENEMY,
-        ),
-        BossCatalogEntry(
-            index = 24, id = "extra_25_astral_orrery",
-            slot = PointCloudSlot("extra_25_astral_orrery", bossId = BossId.ASTRAL_ORRERY, seed = 25253L),
-            archetypeTag = "COSMIC",
-            standardTitle = "Shattered Astrolabe", abyssalTitle = "Void Orrery",
-            standardSubtitle = "Concentric brass planetary rings ticking in counter-rotation",
-            abyssalSubtitle = "Broken celestial clock measuring borrowed time",
-            archetypeHpMult = 1.05f, accentColorHex = 0xFFE8C66AL, tier = EnemyTier.EXTRA_ENEMY,
-        ),
-        BossCatalogEntry(
-            index = 25, id = "extra_26_ribcage_maw",
-            slot = PointCloudSlot("extra_26_ribcage_maw", bossId = BossId.RIBCAGE_MAW, seed = 26261L),
-            archetypeTag = "HORROR",
-            standardTitle = "Bone Vault", abyssalTitle = "Leviathan Ribs",
-            standardSubtitle = "Vaulted ivory arches curving around a dim beating heart",
-            abyssalSubtitle = "Hollow ribcage shrine enclosing a starving core",
-            archetypeHpMult = 1.10f, accentColorHex = 0xFFEBE4D4L, tier = EnemyTier.EXTRA_ENEMY,
-        ),
-        BossCatalogEntry(
-            index = 26, id = "extra_27_tide_mantis",
-            slot = PointCloudSlot("extra_27_tide_mantis", bossId = BossId.TIDE_MANTIS, seed = 27271L),
-            archetypeTag = "BEAST",
-            standardTitle = "Reef Stalker", abyssalTitle = "Scythe Mantis",
-            standardSubtitle = "Raised twin raptorial blades balanced over a slender thorax",
-            abyssalSubtitle = "Patient ambush hunter waiting for a broken timer",
-            archetypeHpMult = 0.98f, accentColorHex = 0xFF5CE0C6L, tier = EnemyTier.EXTRA_ENEMY,
-        ),
-        BossCatalogEntry(
-            index = 27, id = "extra_28_chandelier_siphon",
-            slot = PointCloudSlot("extra_28_chandelier_siphon", bossId = BossId.CHANDELIER_SIPHON, seed = 28283L),
-            archetypeTag = "BEAST",
-            standardTitle = "Deep Siphonophore", abyssalTitle = "Abyssal Curtain",
-            standardSubtitle = "Tiered bioluminescent canopy trailing gossamer filaments",
-            abyssalSubtitle = "Hanging glass curtain drifting silently across dark water",
-            archetypeHpMult = 0.94f, accentColorHex = 0xFF8CAEFFL, tier = EnemyTier.EXTRA_ENEMY,
-        ),
-        BossCatalogEntry(
-            index = 28, id = "extra_29_weeping_mask",
-            slot = PointCloudSlot("extra_29_weeping_mask", bossId = BossId.WEEPING_MASK, seed = 29297L),
-            archetypeTag = "HORROR",
-            standardTitle = "Silent Visage", abyssalTitle = "Cracked Porcelain",
-            standardSubtitle = "Split porcelain face spilling pale vertical tear trails",
-            abyssalSubtitle = "A fractured mask weeping ash into the quiet study",
-            archetypeHpMult = 0.99f, accentColorHex = 0xFF80CCF5L, tier = EnemyTier.EXTRA_ENEMY,
-        ),
-        BossCatalogEntry(
-            index = 29, id = "extra_30_twisted_roots",
-            slot = PointCloudSlot("extra_30_twisted_roots", bossId = BossId.TWISTED_ROOTS, seed = 30307L),
-            archetypeTag = "HORROR",
-            standardTitle = "Hollow Willow", abyssalTitle = "Blighted Tree",
-            standardSubtitle = "Gnarled boughs and drifting spores over deep splayed roots",
-            abyssalSubtitle = "Dead bark wrapped tight around forgotten resolves",
-            archetypeHpMult = 1.07f, accentColorHex = 0xFF9CD478L, tier = EnemyTier.EXTRA_ENEMY,
-        ),
-    )
-
-    val entries: List<BossCatalogEntry> = EnemyRegistry.merge(weeklyEntries, extraBatch1Entries)
+    val entries: List<BossCatalogEntry> = EnemyRegistry.merge(weeklyEntries)
 
     fun filtered(filter: BestiaryFilter): List<BossCatalogEntry> = when (filter) {
         BestiaryFilter.ALL -> entries
-        BestiaryFilter.WEEKLY -> entries.filter { it.tier == EnemyTier.WEEKLY_BOSS }
-        BestiaryFilter.EXTRA -> entries.filter { it.tier == EnemyTier.EXTRA_ENEMY }
+        BestiaryFilter.WEEKLY -> entries
+        BestiaryFilter.EXTRA -> entries.filter { it.isQuarterFinale || it.isYearFinale }
     }
+
+    /** Returns entries belonging to a specific quarter (`1..4`). */
+    fun byQuarter(quarter: Int): List<BossCatalogEntry> =
+        entries.filter { it.family.quarter == quarter }
 
     fun byIndex(index: Int): BossCatalogEntry {
         if (entries.isEmpty()) error("BossCatalog cannot be empty")
@@ -618,7 +430,48 @@ object BossCatalog {
         return entries[normalized]
     }
 
-    fun byId(id: String): BossCatalogEntry = entries.firstOrNull { it.id == id } ?: entries.first()
+    fun byId(id: String): BossCatalogEntry =
+        entries.firstOrNull { it.id == id } ?: entries.first()
+
+    /** Finds a boss entry by exact ID without falling back (returns `null` for retired legacy IDs). */
+    fun findById(id: String): BossCatalogEntry? =
+        entries.firstOrNull { it.id == id }
+
+    /** Computes the current 0-based ISO week index (`0..51`) in [zoneId], clamping ISO Week 53 cleanly to Week 52 (`51`). */
+    fun currentIsoWeekIndex(
+        zoneId: String = "Africa/Cairo",
+        epochMs: Long = System.currentTimeMillis(),
+    ): Int {
+        val zone = runCatching { java.time.ZoneId.of(zoneId) }.getOrDefault(java.time.ZoneId.of("UTC"))
+        val date = java.time.Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate()
+        val week = date.get(java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear())
+        return (week - 1).coerceIn(0, 51)
+    }
+
+    /** Returns `true` during ISO Week 53 (e.g. `2026-12-28`–`2027-01-03`), when Week 52 holds as Year-End Overtime. */
+    fun isIsoWeek53Overtime(
+        zoneId: String = "Africa/Cairo",
+        epochMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val zone = runCatching { java.time.ZoneId.of(zoneId) }.getOrDefault(java.time.ZoneId.of("UTC"))
+        val date = java.time.Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate()
+        return date.get(java.time.temporal.WeekFields.ISO.weekOfWeekBasedYear()) >= 53
+    }
+
+    /** Formats a week number (`1..52`) as a crisp archival Roman numeral (`I`..`LII`). */
+    fun toRomanNumeral(number: Int): String {
+        val n = number.coerceIn(1, 52)
+        val pairs = listOf(50 to "L", 40 to "XL", 10 to "X", 9 to "IX", 5 to "V", 4 to "IV", 1 to "I")
+        var rem = n
+        val sb = StringBuilder()
+        for ((v, s) in pairs) {
+            while (rem >= v) {
+                sb.append(s)
+                rem -= v
+            }
+        }
+        return sb.toString()
+    }
 }
 
 @Immutable
@@ -671,6 +524,9 @@ data class SkillBonusSummary(
 )
 
 object SkillTreeCatalog {
+    /** Canonical display and traversal order of Aspect Tree branches (reused by Phase 5B boss weakness linking). */
+    val BRANCH_ORDER: List<String> = listOf("CORE", "DEPTH", "VEIL", "REAPER", "CRAFT")
+
     fun defaultRadialNodes(): List<SkillTreeNode> = listOf(
         // Ring 0 — Center Anchor
         SkillTreeNode(
@@ -870,6 +726,104 @@ object SkillTreeCatalog {
             vaultInterestBonus = 0.0f,
             freeDailyPassReroll = freeGrace,
         )
+    }
+
+    /**
+     * Returns all transitive upstream prerequisite IDs for [nodeId] (excluding [nodeId] itself),
+     * safe against cycles via a visited set.
+     */
+    fun prerequisiteChain(
+        nodeId: String,
+        nodes: List<SkillTreeNode> = defaultRadialNodes(),
+    ): Set<String> {
+        val byId = nodes.associateBy { it.id }
+        val result = LinkedHashSet<String>()
+        val stack = ArrayDeque<String>()
+        byId[nodeId]?.requiresIds?.forEach(stack::addLast)
+        while (stack.isNotEmpty()) {
+            val current = stack.removeFirst()
+            if (result.add(current)) {
+                byId[current]?.requiresIds?.forEach { parentId ->
+                    if (parentId !in result) stack.addLast(parentId)
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Returns all transitive downstream dependent IDs unlocked after [nodeId]
+     * (excluding [nodeId] itself), safe against cycles.
+     */
+    fun downstreamDependents(
+        nodeId: String,
+        nodes: List<SkillTreeNode> = defaultRadialNodes(),
+    ): Set<String> {
+        val children = HashMap<String, MutableList<String>>()
+        nodes.forEach { node ->
+            node.requiresIds.forEach { reqId ->
+                children.getOrPut(reqId) { mutableListOf() }.add(node.id)
+            }
+        }
+        val result = LinkedHashSet<String>()
+        val stack = ArrayDeque<String>()
+        children[nodeId]?.forEach(stack::addLast)
+        while (stack.isNotEmpty()) {
+            val current = stack.removeFirst()
+            if (result.add(current)) {
+                children[current]?.forEach { childId ->
+                    if (childId !in result) stack.addLast(childId)
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Validates DAG invariants (unique IDs, known branches, valid prerequisite IDs, acyclic graph,
+     * and positive costs). Returns an empty list when the catalog is structurally sound.
+     */
+    fun validateDag(nodes: List<SkillTreeNode> = defaultRadialNodes()): List<String> {
+        val issues = mutableListOf<String>()
+        val byId = HashMap<String, SkillTreeNode>()
+        nodes.forEach { node ->
+            if (byId.put(node.id, node) != null) {
+                issues.add("Duplicate node id: ${node.id}")
+            }
+            if (node.branch !in BRANCH_ORDER) {
+                issues.add("Unknown branch '${node.branch}' on node ${node.id}")
+            }
+            if (node.costPoints <= 0) {
+                issues.add("Non-positive costPoints (${node.costPoints}) on node ${node.id}")
+            }
+        }
+        nodes.forEach { node ->
+            node.requiresIds.forEach { reqId ->
+                if (reqId !in byId) {
+                    issues.add("Missing prerequisite '$reqId' referenced by ${node.id}")
+                }
+            }
+        }
+        // DFS 3-color cycle detection (0=unvisited, 1=visiting, 2=done)
+        val color = HashMap<String, Int>()
+        fun dfs(id: String): Boolean {
+            when (color[id] ?: 0) {
+                1 -> return true
+                2 -> return false
+            }
+            color[id] = 1
+            byId[id]?.requiresIds?.forEach { reqId ->
+                if (reqId in byId && dfs(reqId)) {
+                    issues.add("Cycle detected involving $id -> $reqId")
+                    color[id] = 2
+                    return true
+                }
+            }
+            color[id] = 2
+            return false
+        }
+        nodes.forEach { dfs(it.id) }
+        return issues
     }
 }
 

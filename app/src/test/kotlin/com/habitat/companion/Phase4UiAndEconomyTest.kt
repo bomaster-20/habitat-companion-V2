@@ -210,7 +210,7 @@ class Phase4UiAndEconomyTest {
 
     @Test
     fun stippleCacheKey_isDeterministicAcrossParametersAndChangesOnMutation() {
-        val slot = PointCloudSlot(assetKey = BossId.HOLLOW_KNIGHT.id, bossId = BossId.HOLLOW_KNIGHT)
+        val slot = PointCloudSlot(assetKey = BossId.W01_TIDE_BELL.id, bossId = BossId.W01_TIDE_BELL)
         val k1 = StippleCacheKey.from(
             slot = slot,
             widthPx = 640,

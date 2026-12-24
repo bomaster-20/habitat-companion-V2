@@ -22,20 +22,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -43,17 +39,10 @@ import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FitScreen
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Stars
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Waves
-import androidx.compose.material.icons.rounded.Workspaces
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,9 +59,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -82,7 +73,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -93,40 +84,33 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.habitat.companion.core.theme.HabitatMono
+import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.core.theme.copy
+import com.habitat.companion.feature.settings.walkthroughTarget
 import com.habitat.companion.ui.components.DotMatrixAnchorRegistry
-import com.habitat.companion.ui.components.EngravedHairlineDivider
-import com.habitat.companion.ui.components.HabitatPillButton
-import com.habitat.companion.ui.components.HabitatSurfaceCard
 import com.habitat.companion.ui.components.HabitatTokens
 import com.habitat.companion.ui.components.LocalFrameConfig
 import com.habitat.companion.ui.components.dotMatrixAnchorPx
 import com.habitat.companion.ui.components.rememberResponsiveMetrics
 import com.habitat.companion.ui.components.scaledEngravedHero
 import com.habitat.companion.ui.components.sheetShape
-import com.habitat.companion.feature.settings.walkthroughTarget
 import com.habitat.companion.ui.state.HabitatTabId
 import com.habitat.companion.ui.state.HabitatUiState
 import com.habitat.companion.ui.state.HabitatViewModel
+import com.habitat.companion.ui.state.SkillTreeCatalog
 import com.habitat.companion.ui.state.SkillTreeNode
 import com.habitat.companion.ui.state.ThemeTone
-import com.habitat.companion.core.theme.HabitatMono
-import com.habitat.companion.core.theme.HabitatTheme
-import com.habitat.companion.core.theme.copy
 import kotlinx.coroutines.launch
+import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
-/** Display toggle switching the Skill Tree screen between interactive graph and flat list layouts. */
+/** Display toggle switching the Aspect Tree screen between interactive graph and grouped list layouts. */
 enum class AspectViewMode(val label: String) {
     TREE("Tree"),
     LIST("List"),
-}
-
-private enum class NodeVisualState {
-    UNLOCKED,
-    AVAILABLE,
-    NEEDS_POINTS,
-    LOCKED,
 }
 
 private val WORLD_WIDTH_DP = 1620.dp
@@ -134,101 +118,47 @@ private val WORLD_HEIGHT_DP = 1320.dp
 private val WORLD_CENTER_X_DP = 810.dp
 private val WORLD_CENTER_Y_DP = 660.dp
 
-private val NODE_CARD_WIDTH_DP = 144.dp
-private val NODE_CARD_HEIGHT_DP = 82.dp
+private val NODE_CARD_WIDTH_DP = 148.dp
+private val NODE_CARD_HEIGHT_DP = 86.dp
 private val LOD_DETAIL_THRESHOLD = 0.72f
 private val MIN_ZOOM = 0.50f
 private val MAX_ZOOM = 1.75f
+private val EXPANDED_BREAKPOINT_DP = 600.dp
 
 /**
  * Deterministic, collision-free virtual world coordinates (center of each node in dp).
- * Minimum card-to-card clearance: >= 81dp horizontally, >= 88dp vertically across all 17 nodes.
+ * Minimum card-to-card clearance: >= 77dp horizontally, >= 84dp vertically across all 17 nodes.
  */
-private fun worldCenterDpForNode(node: SkillTreeNode): Pair<Dp, Dp> {
-    return when (node.id) {
-        "r_core" -> WORLD_CENTER_X_DP to WORLD_CENTER_Y_DP
-        // North: DEPTH
-        "d_1" -> WORLD_CENTER_X_DP to 480.dp
-        "d_2" -> WORLD_CENTER_X_DP to 310.dp
-        "d_3" -> WORLD_CENTER_X_DP to 140.dp
-        // South: REAPER
-        "b_1" -> WORLD_CENTER_X_DP to 840.dp
-        "b_2" -> WORLD_CENTER_X_DP to 1010.dp
-        "b_3" -> WORLD_CENTER_X_DP to 1180.dp
-        // East: VEIL
-        "v_1" -> 1035.dp to WORLD_CENTER_Y_DP
-        "v_2" -> 1260.dp to WORLD_CENTER_Y_DP
-        "v_3" -> 1485.dp to WORLD_CENTER_Y_DP
-        // West: CRAFT
-        "c_1" -> 585.dp to WORLD_CENTER_Y_DP
-        "c_2" -> 360.dp to WORLD_CENTER_Y_DP
-        "c_3" -> 135.dp to WORLD_CENTER_Y_DP
-        // Diagonal Ring 4 Keystones
-        "k_ne" -> 1155.dp to 330.dp
-        "k_se" -> 1155.dp to 990.dp
-        "k_sw" -> 465.dp to 990.dp
-        "k_nw" -> 465.dp to 330.dp
-        else -> {
-            val rad = Math.toRadians(node.angleDeg.toDouble())
-            val dist = (node.ring * 170).dp
-            (WORLD_CENTER_X_DP + (kotlin.math.cos(rad) * dist.value).dp) to
-                (WORLD_CENTER_Y_DP + (kotlin.math.sin(rad) * dist.value).dp)
-        }
+private fun worldCenterDpForNode(node: SkillTreeNode): Pair<Dp, Dp> = when (node.id) {
+    "r_core" -> WORLD_CENTER_X_DP to WORLD_CENTER_Y_DP
+    // North: DEPTH
+    "d_1" -> WORLD_CENTER_X_DP to 480.dp
+    "d_2" -> WORLD_CENTER_X_DP to 310.dp
+    "d_3" -> WORLD_CENTER_X_DP to 140.dp
+    // South: REAPER
+    "b_1" -> WORLD_CENTER_X_DP to 840.dp
+    "b_2" -> WORLD_CENTER_X_DP to 1010.dp
+    "b_3" -> WORLD_CENTER_X_DP to 1180.dp
+    // East: VEIL
+    "v_1" -> 1035.dp to WORLD_CENTER_Y_DP
+    "v_2" -> 1260.dp to WORLD_CENTER_Y_DP
+    "v_3" -> 1485.dp to WORLD_CENTER_Y_DP
+    // West: CRAFT
+    "c_1" -> 585.dp to WORLD_CENTER_Y_DP
+    "c_2" -> 360.dp to WORLD_CENTER_Y_DP
+    "c_3" -> 135.dp to WORLD_CENTER_Y_DP
+    // Diagonal Ring 4 Apex Bridge Keystones
+    "k_ne" -> 1155.dp to 330.dp
+    "k_se" -> 1155.dp to 990.dp
+    "k_sw" -> 465.dp to 990.dp
+    "k_nw" -> 465.dp to 330.dp
+    else -> {
+        val rad = Math.toRadians(node.angleDeg.toDouble())
+        val dist = (node.ring * 170).dp
+        (WORLD_CENTER_X_DP + (cos(rad) * dist.value).dp) to
+            (WORLD_CENTER_Y_DP + (sin(rad) * dist.value).dp)
     }
 }
-
-private fun branchOrder(): List<String> = listOf("CORE", "DEPTH", "VEIL", "REAPER", "CRAFT")
-
-private fun branchLabel(branch: String, tone: ThemeTone): String = when (branch) {
-    "CORE" -> if (tone == ThemeTone.ABYSSAL_ARCHIVE) "Vessel" else "Core"
-    "DEPTH" -> if (tone == ThemeTone.ABYSSAL_ARCHIVE) "Trench" else "Depth"
-    "VEIL" -> if (tone == ThemeTone.ABYSSAL_ARCHIVE) "Shroud" else "Veil"
-    "REAPER" -> if (tone == ThemeTone.ABYSSAL_ARCHIVE) "Harpoon" else "Reaper"
-    "CRAFT" -> if (tone == ThemeTone.ABYSSAL_ARCHIVE) "Crucible" else "Craft"
-    else -> branch
-}
-
-private fun branchIcon(branch: String): ImageVector = when (branch) {
-    "CORE" -> Icons.Rounded.CenterFocusStrong
-    "DEPTH" -> Icons.Rounded.Waves
-    "VEIL" -> Icons.Rounded.Shield
-    "REAPER" -> Icons.Rounded.Stars
-    "CRAFT" -> Icons.Rounded.Workspaces
-    else -> Icons.Rounded.AutoAwesome
-}
-
-@Composable
-private fun branchAccentColor(branch: String): Color {
-    val semantics = HabitatTheme.colors
-    return when (branch) {
-        "CORE" -> MaterialTheme.colorScheme.primary
-        "DEPTH" -> Color(0xFF64BFEF)
-        "VEIL" -> semantics.positive
-        "REAPER" -> semantics.danger
-        "CRAFT" -> semantics.warning
-        else -> MaterialTheme.colorScheme.primary
-    }
-}
-
-private fun resolveNodeVisualState(
-    node: SkillTreeNode,
-    unlockedIds: Set<String>,
-    availablePoints: Int,
-): NodeVisualState {
-    if (node.unlocked) return NodeVisualState.UNLOCKED
-    val prereqsMet = node.requiresIds.all { it in unlockedIds }
-    return when {
-        prereqsMet && availablePoints >= node.costPoints -> NodeVisualState.AVAILABLE
-        prereqsMet -> NodeVisualState.NEEDS_POINTS
-        else -> NodeVisualState.LOCKED
-    }
-}
-
-private fun nodeDisplayName(node: SkillTreeNode, tone: ThemeTone): String =
-    if (tone == ThemeTone.ABYSSAL_ARCHIVE) node.abyssalName else node.standardName
-
-private fun nodeDisplayFlavor(node: SkillTreeNode, tone: ThemeTone): String =
-    if (tone == ThemeTone.ABYSSAL_ARCHIVE) node.flavorAbyssal else node.flavorStandard
 
 private fun branchFocusTargetId(branch: String): String = when (branch) {
     "CORE" -> "r_core"
@@ -239,6 +169,28 @@ private fun branchFocusTargetId(branch: String): String = when (branch) {
     else -> "r_core"
 }
 
+private data class BranchAxisAnchor(
+    val branch: String,
+    val centerX: Dp,
+    val centerY: Dp,
+)
+
+private val BRANCH_AXIS_ANCHORS = listOf(
+    BranchAxisAnchor("DEPTH", WORLD_CENTER_X_DP, 54.dp),
+    BranchAxisAnchor("REAPER", WORLD_CENTER_X_DP, 1266.dp),
+    BranchAxisAnchor("VEIL", 1485.dp, 578.dp),
+    BranchAxisAnchor("CRAFT", 135.dp, 578.dp),
+)
+
+/** Subtle static constellation dot coordinates (normalized 0..1) for Abyssal dark star-chart depth. */
+private val CONSTELLATION_STARS = listOf(
+    Offset(0.08f, 0.14f), Offset(0.18f, 0.24f), Offset(0.28f, 0.10f), Offset(0.41f, 0.16f),
+    Offset(0.62f, 0.12f), Offset(0.75f, 0.20f), Offset(0.88f, 0.14f), Offset(0.93f, 0.30f),
+    Offset(0.11f, 0.42f), Offset(0.22f, 0.68f), Offset(0.10f, 0.84f), Offset(0.29f, 0.89f),
+    Offset(0.60f, 0.90f), Offset(0.79f, 0.86f), Offset(0.91f, 0.78f), Offset(0.86f, 0.56f),
+    Offset(0.36f, 0.38f), Offset(0.64f, 0.37f), Offset(0.35f, 0.63f), Offset(0.65f, 0.63f),
+)
+
 @Composable
 fun SkillTreeScreen(
     state: HabitatUiState,
@@ -248,28 +200,48 @@ fun SkillTreeScreen(
     modifier: Modifier = Modifier,
     controlledViewMode: AspectViewMode? = null,
     onSelectViewMode: ((AspectViewMode) -> Unit)? = null,
+    initialBranch: String? = null,
+    onBranchJumpConsumed: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     val cornerPx = with(density) { 14.dp.toPx() }
     val semantics = HabitatTheme.colors
     val copy = HabitatTheme.copy
     val tone = state.themeTone
+    val reduceMotion = state.effectiveReduceMotion
     val nodes = state.skillTreeNodes
     val nodesById = remember(nodes) { nodes.associateBy { it.id } }
     val unlockedIds = remember(nodes) { nodes.filter { it.unlocked }.map { it.id }.toSet() }
     val unlockedCount = unlockedIds.size
 
-    var localViewMode by remember { mutableStateOf(AspectViewMode.TREE) }
+    var localViewMode by rememberSaveable { mutableStateOf(AspectViewMode.TREE) }
     val viewMode = controlledViewMode ?: localViewMode
     val updateViewMode: (AspectViewMode) -> Unit = { next ->
         if (onSelectViewMode != null) onSelectViewMode(next) else localViewMode = next
     }
-    var selectedNodeId by remember { mutableStateOf("r_core") }
-    var inspectingNodeId by remember { mutableStateOf<String?>(null) }
-    var showResetConfirm by remember { mutableStateOf(false) }
-    var activeBranchChip by remember { mutableStateOf("CORE") }
+    var selectedNodeId by rememberSaveable { mutableStateOf("r_core") }
+    var inspectingNodeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showResetConfirm by rememberSaveable { mutableStateOf(false) }
+    var activeBranchChip by rememberSaveable { mutableStateOf("CORE") }
     var pendingFocusNodeId by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(initialBranch) {
+        if (initialBranch != null && initialBranch in SkillTreeCatalog.BRANCH_ORDER) {
+            activeBranchChip = initialBranch
+            val targetId = branchFocusTargetId(initialBranch)
+            selectedNodeId = targetId
+            pendingFocusNodeId = targetId
+            onBranchJumpConsumed()
+        }
+    }
+
+    // Highlighted upstream prerequisite chain + downstream dependent chain for selected node
+    val highlightedNodeIds = remember(selectedNodeId, nodes) {
+        val upstream = SkillTreeCatalog.prerequisiteChain(selectedNodeId, nodes)
+        val downstream = SkillTreeCatalog.downstreamDependents(selectedNodeId, nodes)
+        upstream + downstream + selectedNodeId
+    }
+    val selectedNode = nodesById[selectedNodeId] ?: nodes.firstOrNull()
     val inspectingNode = inspectingNodeId?.let { nodesById[it] }
 
     BoxWithConstraints(
@@ -278,6 +250,8 @@ fun SkillTreeScreen(
             .testTag("skill_tree_screen"),
     ) {
         val metrics = rememberResponsiveMetrics(maxWidthDp = maxWidth)
+        val isExpandedPane = maxWidth >= EXPANDED_BREAKPOINT_DP
+        val inspectorWidth = if (maxWidth >= 900.dp) 364.dp else 320.dp
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Compact Top Header + View Toggle + Balance Chip
@@ -314,7 +288,6 @@ fun SkillTreeScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    // Points balance chip
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(HabitatTokens.pillCorner))
@@ -345,7 +318,6 @@ fun SkillTreeScreen(
                             maxLines = 1,
                         )
                     }
-                    // Reset button (>=48dp touch target)
                     IconButton(
                         onClick = { showResetConfirm = true },
                         modifier = Modifier.testTag("aspect_reset_button"),
@@ -409,7 +381,6 @@ fun SkillTreeScreen(
                         }
                     }
 
-                    // Active branch resonance summary (scrolls horizontally if needed)
                     val bonuses = state.skillBonuses
                     Row(
                         modifier = Modifier
@@ -430,7 +401,7 @@ fun SkillTreeScreen(
                     }
                 }
 
-                // Branch Jump Chips (shared cleanly in both Tree and List mode)
+                // Branch Jump Chips in Tree mode
                 if (viewMode == AspectViewMode.TREE) {
                     Row(
                         modifier = Modifier
@@ -439,7 +410,7 @@ fun SkillTreeScreen(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        branchOrder().forEach { branch ->
+                        SkillTreeCatalog.BRANCH_ORDER.forEach { branch ->
                             val active = activeBranchChip == branch
                             val accent = branchAccentColor(branch)
                             Row(
@@ -483,81 +454,109 @@ fun SkillTreeScreen(
                 }
             }
 
-            // Main Body: Interactive Tree Canvas OR Accessible Branch-Grouped List
-            AnimatedContent(
-                targetState = viewMode,
-                label = "aspectViewMode",
+            // Main Body: Responsive Single-Pane (COMPACT) OR Split-Pane with persistent Inspector (EXPANDED >= 600dp)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
-                    .walkthroughTarget("aspect_canvas", cornerRadius = 16.dp, padding = 4.dp),
-            ) { mode ->
-                when (mode) {
-                    AspectViewMode.TREE -> {
-                        AspectTreeCanvas(
-                            nodes = nodes,
-                            nodesById = nodesById,
-                            unlockedIds = unlockedIds,
-                            availablePoints = state.skillPoints,
-                            tone = tone,
-                            selectedNodeId = selectedNodeId,
-                            pendingFocusNodeId = pendingFocusNodeId,
-                            bottomClearance = bottomPadding.calculateBottomPadding() + 14.dp,
-                            onFocusConsumed = { pendingFocusNodeId = null },
-                            onSelectNode = { node ->
-                                selectedNodeId = node.id
-                                activeBranchChip = node.branch
-                                inspectingNodeId = node.id
-                            },
-                        )
+                    .weight(1f),
+            ) {
+                AnimatedContent(
+                    targetState = viewMode,
+                    label = "aspectViewMode",
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .walkthroughTarget("aspect_canvas", cornerRadius = 16.dp, padding = 4.dp),
+                ) { mode ->
+                    when (mode) {
+                        AspectViewMode.TREE -> {
+                            AspectTreeCanvas(
+                                nodes = nodes,
+                                nodesById = nodesById,
+                                unlockedIds = unlockedIds,
+                                highlightedNodeIds = highlightedNodeIds,
+                                availablePoints = state.skillPoints,
+                                tone = tone,
+                                reduceMotion = reduceMotion,
+                                selectedNodeId = selectedNodeId,
+                                pendingFocusNodeId = pendingFocusNodeId,
+                                bottomClearance = bottomPadding.calculateBottomPadding() + 14.dp,
+                                onFocusConsumed = { pendingFocusNodeId = null },
+                                onSelectNode = { node ->
+                                    selectedNodeId = node.id
+                                    activeBranchChip = node.branch
+                                    if (!isExpandedPane) inspectingNodeId = node.id
+                                },
+                            )
+                        }
+                        AspectViewMode.LIST -> {
+                            AspectListMode(
+                                nodes = nodes,
+                                nodesById = nodesById,
+                                unlockedIds = unlockedIds,
+                                availablePoints = state.skillPoints,
+                                tone = tone,
+                                selectedNodeId = selectedNodeId,
+                                horizontalPadding = metrics.horizontalPadding,
+                                bottomClearance = bottomPadding.calculateBottomPadding() + 24.dp,
+                                onSelectNode = { node ->
+                                    selectedNodeId = node.id
+                                    activeBranchChip = node.branch
+                                    if (!isExpandedPane) inspectingNodeId = node.id
+                                },
+                            )
+                        }
                     }
-                    AspectViewMode.LIST -> {
-                        AspectListMode(
-                            nodes = nodes,
-                            nodesById = nodesById,
-                            unlockedIds = unlockedIds,
-                            availablePoints = state.skillPoints,
-                            tone = tone,
-                            selectedNodeId = selectedNodeId,
-                            horizontalPadding = metrics.horizontalPadding,
-                            bottomClearance = bottomPadding.calculateBottomPadding() + 24.dp,
-                            onSelectNode = { node ->
-                                selectedNodeId = node.id
-                                activeBranchChip = node.branch
-                                inspectingNodeId = node.id
-                            },
-                        )
-                    }
+                }
+
+                if (isExpandedPane && selectedNode != null) {
+                    AspectNodeInspectorPane(
+                        node = selectedNode,
+                        allNodes = nodes,
+                        nodesById = nodesById,
+                        unlockedIds = unlockedIds,
+                        availablePoints = state.skillPoints,
+                        tone = tone,
+                        reduceMotion = reduceMotion,
+                        bottomClearance = bottomPadding.calculateBottomPadding() + 20.dp,
+                        onJumpToNode = { targetId ->
+                            val target = nodesById[targetId] ?: return@AspectNodeInspectorPane
+                            selectedNodeId = target.id
+                            activeBranchChip = target.branch
+                            if (viewMode == AspectViewMode.TREE) pendingFocusNodeId = target.id
+                        },
+                        onUnlock = { nodeId -> viewModel.unlockSkillNode(nodeId) },
+                        modifier = Modifier
+                            .width(inspectorWidth)
+                            .padding(end = metrics.horizontalPadding, bottom = 8.dp),
+                    )
                 }
             }
         }
+
+        // COMPACT anchored bottom sheet inspector (BackHandler dismissible)
+        if (!isExpandedPane && inspectingNode != null) {
+            AspectNodeInspectorSheet(
+                node = inspectingNode,
+                allNodes = nodes,
+                nodesById = nodesById,
+                unlockedIds = unlockedIds,
+                availablePoints = state.skillPoints,
+                tone = tone,
+                reduceMotion = reduceMotion,
+                onJumpToNode = { targetId ->
+                    val target = nodesById[targetId] ?: return@AspectNodeInspectorSheet
+                    selectedNodeId = target.id
+                    activeBranchChip = target.branch
+                    inspectingNodeId = target.id
+                    if (viewMode == AspectViewMode.TREE) pendingFocusNodeId = target.id
+                },
+                onUnlock = { nodeId -> viewModel.unlockSkillNode(nodeId) },
+                onDismiss = { inspectingNodeId = null },
+            )
+        }
     }
 
-    // Shared Tap-to-Inspect Bottom Sheet
-    if (inspectingNode != null) {
-        AspectNodeInspectorSheet(
-            node = inspectingNode,
-            nodesById = nodesById,
-            unlockedIds = unlockedIds,
-            availablePoints = state.skillPoints,
-            tone = tone,
-            onJumpToPrerequisite = { prereqId ->
-                val target = nodesById[prereqId] ?: return@AspectNodeInspectorSheet
-                selectedNodeId = target.id
-                activeBranchChip = target.branch
-                inspectingNodeId = target.id
-                if (viewMode == AspectViewMode.TREE) {
-                    pendingFocusNodeId = target.id
-                }
-            },
-            onUnlock = {
-                viewModel.unlockSkillNode(inspectingNode.id)
-            },
-            onDismiss = { inspectingNodeId = null },
-        )
-    }
-
-    // Reset Confirmation Dialog
     if (showResetConfirm) {
         AlertDialog(
             onDismissRequest = { showResetConfirm = false },
@@ -600,8 +599,10 @@ private fun AspectTreeCanvas(
     nodes: List<SkillTreeNode>,
     nodesById: Map<String, SkillTreeNode>,
     unlockedIds: Set<String>,
+    highlightedNodeIds: Set<String>,
     availablePoints: Int,
     tone: ThemeTone,
+    reduceMotion: Boolean,
     selectedNodeId: String,
     pendingFocusNodeId: String?,
     bottomClearance: Dp,
@@ -609,8 +610,14 @@ private fun AspectTreeCanvas(
     onSelectNode: (SkillTreeNode) -> Unit,
 ) {
     val semantics = HabitatTheme.colors
+    val isDark = semantics.canvas.luminance() < 0.5f
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+
+    // Cached drawing primitives — zero per-frame allocations inside Canvas onDraw
+    val ringDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 10f)) }
+    val lockedDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 8f)) }
+    val reusablePath = remember { Path() }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -651,21 +658,25 @@ private fun AspectTreeCanvas(
             val cxPx = with(density) { cxDp.toPx() }
             val cyPx = with(density) { cyDp.toPx() }
             val nextZoom = (targetZoom ?: scaleAnim.value.coerceAtLeast(0.86f)).coerceIn(MIN_ZOOM, MAX_ZOOM)
-            val rawX = (worldWidthPx * 0.5f - cxPx) * nextZoom
-            val rawY = (worldHeightPx * 0.5f - cyPx) * nextZoom
-            val clamped = clampedPan(rawX, rawY, nextZoom)
+            val clamped = clampedPan(
+                (worldWidthPx * 0.5f - cxPx) * nextZoom,
+                (worldHeightPx * 0.5f - cyPx) * nextZoom,
+                nextZoom,
+            )
             scope.launch {
-                launch { scaleAnim.animateTo(nextZoom, tween(340, easing = FastOutSlowInEasing)) }
-                launch { panXAnim.animateTo(clamped.x, tween(340, easing = FastOutSlowInEasing)) }
-                launch { panYAnim.animateTo(clamped.y, tween(340, easing = FastOutSlowInEasing)) }
+                val dur = if (reduceMotion) 0 else 320
+                launch { scaleAnim.animateTo(nextZoom, tween(dur, easing = FastOutSlowInEasing)) }
+                launch { panXAnim.animateTo(clamped.x, tween(dur, easing = FastOutSlowInEasing)) }
+                launch { panYAnim.animateTo(clamped.y, tween(dur, easing = FastOutSlowInEasing)) }
             }
         }
 
         fun fitWorld() {
             scope.launch {
-                launch { scaleAnim.animateTo(fitZoom, tween(320, easing = FastOutSlowInEasing)) }
-                launch { panXAnim.animateTo(0f, tween(320, easing = FastOutSlowInEasing)) }
-                launch { panYAnim.animateTo(0f, tween(320, easing = FastOutSlowInEasing)) }
+                val dur = if (reduceMotion) 0 else 300
+                launch { scaleAnim.animateTo(fitZoom, tween(dur, easing = FastOutSlowInEasing)) }
+                launch { panXAnim.animateTo(0f, tween(dur, easing = FastOutSlowInEasing)) }
+                launch { panYAnim.animateTo(0f, tween(dur, easing = FastOutSlowInEasing)) }
             }
         }
 
@@ -673,9 +684,10 @@ private fun AspectTreeCanvas(
             val nextZoom = (scaleAnim.value * factor).coerceIn(MIN_ZOOM, MAX_ZOOM)
             val clamped = clampedPan(panXAnim.value, panYAnim.value, nextZoom)
             scope.launch {
-                launch { scaleAnim.animateTo(nextZoom, tween(180)) }
-                launch { panXAnim.animateTo(clamped.x, tween(180)) }
-                launch { panYAnim.animateTo(clamped.y, tween(180)) }
+                val dur = if (reduceMotion) 0 else 180
+                launch { scaleAnim.animateTo(nextZoom, tween(dur)) }
+                launch { panXAnim.animateTo(clamped.x, tween(dur)) }
+                launch { panYAnim.animateTo(clamped.y, tween(dur)) }
             }
         }
 
@@ -688,13 +700,12 @@ private fun AspectTreeCanvas(
 
         val currentZoom = scaleAnim.value
         val showDetailedLod = currentZoom >= LOD_DETAIL_THRESHOLD
-
         val primaryColor = MaterialTheme.colorScheme.primary
         val positiveColor = semantics.positive
         val warningColor = semantics.warning
         val subtleBorder = semantics.subtleBorder
+        val selectedAccent = nodesById[selectedNodeId]?.let { branchAccentColor(it.branch) } ?: primaryColor
 
-        // Interactive pan & pinch viewport
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -711,7 +722,6 @@ private fun AspectTreeCanvas(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            // Transformed virtual world container (unbounded so Compose never clamps 1620x1320dp to viewport)
             Box(
                 modifier = Modifier
                     .wrapContentSize(align = Alignment.Center, unbounded = true)
@@ -723,21 +733,48 @@ private fun AspectTreeCanvas(
                         translationY = panYAnim.value
                     },
             ) {
-                // Layer 1: Subtle radial constellation guide rings + curved Bezier connectors BEHIND nodes
+                // Layer 1: Blueprint grid (PAPER) / Constellation stars (Abyssal) + Rings + 4-state DAG Edges
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                    if (isDark) {
+                        val starColor = Color.White.copy(alpha = 0.14f)
+                        CONSTELLATION_STARS.forEachIndexed { idx, pt ->
+                            drawCircle(
+                                color = starColor,
+                                radius = if (idx % 3 == 0) 2.2.dp.toPx() else 1.2.dp.toPx(),
+                                center = Offset(pt.x * size.width, pt.y * size.height),
+                            )
+                        }
+                    } else {
+                        val gridColor = subtleBorder.copy(alpha = 0.30f)
+                        val step = 90.dp.toPx()
+                        var x = step
+                        while (x < size.width) {
+                            drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 0.75.dp.toPx())
+                            x += step
+                        }
+                        var y = step
+                        while (y < size.height) {
+                            drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 0.75.dp.toPx())
+                            y += step
+                        }
+                    }
+
+                    // Concentric guide rings
                     listOf(220.dp, 390.dp, 560.dp).forEach { ringRadius ->
                         drawCircle(
-                            color = subtleBorder.copy(alpha = 0.65f),
+                            color = subtleBorder.copy(alpha = if (isDark) 0.50f else 0.70f),
                             radius = ringRadius.toPx(),
                             center = center,
-                            style = Stroke(
-                                width = 1.4.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 10f)),
-                            ),
+                            style = Stroke(width = 1.25.dp.toPx(), pathEffect = ringDashEffect),
                         )
                     }
 
+                    // Cardinal axis hairline guides
+                    drawLine(subtleBorder.copy(alpha = 0.32f), Offset(center.x, 90.dp.toPx()), Offset(center.x, size.height - 90.dp.toPx()), 1.dp.toPx())
+                    drawLine(subtleBorder.copy(alpha = 0.32f), Offset(90.dp.toPx(), center.y), Offset(size.width - 90.dp.toPx(), center.y), 1.dp.toPx())
+
+                    // 4-state DAG edges: LOCKED, AVAILABLE, UNLOCKED, HIGHLIGHTED
                     nodes.forEach { targetNode ->
                         val (txDp, tyDp) = worldCenterDpForNode(targetNode)
                         val end = Offset(txDp.toPx(), tyDp.toPx())
@@ -748,64 +785,90 @@ private fun AspectTreeCanvas(
 
                             val bothUnlocked = sourceNode.unlocked && targetNode.unlocked
                             val availableEdge = sourceNode.unlocked && !targetNode.unlocked
+                            val isChainHighlighted = sourceNode.id in highlightedNodeIds &&
+                                targetNode.id in highlightedNodeIds &&
+                                selectedNodeId != "r_core"
+
                             val lineColor = when {
-                                bothUnlocked -> positiveColor.copy(alpha = 0.92f)
+                                isChainHighlighted -> selectedAccent.copy(alpha = 0.96f)
+                                bothUnlocked -> positiveColor.copy(alpha = 0.90f)
                                 availableEdge -> primaryColor.copy(alpha = 0.85f)
-                                else -> subtleBorder.copy(alpha = 0.82f)
+                                else -> subtleBorder.copy(alpha = if (isDark) 0.65f else 0.85f)
                             }
                             val strokeWidth = when {
-                                bothUnlocked -> 3.2.dp.toPx()
+                                isChainHighlighted -> 3.8.dp.toPx()
+                                bothUnlocked -> 3.1.dp.toPx()
                                 availableEdge -> 2.3.dp.toPx()
-                                else -> 1.7.dp.toPx()
+                                else -> 1.6.dp.toPx()
                             }
 
-                            val mid = Offset((start.x + end.x) * 0.5f, (start.y + end.y) * 0.5f)
+                            val midX = (start.x + end.x) * 0.5f
+                            val midY = (start.y + end.y) * 0.5f
                             val isBridge = targetNode.ring == 4
-                            val ctrl = if (isBridge) {
-                                Offset(
-                                    mid.x + (center.x - mid.x) * 0.22f,
-                                    mid.y + (center.y - mid.y) * 0.22f,
-                                )
-                            } else {
-                                Offset(mid.x, mid.y)
-                            }
+                            val ctrlX = if (isBridge) midX + (center.x - midX) * 0.24f else midX
+                            val ctrlY = if (isBridge) midY + (center.y - midY) * 0.24f else midY
 
-                            val path = Path().apply {
-                                moveTo(start.x, start.y)
-                                quadraticTo(ctrl.x, ctrl.y, end.x, end.y)
-                            }
+                            reusablePath.reset()
+                            reusablePath.moveTo(start.x, start.y)
+                            reusablePath.quadraticTo(ctrlX, ctrlY, end.x, end.y)
 
-                            if (bothUnlocked) {
+                            if (bothUnlocked || isChainHighlighted) {
                                 drawPath(
-                                    path = path,
-                                    color = lineColor.copy(alpha = 0.20f),
-                                    style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round),
+                                    path = reusablePath,
+                                    color = lineColor.copy(alpha = if (isDark) 0.26f else 0.16f),
+                                    style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round),
                                 )
                             }
                             drawPath(
-                                path = path,
+                                path = reusablePath,
                                 color = lineColor,
                                 style = Stroke(
                                     width = strokeWidth,
                                     cap = StrokeCap.Round,
-                                    pathEffect = if (!bothUnlocked && !availableEdge) {
-                                        PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
-                                    } else {
-                                        null
-                                    },
+                                    pathEffect = if (!bothUnlocked && !availableEdge && !isChainHighlighted) lockedDashEffect else null,
                                 ),
                             )
                         }
                     }
                 }
 
-                // Layer 2: Positioned Node Cards (strictly above connectors)
+                // Layer 2: Cardinal Branch Axis Header Labels on canvas
+                BRANCH_AXIS_ANCHORS.forEach { anchor ->
+                    val bAccent = branchAccentColor(anchor.branch)
+                    val offsetX = with(density) { (anchor.centerX.toPx() - 72.dp.toPx()).roundToInt() }
+                    val offsetY = with(density) { (anchor.centerY.toPx() - 14.dp.toPx()).roundToInt() }
+                    Box(
+                        modifier = Modifier
+                            .offset { IntOffset(offsetX, offsetY) }
+                            .width(144.dp)
+                            .clip(RoundedCornerShape(HabitatTokens.pillCorner))
+                            .background(semantics.cardElevated.copy(alpha = 0.86f))
+                            .border(0.75.dp, bAccent.copy(alpha = 0.48f), RoundedCornerShape(HabitatTokens.pillCorner))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = branchLabel(anchor.branch, tone).uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = HabitatMono,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp,
+                                fontSize = 10.sp,
+                            ),
+                            color = bAccent,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                // Layer 3: Positioned Node Cards with distinct tier shapes & unlock ring-burst
                 nodes.forEach { node ->
                     val (cxDp, cyDp) = worldCenterDpForNode(node)
                     val offsetX = with(density) { (cxDp.toPx() - cardWidthPx * 0.5f).roundToInt() }
                     val offsetY = with(density) { (cyDp.toPx() - cardHeightPx * 0.5f).roundToInt() }
                     val visualState = resolveNodeVisualState(node, unlockedIds, availablePoints)
                     val selected = node.id == selectedNodeId
+                    val inHighlightChain = selectedNodeId != "r_core" && node.id in highlightedNodeIds
                     val accent = branchAccentColor(node.branch)
 
                     AspectNodeCard(
@@ -813,8 +876,10 @@ private fun AspectTreeCanvas(
                         tone = tone,
                         visualState = visualState,
                         selected = selected,
+                        inHighlightChain = inHighlightChain,
                         accent = accent,
                         detailed = showDetailedLod,
+                        reduceMotion = reduceMotion,
                         warningColor = warningColor,
                         onClick = { onSelectNode(node) },
                         modifier = Modifier
@@ -826,7 +891,7 @@ private fun AspectTreeCanvas(
             }
         }
 
-        // Top-start Zoom Scale Readout Chip (non-blocking)
+        // Top-start Zoom Scale Readout Chip
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -846,7 +911,7 @@ private fun AspectTreeCanvas(
             )
         }
 
-        // Bottom-end Floating Zoom / Fit / Center Cluster strictly clear of Bottom Dock
+        // Bottom-end Floating Zoom / Fit / Center Cluster
         Surface(
             shape = RoundedCornerShape(HabitatTokens.cardCorner),
             color = semantics.cardElevated.copy(alpha = 0.94f),
@@ -897,52 +962,168 @@ private fun AspectNodeCard(
     tone: ThemeTone,
     visualState: NodeVisualState,
     selected: Boolean,
+    inHighlightChain: Boolean,
     accent: Color,
     detailed: Boolean,
+    reduceMotion: Boolean,
     warningColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val semantics = HabitatTheme.colors
     val primary = MaterialTheme.colorScheme.primary
-    val shape = RoundedCornerShape(14.dp)
+    val shape = tierShapeForRing(node.ring)
+
+    // Subtle unlock ring-burst feedback when a node transitions from locked -> unlocked
+    var previouslyUnlocked by remember(node.id) { mutableStateOf(node.unlocked) }
+    val burstProgress = remember(node.id) { Animatable(1f) }
+    LaunchedEffect(node.unlocked) {
+        if (node.unlocked && !previouslyUnlocked && !reduceMotion) {
+            burstProgress.snapTo(0f)
+            burstProgress.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+        }
+        previouslyUnlocked = node.unlocked
+    }
 
     val bgColor = when (visualState) {
         NodeVisualState.UNLOCKED -> accent.copy(alpha = 0.22f)
         NodeVisualState.AVAILABLE -> semantics.cardElevated
         NodeVisualState.NEEDS_POINTS -> semantics.cardSolid
-        NodeVisualState.LOCKED -> semantics.cardSolid.copy(alpha = 0.88f)
+        NodeVisualState.LOCKED -> semantics.cardSolid.copy(alpha = 0.90f)
     }
     val borderColor = when {
         selected -> primary
+        inHighlightChain -> accent.copy(alpha = 0.88f)
         visualState == NodeVisualState.UNLOCKED -> accent
         visualState == NodeVisualState.AVAILABLE -> primary.copy(alpha = 0.90f)
         visualState == NodeVisualState.NEEDS_POINTS -> warningColor.copy(alpha = 0.78f)
-        else -> semantics.subtleBorder.copy(alpha = 0.78f)
+        else -> semantics.subtleBorder.copy(alpha = 0.82f)
     }
-    val borderWidth = if (selected || visualState == NodeVisualState.UNLOCKED) 2.dp else 1.dp
-    val titleColor = when (visualState) {
-        NodeVisualState.LOCKED -> semantics.mutedCaption
-        else -> MaterialTheme.colorScheme.onSurface
+    val borderWidth = when {
+        selected -> 2.4.dp
+        node.ring == 0 || node.ring == 4 || visualState == NodeVisualState.UNLOCKED -> 2.dp
+        inHighlightChain -> 1.6.dp
+        else -> 1.dp
     }
+    val titleColor = if (visualState == NodeVisualState.LOCKED) semantics.mutedCaption else MaterialTheme.colorScheme.onSurface
 
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(bgColor, shape)
-            .border(borderWidth, borderColor, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-    ) {
-        if (detailed) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+    Box(modifier = modifier) {
+        // Double-bordered inner halo for Ring 0 Starter and Ring 4 Apex Bridge relics
+        if (node.ring == 0 || node.ring == 4) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(3.dp)
+                    .border(0.75.dp, borderColor.copy(alpha = 0.42f), shape),
+            )
+        }
+
+        // Unlock burst halo (runs only on transition to unlocked)
+        if (burstProgress.value < 1f) {
+            val scale = 1f + burstProgress.value * 0.24f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = (1f - burstProgress.value) * 0.72f
+                    }
+                    .border(2.5.dp, accent, shape),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(if (visualState == NodeVisualState.LOCKED && !inHighlightChain && !selected) 0.88f else 1f)
+                .clip(shape)
+                .background(bgColor, shape)
+                .border(borderWidth, borderColor, shape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            if (detailed) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = when (visualState) {
+                                NodeVisualState.UNLOCKED -> Icons.Rounded.CheckCircle
+                                NodeVisualState.LOCKED -> Icons.Rounded.Lock
+                                else -> branchIcon(node.branch)
+                            },
+                            contentDescription = null,
+                            tint = when (visualState) {
+                                NodeVisualState.UNLOCKED -> accent
+                                NodeVisualState.AVAILABLE -> primary
+                                NodeVisualState.NEEDS_POINTS -> warningColor
+                                NodeVisualState.LOCKED -> semantics.mutedCaption.copy(alpha = 0.7f)
+                            },
+                            modifier = Modifier.size(14.dp),
+                        )
+                        val badge = when {
+                            node.unlocked -> "ATTUNED"
+                            node.ring == 4 -> "APEX·${node.costPoints}PT"
+                            node.ring == 3 -> "KEY·${node.costPoints}PT"
+                            else -> "${node.costPoints} PT"
+                        }
+                        Text(
+                            text = badge,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = HabitatMono,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = when (visualState) {
+                                NodeVisualState.UNLOCKED -> accent
+                                NodeVisualState.AVAILABLE -> primary
+                                NodeVisualState.NEEDS_POINTS -> warningColor
+                                NodeVisualState.LOCKED -> semantics.mutedCaption
+                            },
+                            maxLines = 1,
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = nodeDisplayName(node, tone),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 14.sp,
+                            ),
+                            color = titleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = node.effectLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                            ),
+                            color = if (visualState == NodeVisualState.LOCKED) {
+                                semantics.mutedCaption.copy(alpha = 0.72f)
+                            } else {
+                                semantics.mutedCaption
+                            },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            } else {
+                // Semantic zoom-out LOD: crisp emblem + short label + status indicator
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
                         imageVector = when (visualState) {
@@ -950,481 +1131,25 @@ private fun AspectNodeCard(
                             NodeVisualState.LOCKED -> Icons.Rounded.Lock
                             else -> branchIcon(node.branch)
                         },
-                        contentDescription = null,
-                        tint = when (visualState) {
-                            NodeVisualState.UNLOCKED -> accent
-                            NodeVisualState.AVAILABLE -> primary
-                            NodeVisualState.NEEDS_POINTS -> warningColor
-                            NodeVisualState.LOCKED -> semantics.mutedCaption.copy(alpha = 0.65f)
-                        },
-                        modifier = Modifier.size(14.dp),
+                        contentDescription = nodeDisplayName(node, tone),
+                        tint = if (visualState == NodeVisualState.LOCKED) semantics.mutedCaption else accent,
+                        modifier = Modifier.size(22.dp),
                     )
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = if (node.unlocked) "ATTUNED" else "${node.costPoints} PT",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = HabitatMono,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = when (visualState) {
-                            NodeVisualState.UNLOCKED -> accent
-                            NodeVisualState.AVAILABLE -> primary
-                            NodeVisualState.NEEDS_POINTS -> warningColor
-                            NodeVisualState.LOCKED -> semantics.mutedCaption
-                        },
-                        maxLines = 1,
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        text = nodeDisplayName(node, tone),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = 14.sp,
-                        ),
+                        text = nodeDisplayName(node, tone).substringBefore(" "),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = titleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
                     )
                     Text(
-                        text = node.effectLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
-                        ),
-                        color = if (visualState == NodeVisualState.LOCKED) {
-                            semantics.mutedCaption.copy(alpha = 0.7f)
-                        } else {
-                            semantics.mutedCaption
-                        },
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        text = if (node.unlocked) "✓" else "${node.costPoints}pt",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono),
+                        color = if (node.unlocked) accent else semantics.mutedCaption,
                     )
                 }
-            }
-        } else {
-            // Semantic zoom-out LOD: crisp emblem + short label + status dot
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    imageVector = when (visualState) {
-                        NodeVisualState.UNLOCKED -> Icons.Rounded.CheckCircle
-                        NodeVisualState.LOCKED -> Icons.Rounded.Lock
-                        else -> branchIcon(node.branch)
-                    },
-                    contentDescription = nodeDisplayName(node, tone),
-                    tint = if (visualState == NodeVisualState.LOCKED) semantics.mutedCaption else accent,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = nodeDisplayName(node, tone).substringBefore(" "),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = titleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = if (node.unlocked) "✓" else "${node.costPoints}pt",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono),
-                    color = if (node.unlocked) accent else semantics.mutedCaption,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AspectListMode(
-    nodes: List<SkillTreeNode>,
-    nodesById: Map<String, SkillTreeNode>,
-    unlockedIds: Set<String>,
-    availablePoints: Int,
-    tone: ThemeTone,
-    selectedNodeId: String,
-    horizontalPadding: Dp,
-    bottomClearance: Dp,
-    onSelectNode: (SkillTreeNode) -> Unit,
-) {
-    val semantics = HabitatTheme.colors
-    val grouped = remember(nodes) {
-        branchOrder().mapNotNull { branch ->
-            val list = nodes.filter { it.branch == branch }
-            if (list.isEmpty()) null else branch to list.sortedBy { it.ring }
-        }
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = horizontalPadding,
-            end = horizontalPadding,
-            top = 6.dp,
-            bottom = bottomClearance,
-        ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        grouped.forEach { (branch, branchNodes) ->
-            item(key = "hdr_$branch") {
-                val accent = branchAccentColor(branch)
-                val branchUnlocked = branchNodes.count { it.unlocked }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp, bottom = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = branchIcon(branch),
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = branchLabel(branch, tone).uppercase(),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = HabitatMono,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.1.sp,
-                        ),
-                        color = accent,
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text(
-                        text = "$branchUnlocked/${branchNodes.size}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = HabitatMono,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = semantics.mutedCaption,
-                    )
-                }
-            }
-            items(
-                items = branchNodes,
-                key = { it.id },
-                contentType = { "skill_node" },
-            ) { node ->
-                val visualState = resolveNodeVisualState(node, unlockedIds, availablePoints)
-                val accent = branchAccentColor(node.branch)
-                val selected = node.id == selectedNodeId
-                HabitatSurfaceCard(
-                    elevated = selected || visualState == NodeVisualState.AVAILABLE,
-                    borderTint = when {
-                        selected -> MaterialTheme.colorScheme.primary
-                        visualState == NodeVisualState.UNLOCKED -> accent.copy(alpha = 0.65f)
-                        visualState == NodeVisualState.AVAILABLE -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                        else -> null
-                    },
-                    contentPadding = PaddingValues(14.dp),
-                    onClick = { onSelectNode(node) },
-                    modifier = Modifier.testTag("aspect_list_node_${node.id}"),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when (visualState) {
-                                        NodeVisualState.UNLOCKED -> accent.copy(alpha = 0.2f)
-                                        NodeVisualState.AVAILABLE -> MaterialTheme.colorScheme.primaryContainer
-                                        else -> semantics.cardHighest
-                                    },
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = when (visualState) {
-                                    NodeVisualState.UNLOCKED -> Icons.Rounded.CheckCircle
-                                    NodeVisualState.LOCKED -> Icons.Rounded.Lock
-                                    else -> branchIcon(node.branch)
-                                },
-                                contentDescription = null,
-                                tint = when (visualState) {
-                                    NodeVisualState.UNLOCKED -> accent
-                                    NodeVisualState.AVAILABLE -> MaterialTheme.colorScheme.onPrimaryContainer
-                                    else -> semantics.mutedCaption
-                                },
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = nodeDisplayName(node, tone),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = node.effectLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = semantics.mutedCaption,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (node.requiresIds.isNotEmpty() && !node.unlocked) {
-                                val reqNames = node.requiresIds.mapNotNull { id ->
-                                    nodesById[id]?.let { nodeDisplayName(it, tone) }
-                                }.joinToString(" + ")
-                                Text(
-                                    text = "Requires: $reqNames",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = semantics.mutedCaption.copy(alpha = 0.8f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        val statusLabel = when (visualState) {
-                            NodeVisualState.UNLOCKED -> "Owned"
-                            NodeVisualState.AVAILABLE -> "${node.costPoints} Pt"
-                            NodeVisualState.NEEDS_POINTS -> "${node.costPoints} Pt"
-                            NodeVisualState.LOCKED -> "Locked"
-                        }
-                        val statusColor = when (visualState) {
-                            NodeVisualState.UNLOCKED -> accent
-                            NodeVisualState.AVAILABLE -> MaterialTheme.colorScheme.primary
-                            NodeVisualState.NEEDS_POINTS -> semantics.warning
-                            NodeVisualState.LOCKED -> semantics.mutedCaption
-                        }
-                        Text(
-                            text = statusLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = HabitatMono,
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = statusColor,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AspectNodeInspectorSheet(
-    node: SkillTreeNode,
-    nodesById: Map<String, SkillTreeNode>,
-    unlockedIds: Set<String>,
-    availablePoints: Int,
-    tone: ThemeTone,
-    onJumpToPrerequisite: (String) -> Unit,
-    onUnlock: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val semantics = HabitatTheme.colors
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val visualState = resolveNodeVisualState(node, unlockedIds, availablePoints)
-    val accent = branchAccentColor(node.branch)
-    val synergyRite = remember(node.id) { RiteCatalog.synergyRiteForNode(node.id) }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = semantics.sheetContainer,
-        shape = LocalFrameConfig.current.sheetShape(),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = semantics.mutedCaption.copy(alpha = 0.45f)) },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = branchIcon(node.branch),
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${branchLabel(node.branch, tone).uppercase()} · RING ${node.ring}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = HabitatMono,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = accent,
-                    )
-                    Text(
-                        text = nodeDisplayName(node, tone),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close inspector")
-                }
-            }
-
-            EngravedHairlineDivider(color = accent)
-
-            Text(
-                text = nodeDisplayFlavor(node, tone),
-                style = MaterialTheme.typography.bodyMedium,
-                color = semantics.mutedCaption,
-            )
-
-            // Effect readout
-            HabitatSurfaceCard(
-                elevated = false,
-                borderTint = accent.copy(alpha = 0.4f),
-                contentPadding = PaddingValues(14.dp),
-            ) {
-                Text(
-                    text = "EFFECT",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono, fontWeight = FontWeight.Bold),
-                    color = accent,
-                )
-                Text(
-                    text = node.effectLabel,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (synergyRite != null) {
-                    Text(
-                        text = "Rite Synergy: ${RiteCatalog.displayName(synergyRite, tone)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-
-            // Clickable Prerequisites
-            if (node.requiresIds.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "PREREQUISITES (TAP TO INSPECT)",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono, fontWeight = FontWeight.Bold),
-                        color = semantics.mutedCaption,
-                    )
-                    node.requiresIds.forEach { reqId ->
-                        val reqNode = nodesById[reqId]
-                        if (reqNode != null) {
-                            val reqDone = reqNode.id in unlockedIds
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(HabitatTokens.controlCorner))
-                                    .background(if (reqDone) semantics.positiveContainer.copy(alpha = 0.4f) else semantics.cardSolid)
-                                    .border(
-                                        0.75.dp,
-                                        if (reqDone) semantics.positive.copy(alpha = 0.55f) else semantics.subtleBorder,
-                                        RoundedCornerShape(HabitatTokens.controlCorner),
-                                    )
-                                    .clickable { onJumpToPrerequisite(reqNode.id) }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (reqDone) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
-                                    contentDescription = null,
-                                    tint = if (reqDone) semantics.positive else semantics.warning,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = nodeDisplayName(reqNode, tone),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = reqNode.effectLabel,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = semantics.mutedCaption,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Text(
-                                    text = "View →",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Cost vs Balance readout + Unlock CTA
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Cost: ${node.costPoints} Pt",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = HabitatMono,
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "Balance: $availablePoints Pt",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = HabitatMono,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = if (availablePoints >= node.costPoints) semantics.positive else semantics.warning,
-                )
-            }
-
-            val buttonText = when (visualState) {
-                NodeVisualState.UNLOCKED -> "Already Attuned"
-                NodeVisualState.AVAILABLE -> "Unlock Aspect (${node.costPoints} Pt)"
-                NodeVisualState.NEEDS_POINTS -> "Need ${node.costPoints - availablePoints} More Pt"
-                NodeVisualState.LOCKED -> "Unlock Prerequisites First"
-            }
-
-            HabitatPillButton(
-                onClick = onUnlock,
-                enabled = visualState == NodeVisualState.AVAILABLE,
-                minHeight = HabitatTokens.minTouchTarget,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("aspect_unlock_button"),
-            ) {
-                Text(buttonText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

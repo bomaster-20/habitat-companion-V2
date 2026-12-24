@@ -101,6 +101,16 @@ class HabitatCompanionApp : Application() {
         super.onCreate()
         appContainer.initialize()
     }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        com.habitat.companion.feature.rpg.EngravingBitmapCache.trimMemory(level)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        com.habitat.companion.feature.rpg.EngravingBitmapCache.clearAll()
+    }
 }
 
 /**
@@ -323,6 +333,9 @@ class AppContainer(private val app: HabitatCompanionApp) {
     val appearanceStore: AppearanceStore by lazy { AppearanceStore(app) }
     val styleStore: com.habitat.companion.core.database.HabitatStyleStore by lazy {
         com.habitat.companion.core.database.HabitatStyleStore(app)
+    }
+    val layoutOrderStore: com.habitat.companion.feature.settings.LayoutOrderStore by lazy {
+        com.habitat.companion.feature.settings.LayoutOrderStore(app)
     }
     val prettyJson: Json by lazy { Json { prettyPrint = true } }
     val appIconSwitcher: AndroidAppIconSwitcher by lazy { AndroidAppIconSwitcher(app) }

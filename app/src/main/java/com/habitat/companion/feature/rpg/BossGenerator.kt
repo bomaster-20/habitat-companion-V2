@@ -114,10 +114,11 @@ object BossGenerator {
         val seed = computeEncounterSeed(cycleYear, cycleWeek, entry.index)
         val rng = Random(seed)
 
-        val baseScale = 360f + safeLevel * 85f + safeAvg * 3.5f + calendarDailyBonus
+        val baseScale = (entry.bossId.baseHp * 0.65f) + 180f + safeLevel * 55f + safeAvg * 2.8f + calendarDailyBonus
         val maxHp = roundTo50(baseScale * difficulty.mult * entry.archetypeHpMult)
 
-        val rewardScale = (maxHp / 4.2f) * if (difficulty == BossDifficulty.NIGHTMARE) 1.25f else 1f
+        val rewardScale = maxOf(entry.bossId.rewardGold.toFloat(), maxHp / 4.2f) *
+            if (difficulty == BossDifficulty.NIGHTMARE) 1.25f else 1f
         val bonusChestGold = (rewardScale / 10f).roundToInt().coerceAtLeast(8) * 10
         val bonusChestXp = ((maxHp * 0.22f) / 10f).roundToInt().coerceAtLeast(10) * 10
 

@@ -382,6 +382,13 @@ data class SyncedAppearanceState(
     val ambientParallaxEnabled: Boolean = false,
     val challengesAndBossesEnabled: Boolean = false,
     val hapticsEnabled: Boolean = true,
+    val bumTimeShowArt: Boolean = true,
+    val showBossCardOnHome: Boolean = false,
+    val motionCalibration: String = "EXPRESSIVE",
+    val bounceIntensity: Float = 0.72f,
+    val shapeMorphAmount: Float = 0.72f,
+    val colorVibrancy: Float = 0.70f,
+    val cornerRoundness: Float = 0.65f,
     val version: SyncVersion = SyncVersion(),
 )
 

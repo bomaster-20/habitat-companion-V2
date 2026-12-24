@@ -2,13 +2,12 @@ package com.habitat.companion.feature.rpg
 
 import androidx.compose.runtime.Immutable
 import com.habitat.companion.ui.state.BossCatalog
-import com.habitat.companion.ui.state.BossFamily
 import com.habitat.companion.ui.state.BossId
 import com.habitat.companion.ui.state.ThemeTone
 
 /**
- * 5 Named Rites bridging the Triad: BOSS <-> RADIAL SKILL/ASPECT TREE <-> RITES.
- * Arming a Rite configures loadout/focus rules, agitates the active boss (creak-flinch + audio),
+ * 5 Named Rites bridging the Triad: BOSS <-> ASPECT TREE <-> RITES.
+ * Arming a Rite configures focus rules, agitates the active boss,
  * grants +25% bonus DMG when matching the boss's weaknessRiteId, and feeds Branch Resonance XP.
  */
 enum class RiteId(
@@ -96,7 +95,7 @@ enum class RiteId(
         autoFlaw = true,
         autoStake = 50,
         requiresStrict = true,
-        unlockSummary = "Slay an Abyssal/Cosmic Boss",
+        unlockSummary = "Slay any Act I or Finale Boss",
         sealBonusLabel = "90m Strict · Massive Seal Crack Bonus",
         flavorStandard = "Unbroken 90m strict exam marathon with huge milestone bonus.",
         flavorAbyssal = "Descend ninety minutes beneath the trench with zero tether.",
@@ -132,17 +131,23 @@ object RiteCatalog {
             RiteId.RITE_IGNITION, RiteId.RITE_STILL_VIGIL, RiteId.RITE_THE_WARD -> true
             RiteId.RITE_BLOOD_OATH -> defeatedBossIds.isNotEmpty() || level >= 4
             RiteId.RITE_OF_THE_TRENCH -> defeatedBossIds.any { id ->
-                val entry = BossCatalog.byId(id)
-                entry.family == BossFamily.COSMIC || entry.bossId == BossId.ABYSSAL_LEVIATHAN
+                val active = BossCatalog.findById(id)
+                if (active != null) {
+                    active.family.quarter == 1 || active.isQuarterFinale || active.isYearFinale
+                } else {
+                    LegacyBossArchive.lookup(id)?.countsTowardTrenchUnlock == true
+                }
             }
         }
     }
 
-    fun weaknessForBoss(bossId: BossId): RiteId = when (bossId.family) {
-        BossFamily.COSMIC -> RiteId.RITE_STILL_VIGIL
-        BossFamily.BEASTS -> RiteId.RITE_THE_WARD
-        BossFamily.HUMANOIDS -> RiteId.RITE_BLOOD_OATH
-        BossFamily.HORRORS -> RiteId.RITE_OF_THE_TRENCH
+    /** Maps every boss's Phase 5A [BossId.aspectWeakness] branch cleanly to its matching Rite. */
+    fun weaknessForBoss(bossId: BossId): RiteId = when (bossId.aspectWeakness) {
+        "DEPTH" -> if (bossId.isQuarterFinale || bossId.isYearFinale) RiteId.RITE_OF_THE_TRENCH else RiteId.RITE_STILL_VIGIL
+        "VEIL" -> RiteId.RITE_THE_WARD
+        "REAPER" -> RiteId.RITE_BLOOD_OATH
+        "CRAFT" -> RiteId.RITE_IGNITION
+        else -> RiteId.RITE_STILL_VIGIL
     }
 
     fun synergyRiteForNode(nodeId: String): RiteId? = when (nodeId) {

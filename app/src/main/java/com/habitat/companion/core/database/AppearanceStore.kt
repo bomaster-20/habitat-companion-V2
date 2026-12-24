@@ -147,6 +147,14 @@ data class PersistedAppearanceState(
     val monochromeSettingsIcons: Boolean = false,
     val homeSpotlightMode: String = HomeSpotlightMode.FOCUS_FIRST.name,
     val onboardingCompleted: Boolean = false,
+    // Phase 6 expressive physics & truth-locked Home/Preview toggles
+    val bumTimeShowArt: Boolean = true,
+    val showBossCardOnHome: Boolean = false,
+    val motionCalibration: String = "EXPRESSIVE",
+    val bounceIntensity: Float = 0.72f,
+    val shapeMorphAmount: Float = 0.72f,
+    val colorVibrancy: Float = 0.70f,
+    val cornerRoundness: Float = 0.65f,
 )
 
 private inline fun <reified T : Enum<T>> enumOrDefault(name: String, fallback: T): T =
@@ -233,6 +241,13 @@ fun HabitatUiState.toPersistedAppearance(onboardingCompleted: Boolean = !showOnb
         monochromeSettingsIcons = monochromeSettingsIcons,
         homeSpotlightMode = homeSpotlightMode.name,
         onboardingCompleted = onboardingCompleted,
+        bumTimeShowArt = bumTimeShowArt,
+        showBossCardOnHome = showBossCardOnHome,
+        motionCalibration = motionCalibration,
+        bounceIntensity = bounceIntensity.coerceIn(0f, 1f),
+        shapeMorphAmount = shapeMorphAmount.coerceIn(0f, 1f),
+        colorVibrancy = colorVibrancy.coerceIn(0f, 1f),
+        cornerRoundness = cornerRoundness.coerceIn(0f, 1f),
     )
 
 fun PersistedAppearanceState.applyTo(state: HabitatUiState): HabitatUiState =
@@ -318,6 +333,13 @@ fun PersistedAppearanceState.applyTo(state: HabitatUiState): HabitatUiState =
         monochromeSettingsIcons = monochromeSettingsIcons,
         homeSpotlightMode = enumOrDefault(homeSpotlightMode, HomeSpotlightMode.BALANCED),
         showOnboardingPreview = state.showOnboardingPreview,
+        bumTimeShowArt = bumTimeShowArt,
+        showBossCardOnHome = showBossCardOnHome,
+        motionCalibration = motionCalibration,
+        bounceIntensity = bounceIntensity.coerceIn(0f, 1f),
+        shapeMorphAmount = shapeMorphAmount.coerceIn(0f, 1f),
+        colorVibrancy = colorVibrancy.coerceIn(0f, 1f),
+        cornerRoundness = cornerRoundness.coerceIn(0f, 1f),
     )
 
 /**

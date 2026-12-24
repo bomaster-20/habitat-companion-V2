@@ -199,6 +199,7 @@ class HabitatViewModel(
     private var dayPassCheckJob: Job? = null
     private val retryAllMutex = Mutex()
     private val passPurchaseMutex = Mutex()
+    private val skillTreeLock = Any()
     private var normalSnapshot: HabitatUiState? = null
     private var nextEventIndex = 7
     private var nextLamport = 7L
@@ -750,38 +751,60 @@ class HabitatViewModel(
     }
 
     fun unlockSkillNode(nodeId: String) {
-        val current = _uiState.value
-        val node = current.skillTreeNodes.firstOrNull { it.id == nodeId } ?: return
-        if (node.unlocked) return
-        val unlockedIds = current.skillTreeNodes.filter { it.unlocked }.map { it.id }.toSet()
-        if (!node.requiresIds.all { it in unlockedIds }) {
-            emitSnackbar("Attune connected parent node(s) first")
-            return
-        }
-        if (!ProgressionEconomyController.canUnlockNode(node, current.skillTreeNodes, current.skillPoints)) {
-            emitSnackbar("Need ${node.costPoints} pts")
-            return
-        }
-        _uiState.update { state ->
-            state.copy(
-                skillPoints = state.skillPoints - node.costPoints,
-                skillTreeNodes = state.skillTreeNodes.map { if (it.id == nodeId) it.copy(unlocked = true) else it },
+        val (outcome, tone) = synchronized(skillTreeLock) {
+            val current = _uiState.value
+            val result = ProgressionEconomyController.attemptUnlockNode(
+                nodes = current.skillTreeNodes,
+                availablePoints = current.skillPoints,
+                nodeId = nodeId,
             )
+            if (result is ProgressionEconomyController.SkillTreeUnlockOutcome.Unlocked) {
+                _uiState.update { state ->
+                    state.copy(
+                        skillPoints = result.remainingPoints,
+                        skillTreeNodes = result.updatedNodes,
+                    )
+                }
+            }
+            result to current.themeTone
         }
-        emitSnackbar("Attuned ${if (current.themeTone == ThemeTone.ABYSSAL_ARCHIVE) node.abyssalName else node.standardName}")
+        when (outcome) {
+            is ProgressionEconomyController.SkillTreeUnlockOutcome.Unlocked -> {
+                val label = if (tone == ThemeTone.ABYSSAL_ARCHIVE) {
+                    outcome.node.abyssalName
+                } else {
+                    outcome.node.standardName
+                }
+                emitSnackbar("Attuned $label")
+            }
+            is ProgressionEconomyController.SkillTreeUnlockOutcome.MissingPrerequisites ->
+                emitSnackbar("Attune connected parent node(s) first")
+            is ProgressionEconomyController.SkillTreeUnlockOutcome.InsufficientPoints ->
+                emitSnackbar("Need ${outcome.required} pts")
+            is ProgressionEconomyController.SkillTreeUnlockOutcome.AlreadyUnlocked,
+            ProgressionEconomyController.SkillTreeUnlockOutcome.NotFound,
+            -> Unit
+        }
     }
 
     fun resetSkillTree() {
-        _uiState.update { state ->
-            val refunded = ProgressionEconomyController.refundedSkillPoints(state.skillTreeNodes)
-            state.copy(
-                skillPoints = state.skillPoints + refunded,
-                skillTreeNodes = state.skillTreeNodes.map {
-                    if (it.id == "r_core") it.copy(unlocked = true) else it.copy(unlocked = false)
-                },
-            )
+        val refunded = synchronized(skillTreeLock) {
+            var refundAmount = 0
+            _uiState.update { state ->
+                refundAmount = ProgressionEconomyController.refundedSkillPoints(state.skillTreeNodes)
+                state.copy(
+                    skillPoints = state.skillPoints + refundAmount,
+                    skillTreeNodes = state.skillTreeNodes.map {
+                        if (it.id == "r_core") it.copy(unlocked = true) else it.copy(unlocked = false)
+                    },
+                )
+            }
+            refundAmount
         }
-        emitSnackbar("Constellation reset · points refunded")
+        emitSnackbar(
+            if (refunded > 0) "Aspect tree reset · +$refunded pt refunded"
+            else "Aspect tree reset · core retained",
+        )
     }
 
     fun toggleChallengeMode() {
@@ -1129,6 +1152,114 @@ class HabitatViewModel(
     fun setFrogSwapFee(fee: Int) { _uiState.update { it.copy(frogSwapFee = fee.coerceIn(0, 50)) } }
     fun setEscalationMode(mode: EscalationMode) { _uiState.update { it.copy(escalationMode = mode) } }
     fun setCoinBoostAppliesToXp(enabled: Boolean) { _uiState.update { it.copy(coinBoostAppliesToXp = enabled) } }
+
+    // --- Phase 6 Expressive Motion, Home Art & Consolidated Theme Picker ---
+
+    fun setBumTimeShowArt(showArt: Boolean) {
+        _uiState.update { it.copy(bumTimeShowArt = showArt) }
+    }
+
+    fun setShowBossCardOnHome(show: Boolean) {
+        _uiState.update { it.copy(showBossCardOnHome = show) }
+    }
+
+    fun setMotionCalibration(calibration: com.habitat.companion.core.theme.MotionCalibration) {
+        _uiState.update { state ->
+            val preset = when (calibration) {
+                com.habitat.companion.core.theme.MotionCalibration.CALM -> MotionPreset.SNAPPY
+                com.habitat.companion.core.theme.MotionCalibration.EXPRESSIVE -> MotionPreset.BOUNCY
+                com.habitat.companion.core.theme.MotionCalibration.MAXIMUM -> MotionPreset.VIBRANT_JIGGLE
+            }
+            state.copy(
+                motionCalibration = calibration.name,
+                motionPreset = preset,
+                accessibility = state.accessibility.copy(reduceMotion = false),
+                diagLogs = prependDiag(state.diagLogs, "[FEEL] calibration=${calibration.name}"),
+            )
+        }
+    }
+
+    fun setBounceIntensity(value: Float) {
+        _uiState.update { it.copy(bounceIntensity = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setShapeMorphAmount(value: Float) {
+        _uiState.update { it.copy(shapeMorphAmount = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setColorVibrancy(value: Float) {
+        _uiState.update { it.copy(colorVibrancy = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setCornerRoundness(value: Float) {
+        _uiState.update { it.copy(cornerRoundness = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setThemeLockPolarity(locked: Boolean) {
+        _uiState.update { it.copy(themeLockPolarity = locked) }
+    }
+
+    fun applyThemeCatalogItem(
+        item: com.habitat.companion.core.theme.ThemeCatalogItem,
+        recordUndo: Boolean = true,
+    ) {
+        _uiState.update { state ->
+            val undoNext = if (recordUndo) {
+                (listOf(
+                    com.habitat.companion.core.theme.ThemeUndoSnapshot(
+                        preset = state.themePreset,
+                        polarity = state.polarity,
+                        amoledInk = state.amoledInk,
+                    ),
+                ) + state.themeUndoStack).take(12)
+            } else {
+                state.themeUndoStack
+            }
+            val nextPolarity = if (state.themeLockPolarity && state.polarity != ThemePolarity.AUTO) {
+                state.polarity
+            } else {
+                item.preferredPolarity
+            }
+            state.copy(
+                themePreset = item.preset,
+                polarity = nextPolarity,
+                amoledInk = if (nextPolarity == ThemePolarity.LIGHT) false else item.amoledInk,
+                customPalette = null,
+                themeUndoStack = undoNext,
+                diagLogs = prependDiag(state.diagLogs, "[THEME] catalog=${item.id}"),
+            )
+        }
+    }
+
+    fun rerollThemeCatalog() {
+        val current = _uiState.value
+        val activeItem = com.habitat.companion.core.theme.ThemeCatalog.findActive(
+            preset = current.themePreset,
+            polarity = current.polarity,
+            amoledInk = current.amoledInk,
+        )
+        val picked = com.habitat.companion.core.theme.ThemeCatalog.reroll(
+            currentId = activeItem.id,
+            lockPolarity = current.themeLockPolarity,
+            currentPolarity = current.polarity,
+        )
+        applyThemeCatalogItem(picked, recordUndo = true)
+    }
+
+    fun undoThemeCatalogRoll() {
+        _uiState.update { state ->
+            val snap = state.themeUndoStack.firstOrNull() ?: return@update state
+            state.copy(
+                themePreset = snap.preset,
+                polarity = snap.polarity,
+                amoledInk = snap.amoledInk,
+                customPalette = null,
+                themeUndoStack = state.themeUndoStack.drop(1),
+                diagLogs = prependDiag(state.diagLogs, "[THEME] undo=${snap.preset.id}"),
+            )
+        }
+    }
+
 
     // --- Sheet & Overlay Visibility ---
 

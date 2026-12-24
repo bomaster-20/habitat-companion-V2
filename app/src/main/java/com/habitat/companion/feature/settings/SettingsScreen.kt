@@ -64,6 +64,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -146,6 +147,21 @@ fun SettingsScreen(
     onOpenCurboxSettings: () -> Unit = {},
     onGrantShizuku: () -> Unit = {},
     onOpenShizuku: () -> Unit = {},
+    layoutState: LayoutOrderState = LayoutOrderState.default(),
+    onMoveTab: (String, Int) -> Unit = { _, _ -> },
+    onToggleTabVisible: (String) -> Unit = {},
+    onMoveMoreSection: (String, Int) -> Unit = { _, _ -> },
+    onResetLayout: () -> Unit = {},
+    onRestoreBossesEverywhere: () -> Unit = {},
+    curboxBlockGroups: List<com.habitat.companion.core.curbox.CurboxClient.BlockGroup> = emptyList(),
+    curboxGroupMap: com.habitat.companion.core.sync.LocalCurboxGroupMap = com.habitat.companion.core.sync.LocalCurboxGroupMap(),
+    curboxExpectLocked: Boolean = true,
+    syncHealthOk: Boolean = false,
+    ankiReady: Boolean = false,
+    onSaveCurboxGroupMapping: (com.habitat.companion.core.sync.LogicalLockTier, String) -> Unit = { _, _ -> },
+    onReSyncCurbox: () -> Unit = {},
+    onRunCurboxTestLock: (String) -> Unit = {},
+    onReleaseCurboxTestLock: (String) -> Unit = {},
     lockdownRulesContent: (@Composable () -> Unit)? = null,
 ) {
     val semantics = HabitatTheme.colors
@@ -158,6 +174,51 @@ fun SettingsScreen(
     var showDiag by remember { mutableStateOf(false) }
     var showClearSandboxConfirm by remember { mutableStateOf(false) }
     var showBreakGlassConfirm by remember { mutableStateOf(false) }
+    var settingsSearch by rememberSaveable { mutableStateOf("") }
+    var activeSegment by rememberSaveable {
+        mutableStateOf(
+            if (selectedInnerTab == SettingsInnerTab.CUSTOMIZATION) SettingsSegmentTab.CUSTOMIZATION else SettingsSegmentTab.LOCK_CURBOX,
+        )
+    }
+    var previewExpanded by rememberSaveable { mutableStateOf(false) }
+    var showThemeBrowser by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(selectedInnerTab) {
+        if (selectedInnerTab == SettingsInnerTab.CUSTOMIZATION) {
+            activeSegment = SettingsSegmentTab.CUSTOMIZATION
+        }
+    }
+    val healthPills = remember(
+        systemApiSnapshot.fsmState,
+        state.shizukuGranted,
+        syncHealthOk,
+        state.geminiKeyConfigured,
+        ankiReady,
+    ) {
+        listOf(
+            SettingsHealthPill("Curbox", systemApiSnapshot.fsmState == com.habitat.companion.core.curbox.CurboxFsmState.READY) {
+                activeSegment = SettingsSegmentTab.LOCK_CURBOX
+            },
+            SettingsHealthPill("Shizuku", state.shizukuGranted) {
+                activeSegment = SettingsSegmentTab.LOCK_CURBOX
+            },
+            SettingsHealthPill("Sync", syncHealthOk) {
+                activeSegment = SettingsSegmentTab.SYNC_BACKUP
+            },
+            SettingsHealthPill("Gemini", state.geminiKeyConfigured) {
+                activeSegment = SettingsSegmentTab.STUDY_AI
+            },
+            SettingsHealthPill("Anki", ankiReady) {
+                activeSegment = SettingsSegmentTab.STUDY_AI
+            },
+        )
+    }
+    val isDarkPolarity = androidx.compose.foundation.isSystemInDarkTheme().let { sys ->
+        when (state.polarity) {
+            com.habitat.companion.core.theme.ThemePolarity.DARK -> true
+            com.habitat.companion.core.theme.ThemePolarity.LIGHT -> false
+            com.habitat.companion.core.theme.ThemePolarity.AUTO -> sys
+        }
+    }
 
     val appVersionName = remember(context) {
         runCatching {
@@ -181,7 +242,7 @@ fun SettingsScreen(
         val isWide = windowSizeTier == WindowSizeTier.EXPANDED
         val hPad = if (isWide) HabitatTokens.pageHorizontalExpanded else metrics.horizontalPadding
         val colMaxWidth = if (isWide) 1040.dp else HabitatTokens.maxSingleColumnWidth
-        var sharedIconMask by remember { mutableStateOf("Squircle") }
+        var sharedIconMask by rememberSaveable { mutableStateOf("Squircle") }
 
         CompositionLocalProvider(
             LocalHabitatMonochromeSettingsIcons provides state.monochromeSettingsIcons,
@@ -205,7 +266,7 @@ fun SettingsScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(HabitatTokens.sectionGap),
                 ) {
-                    item(key = "settings_header") {
+                    item(key = "settings_header", contentType = "header") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             HeaderUtilityRow(
                                 level = state.level,
@@ -224,9 +285,49 @@ fun SettingsScreen(
                                 selected = selectedInnerTab,
                                 onSelect = onSelectInnerTab,
                             )
+                            SettingsTopCommandBar(
+                                searchQuery = settingsSearch,
+                                onSearchChange = { settingsSearch = it },
+                                selectedSegment = activeSegment,
+                                onSelectSegment = { seg ->
+                                    activeSegment = seg
+                                    onSelectInnerTab(
+                                        if (seg == SettingsSegmentTab.CUSTOMIZATION) SettingsInnerTab.CUSTOMIZATION else SettingsInnerTab.GENERAL,
+                                    )
+                                },
+                                healthPills = healthPills,
+                            )
                         }
                     }
-                    item(key = "settings_customization_body") {
+                    item(key = "settings_phase6_wide_theme_motion", contentType = "phase6_custom") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CompactThemePickerCard(
+                                state = state,
+                                viewModel = viewModel,
+                                onOpenBrowser = { showThemeBrowser = true },
+                            )
+                            ExpressiveMotionAndHomeCardSection(
+                                state = state,
+                                viewModel = viewModel,
+                                challengesAndBossesEnabled = styleState.challengesAndBossesEnabled,
+                                onToggleChallengesAndBosses = { enabled ->
+                                    if (enabled) {
+                                        onRestoreBossesEverywhere()
+                                    } else {
+                                        ModuleVisibilityCoordinator.hideBossesCleanly(
+                                            setGlobalEnabled = { styleStore.setChallengesAndBossesEnabled(it) },
+                                            setHomeBossCard = { viewModel.setShowBossCardOnHome(it) },
+                                        )
+                                    }
+                                },
+                                onOpenBossCodex = {
+                                    onRestoreBossesEverywhere()
+                                    onJumpToTab(HabitatTabId.LEDGER)
+                                },
+                            )
+                        }
+                    }
+                    item(key = "settings_customization_body", contentType = "customization") {
                         CustomizationTabContent(
                             state = state,
                             viewModel = viewModel,
@@ -279,7 +380,7 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(HabitatTokens.sectionGap),
         ) {
-            item(key = "settings_header") {
+            item(key = "settings_header", contentType = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HeaderUtilityRow(
                         level = state.level,
@@ -295,13 +396,71 @@ fun SettingsScreen(
                     )
                     SettingsInnerTabBar(
                         selected = selectedInnerTab,
-                        onSelect = onSelectInnerTab,
+                        onSelect = { tab ->
+                            onSelectInnerTab(tab)
+                            activeSegment = if (tab == SettingsInnerTab.CUSTOMIZATION) {
+                                SettingsSegmentTab.CUSTOMIZATION
+                            } else {
+                                SettingsSegmentTab.LOCK_CURBOX
+                            }
+                        },
                     )
+                    SettingsTopCommandBar(
+                        searchQuery = settingsSearch,
+                        onSearchChange = { settingsSearch = it },
+                        selectedSegment = activeSegment,
+                        onSelectSegment = { seg ->
+                            activeSegment = seg
+                            onSelectInnerTab(
+                                if (seg == SettingsSegmentTab.CUSTOMIZATION) SettingsInnerTab.CUSTOMIZATION else SettingsInnerTab.GENERAL,
+                            )
+                        },
+                        healthPills = healthPills,
+                    )
+                    if (activeSegment == SettingsSegmentTab.CUSTOMIZATION) {
+                        PinnedCustomizationPreviewBanner(
+                            state = state,
+                            expanded = previewExpanded,
+                            onToggleExpanded = { previewExpanded = !previewExpanded },
+                            isDark = isDarkPolarity,
+                        )
+                    }
                 }
             }
 
             if (selectedInnerTab == SettingsInnerTab.GENERAL) {
-                item(key = "settings_customization_shortcut") {
+                if (activeSegment == SettingsSegmentTab.LAYOUT) {
+                    item(key = "settings_phase6_layout_reorder", contentType = "layout_reorder") {
+                        LayoutReorderSettingsSection(
+                            layoutState = layoutState,
+                            challengesAndBossesEnabled = styleState.challengesAndBossesEnabled,
+                            showBossCardOnHome = state.showBossCardOnHome,
+                            onMoveTab = onMoveTab,
+                            onToggleTabVisible = onToggleTabVisible,
+                            onMoveMoreSection = onMoveMoreSection,
+                            onRestoreBossesEverywhere = onRestoreBossesEverywhere,
+                            onResetLayout = onResetLayout,
+                        )
+                    }
+                }
+                if (activeSegment == SettingsSegmentTab.LOCK_CURBOX) {
+                    item(key = "settings_phase6_curbox_wizard", contentType = "curbox_wizard") {
+                        CurboxSetupWizardAndInspector(
+                            fsmState = systemApiSnapshot.fsmState,
+                            installedPackage = curboxBlockGroups.firstOrNull()?.let { "curbox" },
+                            blockGroups = curboxBlockGroups,
+                            groupMap = curboxGroupMap,
+                            expectLocked = curboxExpectLocked,
+                            shizukuReady = state.shizukuGranted,
+                            onRequestPermission = onRequestCurboxApproval,
+                            onReSyncNow = onReSyncCurbox,
+                            onSaveGroupMapping = onSaveCurboxGroupMapping,
+                            onRunTestLock = onRunCurboxTestLock,
+                            onReleaseTestLock = onReleaseCurboxTestLock,
+                        )
+                    }
+                }
+                item(key = "settings_customization_shortcut", contentType = "shortcut") {
                     HabitatSurfaceCard(elevated = false) {
                         HabitatSettingRow(
                             title = "Appearance & Customization",
@@ -321,7 +480,7 @@ fun SettingsScreen(
                     }
                 }
 
-                item(key = "settings_curbox_card") {
+                item(key = "settings_curbox_card", contentType = "curbox") {
                     FocusProtectionSection(
                         state = state,
                         curboxStatus = curboxStatus,
@@ -344,7 +503,7 @@ fun SettingsScreen(
                     }
                 }
 
-                item(key = "settings_permissions_section") {
+                item(key = "settings_permissions_section", contentType = "permissions") {
                     PermissionsIntegrationsSection(
                         state = state,
                         viewModel = viewModel,
@@ -352,7 +511,7 @@ fun SettingsScreen(
                     )
                 }
 
-                item(key = "settings_backup_row") {
+                item(key = "settings_backup_row", contentType = "backup") {
                     DataLedgerBackupSection(
                         state = state,
                         ledgerSha256 = ledgerSha256,
@@ -361,14 +520,14 @@ fun SettingsScreen(
                     )
                 }
 
-                item(key = "settings_replay_walkthrough") {
+                item(key = "settings_replay_walkthrough", contentType = "guide") {
                     GuideRecalibrationSection(
                         onReplayWalkthrough = onReplayWalkthrough,
                         walkthroughRequesters = walkthroughRequesters,
                     )
                 }
 
-                item(key = "settings_nav_section") {
+                item(key = "settings_nav_section", contentType = "navigation") {
                     Column(verticalArrangement = Arrangement.spacedBy(HabitatTokens.cardGap)) {
                         HabitatSectionHeader(title = "Navigation & Hidden Modules")
                         NavigationEditor(
@@ -388,7 +547,7 @@ fun SettingsScreen(
                     }
                 }
 
-                item(key = "settings_danger_section") {
+                item(key = "settings_danger_section", contentType = "danger") {
                     SandboxDangerDiagnosticsSection(
                         state = state,
                         curboxStatus = curboxStatus,
@@ -401,7 +560,35 @@ fun SettingsScreen(
                     )
                 }
             } else {
-                item(key = "settings_customization_body") {
+                item(key = "settings_phase6_theme_and_motion", contentType = "phase6_custom") {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CompactThemePickerCard(
+                            state = state,
+                            viewModel = viewModel,
+                            onOpenBrowser = { showThemeBrowser = true },
+                        )
+                        ExpressiveMotionAndHomeCardSection(
+                            state = state,
+                            viewModel = viewModel,
+                            challengesAndBossesEnabled = styleState.challengesAndBossesEnabled,
+                            onToggleChallengesAndBosses = { enabled ->
+                                if (enabled) {
+                                    onRestoreBossesEverywhere()
+                                } else {
+                                    ModuleVisibilityCoordinator.hideBossesCleanly(
+                                        setGlobalEnabled = { styleStore.setChallengesAndBossesEnabled(it) },
+                                        setHomeBossCard = { viewModel.setShowBossCardOnHome(it) },
+                                    )
+                                }
+                            },
+                            onOpenBossCodex = {
+                                onRestoreBossesEverywhere()
+                                onJumpToTab(HabitatTabId.LEDGER)
+                            },
+                        )
+                    }
+                }
+                item(key = "settings_customization_body", contentType = "customization") {
                     CustomizationTabContent(
                         state = state,
                         viewModel = viewModel,
@@ -424,6 +611,14 @@ fun SettingsScreen(
         }
         }
         }
+    }
+
+    if (showThemeBrowser) {
+        ThemeCatalogBrowserSheet(
+            state = state,
+            viewModel = viewModel,
+            onDismiss = { showThemeBrowser = false },
+        )
     }
 
     if (showClearSandboxConfirm) {
@@ -910,6 +1105,7 @@ private fun FocusProtectionSection(
                             ),
                             color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

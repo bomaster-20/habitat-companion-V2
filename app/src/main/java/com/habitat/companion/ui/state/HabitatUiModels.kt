@@ -464,6 +464,16 @@ data class HabitatUiState(
     val monochromeSettingsIcons: Boolean = false,
     val replayArtTriggerKey: Long = 0L,
     val lastCreakPulse: CreakPulseEvent? = null,
+    // Phase 6 expressive physics & truth-locked Home/Preview toggles
+    val bumTimeShowArt: Boolean = true,
+    val showBossCardOnHome: Boolean = false,
+    val motionCalibration: String = "EXPRESSIVE",
+    val bounceIntensity: Float = 0.72f,
+    val shapeMorphAmount: Float = 0.72f,
+    val colorVibrancy: Float = 0.70f,
+    val cornerRoundness: Float = 0.65f,
+    val themeUndoStack: List<com.habitat.companion.core.theme.ThemeUndoSnapshot> = emptyList(),
+    val themeLockPolarity: Boolean = false,
 
     // Rites, Branch Resonance, Bestiary & Calendar (PREVIEW_ONLY mock snapshot)
     val activeRiteId: RiteId? = null,
@@ -701,6 +711,16 @@ data class HabitatUiState(
 
     val effectiveReduceMotion: Boolean
         get() = accessibility.reduceMotion || motionPreset == MotionPreset.REDUCED
+
+    val motionTuning: com.habitat.companion.core.theme.HabitatMotionTuning
+        get() = com.habitat.companion.core.theme.HabitatMotionTuning(
+            calibration = com.habitat.companion.core.theme.MotionCalibration.fromName(motionCalibration),
+            bounceIntensity = bounceIntensity.coerceIn(0f, 1f),
+            shapeMorphAmount = shapeMorphAmount.coerceIn(0f, 1f),
+            colorVibrancy = colorVibrancy.coerceIn(0f, 1f),
+            cornerRoundness = cornerRoundness.coerceIn(0f, 1f),
+            reduceMotion = effectiveReduceMotion,
+        )
 
     val curboxStatusSnapshot: CurboxStatusSnapshot
         get() = CurboxStatusSnapshot(

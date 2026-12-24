@@ -185,7 +185,7 @@ fun DurationWheelPicker(
                         .fillMaxSize()
                         .nestedScroll(sheetSafeNestedScroll),
                 ) {
-                    items(count = values.size, key = { values[it] }) { idx ->
+                    items(count = values.size, key = { values[it] }, contentType = { "wheel_value" }) { idx ->
                         val minutes = values[idx]
                         val dist = abs(idx - centeredIndex)
                         val isCenter = dist == 0

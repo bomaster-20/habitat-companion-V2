@@ -25,7 +25,7 @@ app/src/main/
 │   │   ├── anki/                   # AnkiContract, AnkiModels (two-stage evaluator), AnkiRepository (read-only FlashCardsContract)
 │   │   ├── lockdown/               # TimeBankEngine (rollover, Piggy Bank, caps), TimeBankStore, SettingsChangeDelayStore, LockdownPolicyCards, VacationPassCrossCheck, QuestsHub, LogHub
 │   │   ├── proofs/                 # CameraX 1.7.0, ProofFileStore, GeminiProofVerifier, EndOfUnitBlockStore, ProofPlugin, overlays, ProofGallerySheet
-│   │   ├── rpg/                    # BossScreen, SkillTreeScreen, ShopScreen, BossGenerator, 30 stipple art builders, audio
+│   │   ├── rpg/                    # BossScreen, SkillTreeScreen, AspectTreeInspector, ShopScreen, BossGenerator, 30 stipple art builders, audio
 │   │   ├── settings/               # SettingsScreen, CustomizationScreen, PluginsScreen, Sync/System sheets, AppIconSwitcher, hints
 │   │   └── tasks/                  # Calendar read/write/observer, GoogleTasksClient, AgendaRepository, AgendaScreen, UnifiedTaskModels ([CAT:...]), ScheduleImport / Sheet
 │   └── ui/

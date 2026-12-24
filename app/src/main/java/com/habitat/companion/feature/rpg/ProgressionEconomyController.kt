@@ -122,10 +122,48 @@ object ProgressionEconomyController {
         )
     }
 
+    sealed interface SkillTreeUnlockOutcome {
+        data class Unlocked(
+            val node: SkillTreeNode,
+            val updatedNodes: List<SkillTreeNode>,
+            val remainingPoints: Int,
+        ) : SkillTreeUnlockOutcome
+
+        data class AlreadyUnlocked(val node: SkillTreeNode) : SkillTreeUnlockOutcome
+        data class MissingPrerequisites(val node: SkillTreeNode) : SkillTreeUnlockOutcome
+        data class InsufficientPoints(val node: SkillTreeNode, val required: Int, val available: Int) : SkillTreeUnlockOutcome
+        data object NotFound : SkillTreeUnlockOutcome
+    }
+
     fun canUnlockNode(node: SkillTreeNode, allNodes: List<SkillTreeNode>, availablePoints: Int): Boolean {
         if (node.unlocked || availablePoints < node.costPoints) return false
         val unlockedIds = allNodes.filter { it.unlocked }.map { it.id }.toSet()
         return node.requiresIds.all { it in unlockedIds }
+    }
+
+    /**
+     * Pure atomic unlock transition used by [com.habitat.companion.ui.state.HabitatViewModel.unlockSkillNode]
+     * inside a critical section so duplicate rapid taps cannot double-spend points.
+     */
+    fun attemptUnlockNode(
+        nodes: List<SkillTreeNode>,
+        availablePoints: Int,
+        nodeId: String,
+    ): SkillTreeUnlockOutcome {
+        val node = nodes.firstOrNull { it.id == nodeId } ?: return SkillTreeUnlockOutcome.NotFound
+        if (node.unlocked) return SkillTreeUnlockOutcome.AlreadyUnlocked(node)
+        val unlockedIds = nodes.asSequence().filter { it.unlocked }.map { it.id }.toSet()
+        if (!node.requiresIds.all { it in unlockedIds }) {
+            return SkillTreeUnlockOutcome.MissingPrerequisites(node)
+        }
+        if (availablePoints < node.costPoints) {
+            return SkillTreeUnlockOutcome.InsufficientPoints(node, node.costPoints, availablePoints)
+        }
+        return SkillTreeUnlockOutcome.Unlocked(
+            node = node.copy(unlocked = true),
+            updatedNodes = nodes.map { if (it.id == nodeId) it.copy(unlocked = true) else it },
+            remainingPoints = availablePoints - node.costPoints,
+        )
     }
 
     fun refundedSkillPoints(nodes: List<SkillTreeNode>): Int =

@@ -133,22 +133,44 @@ fun LockCommandScreen(
         val scrollState = rememberScrollState()
 
         val heroCard: @Composable () -> Unit = {
-            HeroLockBumCard(
-                state = state,
-                bankedMinutes = bankedMinutes,
-                timeBankSummary = timeBankSummary,
-                rules = rules,
-                activeBumWindow = activeBumWindow,
-                lastEmergencyOverrideAtMs = lastEmergencyOverrideAtMs,
-                onUseBumTime = { mins -> viewModel.spendBumTime(mins) },
-                onReLockEarly = { viewModel.reLockEarly() },
-                onRequestEmergencyOverride = { showEmergencyConfirm = true },
-                onOpenTimeBank = onOpenTimeBank,
-                onStartFocus = { viewModel.startFocus() },
-                onTogglePauseFocus = { viewModel.togglePauseFocus() },
-                onVerifyAndFinish = { viewModel.openCameraProofForTask(nextQuest?.id) },
-                onRequestStopFocus = { showStopConfirm = true },
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (activeBumWindow == null && state.activeFocus == null) {
+                    TimeBankHeroCard(
+                        bankedMinutes = bankedMinutes,
+                        piggyBankMinutes = timeBankSummary?.weekendPiggyBankMinutes ?: 0,
+                        earnedTodayMinutes = timeBankSummary?.earnedTodayMinutes ?: 0,
+                        isUnlocked = false,
+                        showArt = state.bumTimeShowArt,
+                        isDark = androidx.compose.foundation.isSystemInDarkTheme().let { sys ->
+                            when (state.polarity) {
+                                com.habitat.companion.core.theme.ThemePolarity.DARK -> true
+                                com.habitat.companion.core.theme.ThemePolarity.LIGHT -> false
+                                com.habitat.companion.core.theme.ThemePolarity.AUTO -> sys
+                            }
+                        },
+                        reduceMotion = state.effectiveReduceMotion,
+                        onUseBumTime = { viewModel.spendBumTime(rules.quickDurations.firstOrNull() ?: 10) },
+                        onStartFocus = { viewModel.startFocus() },
+                        onOpenLedger = onOpenTimeBank,
+                    )
+                }
+                HeroLockBumCard(
+                    state = state,
+                    bankedMinutes = bankedMinutes,
+                    timeBankSummary = timeBankSummary,
+                    rules = rules,
+                    activeBumWindow = activeBumWindow,
+                    lastEmergencyOverrideAtMs = lastEmergencyOverrideAtMs,
+                    onUseBumTime = { mins -> viewModel.spendBumTime(mins) },
+                    onReLockEarly = { viewModel.reLockEarly() },
+                    onRequestEmergencyOverride = { showEmergencyConfirm = true },
+                    onOpenTimeBank = onOpenTimeBank,
+                    onStartFocus = { viewModel.startFocus() },
+                    onTogglePauseFocus = { viewModel.togglePauseFocus() },
+                    onVerifyAndFinish = { viewModel.openCameraProofForTask(nextQuest?.id) },
+                    onRequestStopFocus = { showStopConfirm = true },
+                )
+            }
         }
 
         val secondaryColumn: @Composable () -> Unit = {
@@ -306,15 +328,26 @@ private fun HeroLockBumCard(
     onRequestStopFocus: () -> Unit,
 ) {
     val semantics = HabitatTheme.colors
-    var nowMs by remember(activeBumWindow?.sessionId) { mutableLongStateOf(System.currentTimeMillis()) }
+    var nowMs by remember(activeBumWindow?.sessionId, lastEmergencyOverrideAtMs) { mutableLongStateOf(System.currentTimeMillis()) }
+    val cooldownActive = TimeBankEngine.computeEmergencyOverrideCooldownRemainingMs(
+        lastOverrideMs = lastEmergencyOverrideAtMs,
+        nowMs = nowMs,
+        rules = rules,
+    ) > 0L
 
-    LaunchedEffect(activeBumWindow?.sessionId, activeBumWindow?.endsAtMs) {
-        val window = activeBumWindow ?: return@LaunchedEffect
+    LaunchedEffect(activeBumWindow?.sessionId, activeBumWindow?.endsAtMs, lastEmergencyOverrideAtMs, cooldownActive) {
+        if (activeBumWindow == null && !cooldownActive) return@LaunchedEffect
         while (true) {
             val current = System.currentTimeMillis()
             nowMs = current
-            if (!window.isActiveAt(current)) break
-            delay(1_000L)
+            val windowStillActive = activeBumWindow?.isActiveAt(current) == true
+            val stillCoolingDown = TimeBankEngine.computeEmergencyOverrideCooldownRemainingMs(
+                lastOverrideMs = lastEmergencyOverrideAtMs,
+                nowMs = current,
+                rules = rules,
+            ) > 0L
+            if (!windowStillActive && !stillCoolingDown) break
+            delay(if (windowStillActive) 1_000L else 15_000L)
         }
     }
 
@@ -819,6 +852,8 @@ private fun EarnNowStrip(
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = semantics.mutedCaption,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     PayoutPill("+${rules.aiProofBonusMinutes}m")
@@ -840,7 +875,12 @@ private fun EarnNowStrip(
                             .testTag("earn_quick_focus_${dur}m"),
                         contentPadding = PaddingValues(horizontal = 4.dp),
                     ) {
-                        Text("${dur}m · +${earn}m", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+                        Text(
+                            text = "${dur}m·+${earn}m",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }

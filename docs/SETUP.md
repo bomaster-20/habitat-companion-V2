@@ -59,7 +59,7 @@ Required **only** if you want Google Tasks sync and/or Google Drive `appDataFold
 
 1. Install a Curbox build that exposes **API v7** (`api.BIND` service and `REQUEST_PERMISSION` activity).
    - *Note:* Play Store and open-source/debug Curbox builds may differ in package name or API availability. Habitat Companion scans installed candidates and reports any build missing `api.BIND`.
-2. In Curbox, turn on **Allow other apps** / external API access.
+2. In Curbox, turn on **Reducers → Advanced → Curbox API → Allow other apps** (also guided step-by-step inside Habitat Companion → **Settings → Lock & Curbox**).
 3. Open Habitat Companion → **Settings → System APIs**, select your Curbox package if multiple are installed, and tap **Approve / Connect**.
    - Permission approval launches `ACTION_REQUEST_PERMISSION` **without** `FLAG_ACTIVITY_NEW_TASK` so Curbox verifies `callingPackage` and returns the result reliably.
 4. *(Optional)* In Curbox, add **Habitat Companion** as an Unlock Requirement Plugin (`CurboxUnlockConditionActivity`) to gate group unlocks behind live camera AI proof.

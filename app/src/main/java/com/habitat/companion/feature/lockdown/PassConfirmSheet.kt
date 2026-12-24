@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,7 +118,7 @@ fun PassConfirmSheet(
         mutableStateOf(initialSelected)
     }
     var stopFocus by remember(passType) { mutableStateOf(state.activeFocus != null) }
-    var reason by remember(passType) { mutableStateOf("") }
+    var reason by rememberSaveable(passType) { mutableStateOf("") }
 
     val effectiveSelectedIds = remember(selectedIds, state.targets, state.storeFlavor, isDayPass) {
         state.targets.filter { target ->
@@ -216,12 +218,14 @@ fun PassConfirmSheet(
                 )
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .habitatPress(
                             shape = compactShape,
                             backgroundColor = if (state.fastPreviewDelay) semantics.warningContainer else semantics.card,
                             onClick = { viewModel.setFastPreviewDelay(!state.fastPreviewDelay) },
                         )
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = if (state.fastPreviewDelay) "Fast Preview (5s)" else "Use Full Delay",

@@ -18,13 +18,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,18 +99,27 @@ fun LogHubScreen(
     onSelectBossCategory: (BossCategoryTab) -> Unit = {},
     aspectViewMode: AspectViewMode = AspectViewMode.TREE,
     onSelectAspectViewMode: (AspectViewMode) -> Unit = {},
+    sectionOrder: List<String> = emptyList(),
+    onRestoreBosses: (() -> Unit)? = null,
 ) {
     val semantics = HabitatTheme.colors
     var section by rememberSaveable { mutableStateOf(LogHubSection.TIME_BANK) }
     var filter by rememberSaveable { mutableStateOf(LogFilter.ALL) }
+    var pendingBranchJump by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val availableSections = remember(showBosses, state, viewModel, anchorRegistry) {
-        LogHubSection.entries.filter { tab ->
+    val availableSections = remember(showBosses, state, viewModel, anchorRegistry, sectionOrder) {
+        val base = LogHubSection.entries.filter { tab ->
             when (tab) {
                 LogHubSection.SKILL_TREE -> state != null && viewModel != null && anchorRegistry != null
                 LogHubSection.CHALLENGES -> showBosses && state != null && viewModel != null && anchorRegistry != null
                 else -> true
             }
+        }
+        if (sectionOrder.isEmpty()) {
+            base
+        } else {
+            val rank = sectionOrder.withIndex().associate { it.value to it.index }
+            base.sortedBy { rank[it.name] ?: Int.MAX_VALUE }
         }
     }
     val effectiveSection = if (section in availableSections) section else LogHubSection.TIME_BANK
@@ -159,6 +171,8 @@ fun LogHubScreen(
                         bottomPadding = contentBottomPadding,
                         controlledViewMode = aspectViewMode,
                         onSelectViewMode = onSelectAspectViewMode,
+                        initialBranch = pendingBranchJump,
+                        onBranchJumpConsumed = { pendingBranchJump = null },
                     )
                 }
             }
@@ -171,6 +185,10 @@ fun LogHubScreen(
                         bottomPadding = contentBottomPadding,
                         selectedCategory = bossCategoryTab,
                         onSelectCategory = onSelectBossCategory,
+                        onOpenAspectBranch = { branch ->
+                            pendingBranchJump = branch
+                            section = LogHubSection.SKILL_TREE
+                        },
                     )
                 }
             }
@@ -238,7 +256,7 @@ fun LogHubScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                     Text(
                                         text = "Latest AnkiDroid Check",
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -388,6 +406,49 @@ fun LogHubScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Entry Point A: Impossible-to-miss 1-tap restore footer when Challenges & Bosses is hidden
+        if (!showBosses && onRestoreBosses != null && effectiveSection == LogHubSection.TIME_BANK) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = semantics.cardElevated,
+                border = BorderStroke(0.75.dp, semantics.subtleBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(bottom = contentBottomPadding.calculateBottomPadding())
+                    .testTag("more_restore_bosses_card"),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(Icons.Rounded.Visibility, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Hidden Modules · Restore",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        )
+                        Text(
+                            text = "Challenges & 52 Weekly Bosses are hidden. All progress is safe.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = semantics.mutedCaption,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onRestoreBosses,
+                        modifier = Modifier.height(48.dp).testTag("more_restore_bosses_button"),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add Bosses", maxLines = 1)
                     }
                 }
             }

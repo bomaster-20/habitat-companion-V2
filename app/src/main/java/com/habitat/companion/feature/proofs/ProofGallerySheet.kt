@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,7 +100,7 @@ fun ProofGallerySheet(
     val frameCfg = LocalFrameConfig.current
     val compactShape = frameCfg.shapeFor(isCompact = true)
 
-    var selectedFilter by remember { mutableStateOf(ProofGalleryFilter.ALL) }
+    var selectedFilter by rememberSaveable { mutableStateOf(ProofGalleryFilter.ALL) }
     var isLoading by remember { mutableStateOf(true) }
     var galleryItems by remember { mutableStateOf<List<ProofGalleryItem>>(emptyList()) }
     var isRetryingBatch by remember { mutableStateOf(false) }
@@ -317,7 +319,8 @@ fun ProofGallerySheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(420.dp),
+                        .heightIn(max = 420.dp)
+                        .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 16.dp),
                 ) {

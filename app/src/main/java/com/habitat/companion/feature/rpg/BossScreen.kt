@@ -1,14 +1,7 @@
 package com.habitat.companion.feature.rpg
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -23,34 +16,30 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -58,20 +47,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,42 +66,25 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.habitat.companion.core.database.LocalHabitatStyle
-import com.habitat.companion.ui.components.DotMatrixAnchorRegistry
-import com.habitat.companion.ui.components.EngravedHairlineDivider
-import com.habitat.companion.ui.components.HabitatCard
-import com.habitat.companion.ui.components.HabitatEmptyState
-import com.habitat.companion.ui.components.HabitatPillButton
-import com.habitat.companion.ui.components.HabitatTokens
-import com.habitat.companion.ui.components.LocalFrameConfig
-import com.habitat.companion.ui.components.MonumentalArtworkFrame
-import com.habitat.companion.ui.components.StatusBadge
-import com.habitat.companion.ui.components.dotMatrixAnchorPx
-import com.habitat.companion.ui.components.habitatPress
-import com.habitat.companion.ui.components.pixelBorder
-import com.habitat.companion.ui.components.rememberOptionalArtworkResId
-import com.habitat.companion.ui.components.resolveBorderColor
-import com.habitat.companion.ui.components.scaledEngravedDisplay
-import com.habitat.companion.ui.components.scaledEngravedEyebrow
-import com.habitat.companion.ui.components.shapeFor
-import com.habitat.companion.ui.components.sheetShape
-import com.habitat.companion.feature.settings.walkthroughTarget
-import com.habitat.companion.ui.state.BossCatalog
-import com.habitat.companion.ui.state.BossCatalogEntry
-import com.habitat.companion.ui.state.BossDifficulty
-import com.habitat.companion.ui.state.BossPhase
-import com.habitat.companion.ui.state.CreakPulseEvent
-import com.habitat.companion.ui.state.DotArtMode
-import com.habitat.companion.ui.state.HabitatTabId
-import com.habitat.companion.ui.state.HabitatUiState
-import com.habitat.companion.ui.state.HabitatViewModel
-import com.habitat.companion.ui.state.ThemeTone
 import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTheme
 import com.habitat.companion.core.theme.copy
-import kotlinx.coroutines.launch
+import com.habitat.companion.ui.components.DotMatrixAnchorRegistry
+import com.habitat.companion.ui.components.HabitatTokens
+import com.habitat.companion.ui.components.LocalFrameConfig
+import com.habitat.companion.ui.components.StatusBadge
+import com.habitat.companion.ui.components.dotMatrixAnchorPx
+import com.habitat.companion.ui.components.sheetShape
+import com.habitat.companion.ui.state.BossCatalog
+import com.habitat.companion.ui.state.BossCatalogEntry
+import com.habitat.companion.ui.state.BossDifficulty
+import com.habitat.companion.ui.state.BossFamily
+import com.habitat.companion.ui.state.BossPhase
+import com.habitat.companion.ui.state.HabitatTabId
+import com.habitat.companion.ui.state.HabitatUiState
+import com.habitat.companion.ui.state.HabitatViewModel
 
-/** Filter tabs partitioning weekly bosses into active, defeated, and upcoming rosters. */
+/** Filter tabs partitioning weekly bosses (preserved for existing navigation & walkthroughs). */
 enum class BossCategoryTab(val label: String) {
     ACTIVE("Active"),
     SLAIN("Slain"),
@@ -130,47 +100,582 @@ fun BossScreen(
     modifier: Modifier = Modifier,
     selectedCategory: BossCategoryTab? = null,
     onSelectCategory: ((BossCategoryTab) -> Unit)? = null,
+    onOpenAspectBranch: (String) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val cornerPx = with(density) { 20.dp.toPx() }
     val bossListState = rememberLazyListState()
-    val parallaxProvider: () -> Float = remember(bossListState) {
-        {
-            if (bossListState.firstVisibleItemIndex == 0) {
-                (bossListState.firstVisibleItemScrollOffset * 0.12f).coerceIn(0f, 32f)
-            } else {
-                32f
+
+    val currentIsoWeekIndex = remember { BossCatalog.currentIsoWeekIndex("Africa/Cairo") }
+    var showcaseMode by rememberSaveable { mutableStateOf(BossShowcaseMode.WINDOW) }
+    var priorShowcaseMode by rememberSaveable { mutableStateOf(BossShowcaseMode.WINDOW) }
+    var showcaseEntryIndex by rememberSaveable { mutableIntStateOf(state.bossSlotIndex) }
+    var codexFilter by rememberSaveable {
+        mutableStateOf(
+            when (selectedCategory) {
+                BossCategoryTab.SLAIN -> BossCodexFilter.DEFEATED
+                BossCategoryTab.UPCOMING -> BossCodexFilter.UPCOMING
+                else -> BossCodexFilter.ALL
+            },
+        )
+    }
+    var selectedQuarter by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(selectedCategory) {
+        if (selectedCategory != null) {
+            codexFilter = when (selectedCategory) {
+                BossCategoryTab.ACTIVE -> BossCodexFilter.CURRENT
+                BossCategoryTab.SLAIN -> BossCodexFilter.DEFEATED
+                BossCategoryTab.UPCOMING -> BossCodexFilter.UPCOMING
             }
         }
     }
+
+    val activeEntry = BossCatalog.byIndex(state.bossSlotIndex)
+    val activeDefeated = activeEntry.id in state.defeatedBossIds
+    val legacyDefeatIds = remember(state.defeatedBossIds) {
+        LegacyBossArchive.filterLegacyDefeats(state.defeatedBossIds)
+    }
+    val filteredCodex = remember(codexFilter, selectedQuarter, currentIsoWeekIndex, state.defeatedBossIds) {
+        BossShowcaseState.filterCodex(
+            entries = BossCatalog.entries,
+            filter = codexFilter,
+            quarter = selectedQuarter,
+            currentWeekIndex = currentIsoWeekIndex,
+            defeatedBossIds = state.defeatedBossIds,
+        )
+    }
+
+    val openHalf: (Int) -> Unit = { idx ->
+        priorShowcaseMode = BossShowcaseMode.WINDOW
+        showcaseEntryIndex = idx
+        showcaseMode = BossShowcaseMode.HALF_SCREEN
+    }
+    val openFull: (Int) -> Unit = { idx ->
+        priorShowcaseMode = if (showcaseMode == BossShowcaseMode.HALF_SCREEN) BossShowcaseMode.HALF_SCREEN else BossShowcaseMode.WINDOW
+        showcaseEntryIndex = idx
+        showcaseMode = BossShowcaseMode.FULL_SCREEN
+    }
+
+    // Lifecycle-safe ambient drone audio
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val audioEngine = remember(context) { BossAudioEngine(context) }
+    val audioActive = state.bossAudioEnabled && !state.bossAudioMuted
+    val phase = state.currentBossPhase
+    LaunchedEffect(audioActive, activeEntry.audioProfile, state.bossAudioGain, phase) {
+        audioEngine.setProfile(activeEntry.audioProfile)
+        audioEngine.setGain(state.bossAudioGain)
+        audioEngine.setEnraged(phase == BossPhase.ENRAGED)
+        if (audioActive) {
+            audioEngine.start(activeEntry.audioProfile, state.bossAudioGain, phase == BossPhase.ENRAGED)
+        } else {
+            audioEngine.stopAndRelease()
+        }
+    }
+    DisposableEffect(lifecycleOwner, audioEngine) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                audioEngine.stopAndRelease()
+            } else if (event == Lifecycle.Event.ON_RESUME && audioActive) {
+                audioEngine.start(activeEntry.audioProfile, state.bossAudioGain, phase == BossPhase.ENRAGED)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            audioEngine.stopAndRelease()
+        }
+    }
+
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("boss_screen"),
+        modifier = modifier.fillMaxSize().testTag("boss_screen"),
         contentAlignment = Alignment.TopCenter,
     ) {
         LazyColumn(
             state = bossListState,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 840.dp),
+            modifier = Modifier.fillMaxSize().widthIn(max = 860.dp),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = bottomPadding.calculateBottomPadding() + 24.dp,
+                bottom = bottomPadding.calculateBottomPadding() + 28.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                BossEncounterBody(
+            item(key = "active_header", contentType = "header") {
+                val semantics = HabitatTheme.colors
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "THE YEAR OF FOUR MONUMENTS",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = HabitatMono,
+                                letterSpacing = 0.9.sp,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        val isOvertime = remember { BossCatalog.isIsoWeek53Overtime("Africa/Cairo") }
+                        Text(
+                            text = buildString {
+                                append("ISO Week ${currentIsoWeekIndex + 1}/52")
+                                if (isOvertime) append(" · Year-End Overtime")
+                                append(" · ${BossCatalog.byIndex(currentIsoWeekIndex).family.label}")
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = semantics.mutedCaption,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (state.bossAudioEnabled) {
+                            IconButton(
+                                onClick = { viewModel.toggleBossAudioMuted() },
+                                modifier = Modifier.testTag("boss_audio_mute_button"),
+                            ) {
+                                Icon(
+                                    imageVector = if (state.bossAudioMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                                    contentDescription = if (state.bossAudioMuted) "Unmute boss audio" else "Mute boss audio",
+                                )
+                            }
+                        }
+                        if (state.bossSlotIndex != currentIsoWeekIndex) {
+                            OutlinedButton(
+                                onClick = { viewModel.selectBoss(currentIsoWeekIndex) },
+                                modifier = Modifier.height(48.dp),
+                                shape = RoundedCornerShape(HabitatTokens.pillCorner),
+                            ) {
+                                Text("This Week", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Mode 1: WINDOW inline engraving showcase card
+            item(key = "active_boss_card_${activeEntry.id}", contentType = "hero_boss_card") {
+                BossWindowCard(
+                    entry = activeEntry,
                     state = state,
-                    viewModel = viewModel,
-                    chamberModifier = Modifier.dotMatrixAnchorPx(HabitatTabId.BOSS, anchorRegistry, cornerPx),
-                    parallaxOffsetProvider = parallaxProvider,
-                    selectedCategory = selectedCategory,
-                    onSelectCategory = onSelectCategory,
+                    isCurrentWeek = true,
+                    isDefeated = activeDefeated,
+                    lockedSilhouette = false,
+                    onExpandHalf = { openHalf(activeEntry.index) },
+                    onExpandFull = { openFull(activeEntry.index) },
+                    onOpenAspectBranch = onOpenAspectBranch,
+                    onPrimaryAction = if (activeDefeated && !state.weeklyBoss.chestClaimed) {
+                        { viewModel.claimBossChest() }
+                    } else {
+                        null
+                    },
+                    primaryActionLabel = if (activeDefeated && !state.weeklyBoss.chestClaimed) "Claim Chest" else null,
+                    modifier = Modifier.dotMatrixAnchorPx(HabitatTabId.BOSS, anchorRegistry, cornerPx),
                 )
+            }
+
+            // Difficulty selector & active Boss Seals
+            item(key = "boss_controls", contentType = "boss_controls") {
+                BossDifficultyAndSealsCard(
+                    state = state,
+                    onSelectDifficulty = { viewModel.setBossDifficulty(it) },
+                    onBreakSeal = { viewModel.breakBossSeal(it) },
+                )
+            }
+
+            // 52-Week Codex header + filters
+            item(key = "codex_filters", contentType = "codex_filters") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "52-Week Codex",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "${filteredCodex.size} plates",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = HabitatMono,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = HabitatTheme.colors.mutedCaption,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        BossCodexFilter.entries.forEach { f ->
+                            FilterChip(
+                                selected = codexFilter == f,
+                                onClick = {
+                                    codexFilter = f
+                                    if (onSelectCategory != null) {
+                                        when (f) {
+                                            BossCodexFilter.DEFEATED -> onSelectCategory(BossCategoryTab.SLAIN)
+                                            BossCodexFilter.UPCOMING -> onSelectCategory(BossCategoryTab.UPCOMING)
+                                            else -> onSelectCategory(BossCategoryTab.ACTIVE)
+                                        }
+                                    }
+                                },
+                                label = { Text(f.label, maxLines = 1) },
+                                modifier = Modifier.height(48.dp).testTag("boss_codex_filter_${f.name.lowercase()}"),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilterChip(
+                            selected = selectedQuarter == null,
+                            onClick = { selectedQuarter = null },
+                            label = { Text("All Acts", maxLines = 1) },
+                            modifier = Modifier.height(48.dp).testTag("boss_quarter_all"),
+                        )
+                        BossFamily.entries.forEach { fam ->
+                            FilterChip(
+                                selected = selectedQuarter == fam.quarter,
+                                onClick = { selectedQuarter = if (selectedQuarter == fam.quarter) null else fam.quarter },
+                                label = { Text("Q${fam.quarter} · ${fam.actCode}", maxLines = 1) },
+                                modifier = Modifier.height(48.dp).testTag("boss_quarter_${fam.quarter}"),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (filteredCodex.isEmpty()) {
+                item(key = "codex_empty", contentType = "empty") {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = HabitatTheme.colors.cardSolid,
+                        border = BorderStroke(0.75.dp, HabitatTheme.colors.subtleBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "No engraved plates match this filter yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = HabitatTheme.colors.mutedCaption,
+                            modifier = Modifier.padding(20.dp),
+                        )
+                    }
+                }
+            } else {
+                items(
+                    items = filteredCodex,
+                    key = { it.id },
+                    contentType = { "codex_plate_row" },
+                ) { entry ->
+                    val isDefeated = entry.id in state.defeatedBossIds
+                    val isCurrent = entry.index == currentIsoWeekIndex
+                    val locked = BossShowcaseState.isUpcomingLocked(entry, currentIsoWeekIndex, state.defeatedBossIds)
+                    BossCodexRow(
+                        entry = entry,
+                        state = state,
+                        isCurrentWeek = isCurrent,
+                        isDefeated = isDefeated,
+                        lockedSilhouette = locked,
+                        onOpenHalf = { openHalf(entry.index) },
+                        onOpenFull = { openFull(entry.index) },
+                        onPreviewActive = { viewModel.selectBoss(entry.index) },
+                    )
+                }
+            }
+
+            // Read-only legacy archive footer only if user carries pre-Phase-5B defeats
+            if (legacyDefeatIds.isNotEmpty()) {
+                item(key = "legacy_archive_card", contentType = "legacy_archive") {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = HabitatTheme.colors.cardSolid,
+                        border = BorderStroke(0.75.dp, HabitatTheme.colors.subtleBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "Pre-5B Archival Records (${legacyDefeatIds.size})",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = legacyDefeatIds.joinToString(" · ") { it.displayTitle },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = HabitatTheme.colors.mutedCaption,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Mode 2: HALF_SCREEN sheet (COMPACT) / split pane (EXPANDED)
+    if (showcaseMode == BossShowcaseMode.HALF_SCREEN) {
+        val entry = BossCatalog.byIndex(showcaseEntryIndex)
+        BossHalfScreenShowcase(
+            entry = entry,
+            state = state,
+            isCurrentWeek = entry.index == currentIsoWeekIndex,
+            isDefeated = entry.id in state.defeatedBossIds,
+            lockedSilhouette = BossShowcaseState.isUpcomingLocked(entry, currentIsoWeekIndex, state.defeatedBossIds),
+            onCollapse = { showcaseMode = BossShowcaseState.collapseTarget(showcaseMode, priorShowcaseMode) },
+            onOpenFullScreen = {
+                priorShowcaseMode = BossShowcaseMode.HALF_SCREEN
+                showcaseMode = BossShowcaseMode.FULL_SCREEN
+            },
+            onOpenAspectBranch = onOpenAspectBranch,
+        )
+    }
+
+    // Mode 3: FULL_SCREEN zoomable edge-to-edge engraving gallery
+    if (showcaseMode == BossShowcaseMode.FULL_SCREEN) {
+        BossFullScreenShowcase(
+            entryIndex = showcaseEntryIndex,
+            currentWeekIndex = currentIsoWeekIndex,
+            state = state,
+            onStepIndex = { delta ->
+                showcaseEntryIndex = BossShowcaseState.stepWeekIndex(showcaseEntryIndex, delta)
+            },
+            onSwitchToHalf = { showcaseMode = BossShowcaseMode.HALF_SCREEN },
+            onClose = { showcaseMode = BossShowcaseState.collapseTarget(showcaseMode, priorShowcaseMode) },
+            onOpenAspectBranch = onOpenAspectBranch,
+        )
+    }
+}
+
+@Composable
+private fun BossDifficultyAndSealsCard(
+    state: HabitatUiState,
+    onSelectDifficulty: (BossDifficulty) -> Unit,
+    onBreakSeal: (String) -> Unit,
+) {
+    val semantics = HabitatTheme.colors
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = semantics.cardElevated,
+        border = BorderStroke(0.75.dp, semantics.subtleBorder),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                BossDifficulty.entries.forEach { diff ->
+                    FilterChip(
+                        selected = state.bossDifficulty == diff,
+                        onClick = { onSelectDifficulty(diff) },
+                        label = { Text(diff.label, maxLines = 1) },
+                        modifier = Modifier.height(48.dp),
+                    )
+                }
+            }
+            if (state.bossSeals.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    state.bossSeals.forEach { seal ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (seal.broken) semantics.positive.copy(alpha = 0.12f) else semantics.cardSolid,
+                            border = BorderStroke(
+                                0.75.dp,
+                                if (seal.broken) semantics.positive.copy(alpha = 0.45f) else semantics.subtleBorder,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (seal.broken) Icons.Rounded.CheckCircle else Icons.Rounded.WorkspacePremium,
+                                    contentDescription = null,
+                                    tint = if (seal.broken) semantics.positive else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = seal.standardLabel,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = seal.requirementSummary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = semantics.mutedCaption,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (!seal.broken) {
+                                    OutlinedButton(
+                                        onClick = { onBreakSeal(seal.id) },
+                                        modifier = Modifier.height(48.dp),
+                                        shape = RoundedCornerShape(10.dp),
+                                    ) {
+                                        Text("-${seal.damageOnBreak}", style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BossCodexRow(
+    entry: BossCatalogEntry,
+    state: HabitatUiState,
+    isCurrentWeek: Boolean,
+    isDefeated: Boolean,
+    lockedSilhouette: Boolean,
+    onOpenHalf: () -> Unit,
+    onOpenFull: () -> Unit,
+    onPreviewActive: () -> Unit,
+) {
+    val semantics = HabitatTheme.colors
+    val isDark = HabitatTheme.feel.isDark
+    val accent = bossEntryAccent(entry, isDark)
+    val plateBg = if (isDark) Color(0xFF050608) else Color(0xFFF4F0E8)
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = semantics.cardElevated,
+        border = BorderStroke(
+            width = if (isCurrentWeek || entry.isYearFinale || entry.isQuarterFinale) 1.15.dp else 0.75.dp,
+            color = if (isCurrentWeek) accent else if (entry.isYearFinale || entry.isQuarterFinale) accent.copy(alpha = 0.55f) else semantics.subtleBorder,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onOpenHalf)
+            .testTag("boss_codex_row_${entry.id}"),
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(plateBg),
+            ) {
+                StipplePointCloudCanvas(
+                    slot = entry.slot,
+                    palette = state.equippedPalette,
+                    progress = if (isDefeated) 0f else 1f,
+                    bossPhase = if (isDefeated) BossPhase.SLAIN else BossPhase.DORMANT,
+                    isDark = isDark,
+                    accentColor = accent,
+                    backgroundColor = plateBg,
+                    highContrast = state.accessibility.highContrast,
+                    reduceMotion = state.effectiveReduceMotion,
+                    lod = EngravingLod.THUMB,
+                    lockedSilhouette = lockedSilhouette,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (lockedSilhouette) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = "Upcoming boss",
+                        tint = if (isDark) Color(0xFFECE6D8).copy(alpha = 0.6f) else Color(0xFF1A1B1E).copy(alpha = 0.5f),
+                        modifier = Modifier.size(16.dp).align(Alignment.Center),
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "W${entry.weekNumber} · ${BossCatalog.toRomanNumeral(entry.weekNumber)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono, fontWeight = FontWeight.Bold),
+                        color = accent,
+                    )
+                    if (entry.isYearFinale || entry.isQuarterFinale) {
+                        StatusBadge(
+                            label = if (entry.isYearFinale) "YEAR FINALE" else "Q${entry.family.quarter} FINALE",
+                            containerColor = accent.copy(alpha = 0.16f),
+                            contentColor = accent,
+                        )
+                    } else if (isCurrentWeek) {
+                        StatusBadge(
+                            label = "CURRENT",
+                            containerColor = accent.copy(alpha = 0.16f),
+                            contentColor = accent,
+                        )
+                    } else if (isDefeated) {
+                        StatusBadge(
+                            label = "SLAIN",
+                            containerColor = semantics.positive.copy(alpha = 0.16f),
+                            contentColor = semantics.positive,
+                        )
+                    }
+                }
+                Text(
+                    text = entry.standardTitle,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${entry.family.actCode} · ${entry.archetype.label} · Weak: ${entry.aspectWeakness}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = semantics.mutedCaption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                if (!lockedSilhouette && !isCurrentWeek) {
+                    IconButton(
+                        onClick = onPreviewActive,
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WorkspacePremium,
+                            contentDescription = "Set active preview",
+                            tint = accent,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = onOpenFull,
+                    modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.OpenInFull,
+                        contentDescription = "Open full screen",
+                        tint = semantics.mutedCaption,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
@@ -184,6 +689,7 @@ fun BossEncounterSheet(
     onDismiss: () -> Unit,
     selectedCategory: BossCategoryTab? = null,
     onSelectCategory: ((BossCategoryTab) -> Unit)? = null,
+    onOpenAspectBranch: (String) -> Unit = {},
 ) {
     val semantics = HabitatTheme.colors
     val copy = HabitatTheme.copy
@@ -195,36 +701,28 @@ fun BossEncounterSheet(
         shape = frameCfg.sheetShape(),
         containerColor = semantics.sheetContainer,
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = copy.bossSection,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close")
-                    }
+        Column(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = copy.bossSection,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close")
                 }
             }
-            item {
-                BossEncounterBody(
-                    state = state,
-                    viewModel = viewModel,
-                    selectedCategory = selectedCategory,
-                    onSelectCategory = onSelectCategory,
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-            }
+            BossEncounterBody(
+                state = state,
+                viewModel = viewModel,
+                selectedCategory = selectedCategory,
+                onSelectCategory = onSelectCategory,
+                onOpenAspectBranch = onOpenAspectBranch,
+            )
         }
     }
 }
@@ -234,1024 +732,92 @@ fun BossEncounterBody(
     state: HabitatUiState,
     viewModel: HabitatViewModel,
     chamberModifier: Modifier = Modifier,
-    parallaxOffsetProvider: (() -> Float)? = null,
+    @Suppress("UNUSED_PARAMETER") parallaxOffsetProvider: (() -> Float)? = null,
     selectedCategory: BossCategoryTab? = null,
     onSelectCategory: ((BossCategoryTab) -> Unit)? = null,
+    onOpenAspectBranch: (String) -> Unit = {},
 ) {
-    val semantics = HabitatTheme.colors
-    val style = LocalHabitatStyle.current
-    val copy = HabitatTheme.copy
-
-    var localCategory by remember { mutableStateOf(BossCategoryTab.ACTIVE) }
-    val activeCategory = selectedCategory ?: localCategory
-    val updateCategory: (BossCategoryTab) -> Unit = { next ->
-        if (onSelectCategory != null) onSelectCategory(next) else localCategory = next
-    }
-    val slainEntries = remember(state.defeatedBossIds) {
-        BossCatalog.entries.filter { it.id in state.defeatedBossIds }
-    }
+    val currentIsoWeekIndex = remember { BossCatalog.currentIsoWeekIndex("Africa/Cairo") }
+    var showcaseMode by rememberSaveable { mutableStateOf(BossShowcaseMode.WINDOW) }
+    var priorShowcaseMode by rememberSaveable { mutableStateOf(BossShowcaseMode.WINDOW) }
+    var showcaseEntryIndex by rememberSaveable { mutableIntStateOf(state.bossSlotIndex) }
     val activeEntry = BossCatalog.byIndex(state.bossSlotIndex)
-    val upcomingEntries = remember(state.bossSlotIndex) {
-        val all = BossCatalog.entries
-        val start = (activeEntry.index + 1).coerceAtMost(all.lastIndex)
-        (all.drop(start) + all.take(start)).filter { it.index != activeEntry.index }
-    }
 
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Top Segmented Category Tabs: Active | Slain | Upcoming
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .walkthroughTarget("boss_category_tabs", cornerRadius = 14.dp, padding = 4.dp)
-                .clip(RoundedCornerShape(HabitatTokens.controlCorner))
-                .background(semantics.cardSolid)
-                .border(0.75.dp, semantics.subtleBorder, RoundedCornerShape(HabitatTokens.controlCorner))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            BossCategoryTab.entries.forEach { tab ->
-                val active = activeCategory == tab
-                val label = when (tab) {
-                    BossCategoryTab.SLAIN -> if (slainEntries.isNotEmpty()) "${tab.label} (${slainEntries.size})" else tab.label
-                    BossCategoryTab.UPCOMING -> "${tab.label} (${upcomingEntries.size})"
-                    BossCategoryTab.ACTIVE -> tab.label
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
-                        .clickable { updateCategory(tab) }
-                        .padding(horizontal = 8.dp, vertical = 10.dp)
-                        .testTag("boss_tab_${tab.name.lowercase()}"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-
-        AnimatedContent(
-            targetState = activeCategory,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-            label = "bossCategoryContent",
-        ) { category ->
-            when (category) {
-                BossCategoryTab.ACTIVE -> ActiveBossEncounterSection(
-                    state = state,
-                    entry = activeEntry,
-                    viewModel = viewModel,
-                    chamberModifier = chamberModifier,
-                    parallaxOffsetProvider = if (style.ambientParallaxEnabled) parallaxOffsetProvider else null,
-                )
-
-                BossCategoryTab.SLAIN -> SlainBossArchiveSection(
-                    state = state,
-                    slainEntries = slainEntries,
-                    onJumpToActive = { updateCategory(BossCategoryTab.ACTIVE) },
-                )
-
-                BossCategoryTab.UPCOMING -> UpcomingBossPagerSection(
-                    state = state,
-                    upcomingEntries = upcomingEntries,
-                    onSelectAsPreview = { index ->
-                        viewModel.selectBoss(index)
-                        updateCategory(BossCategoryTab.ACTIVE)
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CenteredBossArtworkStage(
-    entry: BossCatalogEntry,
-    state: HabitatUiState,
-    progress: Float,
-    brokenSeals: Int,
-    bossPhase: BossPhase,
-    parallaxOffsetProvider: (() -> Float)?,
-    modifier: Modifier = Modifier,
-    onCreakPulse: ((Float) -> Unit)? = null,
-) {
-    val style = LocalHabitatStyle.current
-    val visual = HabitatTheme.visual
-    val frameCfg = LocalFrameConfig.current
-    val copy = HabitatTheme.copy
-    val chamberShape = frameCfg.shapeFor(isHero = true)
-    val bossAccent = Color(entry.accentColorHex)
-    val voidBg = if (visual.tone == ThemeTone.ABYSSAL_ARCHIVE) Color(0xFF07080A) else Color(0xFF14161A)
-    val filigreeTone = if (style.isAbyssal) bossAccent.copy(alpha = 0.78f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-
-    // Strictly ZERO text, badges, or buttons overlaid on top of artwork
-    MonumentalArtworkFrame(
-        assetKey = entry.slot.assetKey,
-        contentDescription = copy.bossTitle(entry),
-        scrimColor = voidBg,
-        accentColor = bossAccent,
-        filigreeColor = filigreeTone,
-        shape = chamberShape,
-        topVignetteAlpha = if (style.isAbyssal) 0.42f else 0.06f,
-        bottomFadeAlpha = if (style.isAbyssal) 0.36f else 0.0f,
-        accentGlowAlpha = if (style.isAbyssal) (if (bossPhase == BossPhase.ENRAGED) 0.18f else 0.09f) else 0.0f,
-        showCornerFiligree = style.cornerFiligreeEnabled,
-        showTopDiamond = style.cornerFiligreeEnabled,
-        reduceMotion = state.effectiveReduceMotion,
-        breathingEnabled = state.breathingEnabled && style.ambientParallaxEnabled,
-        parallaxOffsetProvider = parallaxOffsetProvider,
-        backgroundColor = voidBg,
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(4f / 3f),
-        proceduralFallback = {
-            ProceduralDotArt(
-                slot = entry.slot,
-                mode = state.focusPillConfig.dotArtMode,
-                palette = state.equippedPalette,
-                progress = progress,
-                brokenSeals = brokenSeals,
-                bossPhase = bossPhase,
-                isDark = true,
-                accentColor = bossAccent,
-                backgroundColor = voidBg,
-                socketOutline = frameCfg.socketOutline,
-                highContrast = state.accessibility.highContrast,
-                reduceMotion = state.effectiveReduceMotion || !style.ambientParallaxEnabled,
-                breathingEnabled = state.breathingEnabled && style.ambientParallaxEnabled,
-                focusActive = state.activeFocus != null,
-                focusPaused = state.activeFocus?.paused == true,
-                replayTriggerKey = state.replayArtTriggerKey,
-                particleBudget = 2400,
-                onCreakPulse = onCreakPulse ?: {},
-                modifier = Modifier.fillMaxSize(),
-            )
-        },
-        overlayContent = { /* Intentionally clean — title, badges & actions sit strictly BELOW stage */ },
-    )
-}
-
-@Composable
-private fun ActiveBossEncounterSection(
-    state: HabitatUiState,
-    entry: BossCatalogEntry,
-    viewModel: HabitatViewModel,
-    chamberModifier: Modifier,
-    parallaxOffsetProvider: (() -> Float)?,
-) {
-    val semantics = HabitatTheme.colors
-    val feel = HabitatTheme.feel
-    val copy = HabitatTheme.copy
-    val style = LocalHabitatStyle.current
-    val frameCfg = LocalFrameConfig.current
-    val boss = state.weeklyBoss
-    val brokenCount = state.bossSeals.count { it.broken }
-    val chamberShape = frameCfg.shapeFor(isHero = true)
-    val compactShape = frameCfg.shapeFor(isCompact = true)
-    val borderColor = frameCfg.resolveBorderColor(MaterialTheme.colorScheme.onSurface, feel.isDark)
-    val countdown = BossGenerator.cycleCountdownLabel(cycleWeek = 51, bossSlotIndex = state.bossSlotIndex)
-    val phase = state.currentBossPhase
-    val phaseColor = when (phase) {
-        BossPhase.SLAIN -> semantics.positive
-        BossPhase.ENRAGED -> semantics.danger
-        BossPhase.WOUNDED -> semantics.warning
-        BossPhase.DORMANT -> MaterialTheme.colorScheme.primary
-    }
-    var showScalingInfo by remember { mutableStateOf(false) }
-
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val audioEngine = remember(context) { BossAudioEngine(context) }
-    val audioActive = state.bossAudioEnabled && !state.bossAudioMuted
-
-    LaunchedEffect(audioActive, entry.audioProfile, state.bossAudioGain, phase) {
-        audioEngine.setProfile(entry.audioProfile)
-        audioEngine.setGain(state.bossAudioGain)
-        audioEngine.setEnraged(phase == BossPhase.ENRAGED)
-        if (audioActive) {
-            audioEngine.start(entry.audioProfile, state.bossAudioGain, phase == BossPhase.ENRAGED)
-        } else {
-            audioEngine.stopAndRelease()
-        }
-    }
-
-    DisposableEffect(lifecycleOwner, audioEngine) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                audioEngine.stopAndRelease()
-            } else if (event == Lifecycle.Event.ON_RESUME && audioActive) {
-                audioEngine.start(entry.audioProfile, state.bossAudioGain, phase == BossPhase.ENRAGED)
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            audioEngine.stopAndRelease()
-        }
-    }
-
-    val activeRiteDef = state.activeRiteId
-    val weaknessDef = boss.weaknessRiteId
-    val recentPulse = state.lastCreakPulse?.let { (System.currentTimeMillis() - it.timestampMs) < 900L } == true
-    val bossAccent = Color(entry.accentColorHex)
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(
-            modifier = chamberModifier
-                .fillMaxWidth()
-                .clip(chamberShape)
-                .background(semantics.cardElevated, chamberShape)
-                .pixelBorder(chamberShape, borderColor.copy(alpha = 0.42f), 0.75.dp),
-        ) {
-            // Centered clean artwork stage (no overlaid text)
-            CenteredBossArtworkStage(
-                entry = entry,
-                state = state,
-                progress = boss.hpFraction,
-                brokenSeals = brokenCount,
-                bossPhase = phase,
-                parallaxOffsetProvider = parallaxOffsetProvider,
-                onCreakPulse = { intensity ->
-                    viewModel.recordCreakPulse(CreakPulseEvent(System.currentTimeMillis(), intensity))
-                    if (audioActive) audioEngine.triggerCreak()
-                },
-                modifier = Modifier.walkthroughTarget("boss_stage", cornerRadius = 18.dp, padding = 4.dp),
-            )
-
-            // Title, Active status, HP & controls neatly BELOW stage
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "${entry.archetypeTag} · $countdown".uppercase(),
-                        style = scaledEngravedEyebrow().copy(fontFeatureSettings = "tnum"),
-                        color = if (style.isAbyssal) bossAccent else semantics.mutedCaption,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    StatusBadge(
-                        label = copy.bossPhaseLabel(phase).uppercase(),
-                        containerColor = phaseColor.copy(alpha = 0.14f),
-                        contentColor = phaseColor,
-                    )
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = if (style.engravedSerifEnabled) copy.bossTitle(entry).uppercase() else copy.bossTitle(entry),
-                        style = scaledEngravedDisplay(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = copy.bossSubtitle(entry),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = semantics.mutedCaption,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                EngravedHairlineDivider(color = if (style.isAbyssal) bossAccent.copy(alpha = 0.7f) else semantics.subtleBorder)
-
-                // HP Bar & Bounty summary
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (boss.defeated) "DEFEATED" else "HP REMAINING",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono, fontWeight = FontWeight.SemiBold),
-                            color = if (boss.defeated) semantics.positive else semantics.mutedCaption,
-                        )
-                        Text(
-                            text = "${boss.currentHp} / ${boss.maxHp}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = HabitatMono,
-                                fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { boss.hpFraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(9.dp)
-                            .clip(compactShape),
-                        color = if (boss.defeated) semantics.positive else phaseColor,
-                        trackColor = semantics.cardHighest,
-                        strokeCap = StrokeCap.Round,
-                    )
-                    Text(
-                        text = "Bounty ${boss.bonusChestGold}${copy.currencyUnit} · ~${state.projectedBossDamage} DMG per session",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = HabitatMono,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = semantics.warning,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                // Active Triad Strip: Rite · Tree · Audio
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val matched = state.bossWeaknessMatched
-                    Box(
-                        modifier = Modifier
-                            .clip(compactShape)
-                            .background(if (matched) semantics.positive.copy(alpha = 0.16f) else semantics.cardHighest)
-                            .border(0.75.dp, if (matched) semantics.positive.copy(alpha = 0.6f) else semantics.subtleBorder, compactShape)
-                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                    ) {
-                        Text(
-                            text = if (activeRiteDef != null) {
-                                "${RiteCatalog.displayName(activeRiteDef, state.themeTone)}${if (matched) " · +25% Weak" else ""}"
-                            } else {
-                                "Weak: ${RiteCatalog.displayName(weaknessDef, state.themeTone)}"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono, fontWeight = FontWeight.Bold),
-                            color = if (matched) semantics.positive else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(compactShape)
-                            .background(semantics.cardHighest)
-                            .border(0.75.dp, semantics.subtleBorder, compactShape)
-                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                    ) {
-                        Text(
-                            text = "${copy.treeLabel} · ${state.unlockedTreeSynergyCount} Synergies",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono, fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .habitatPress(
-                                shape = compactShape,
-                                backgroundColor = semantics.cardHighest,
-                                hintId = "boss_audio",
-                                hintValue = if (audioActive) entry.audioProfile.label else "Muted",
-                                onClick = { viewModel.toggleBossAudioMuted() },
-                            )
-                            .border(0.75.dp, if (audioActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else semantics.subtleBorder, compactShape)
-                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        if (recentPulse) {
-                            Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(semantics.warning))
-                        }
-                        Icon(
-                            imageVector = if (audioActive) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-                            contentDescription = if (audioActive) "Mute boss audio" else "Unmute boss audio",
-                            tint = if (audioActive) MaterialTheme.colorScheme.primary else semantics.mutedCaption,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = if (audioActive) entry.audioProfile.label else "Muted",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-
-                // Primary Action Deck (Test Creak / Replay / Claim Chest)
-                Column(
-                    modifier = Modifier.walkthroughTarget("boss_primary_action", cornerRadius = 14.dp, padding = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (boss.defeated && !boss.chestClaimed) {
-                        HabitatPillButton(
-                            onClick = { viewModel.claimBossChest() },
-                            containerColor = semantics.warning,
-                            contentColor = semantics.onWarningContainer,
-                            minHeight = HabitatTokens.minTouchTarget,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Claim +${boss.bonusChestGold}${copy.currencyUnit} & +${boss.relicPointsDrop} Pt")
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        HabitatPillButton(
-                            onClick = {
-                                viewModel.recordCreakPulse(CreakPulseEvent(System.currentTimeMillis(), 1f))
-                                audioEngine.triggerCreak()
-                            },
-                            containerColor = semantics.cardHighest,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            minHeight = HabitatTokens.minTouchTarget,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Rounded.GraphicEq, contentDescription = "Test creak audio", modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Test Audio", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        HabitatPillButton(
-                            onClick = { viewModel.triggerReplayArtAnimation() },
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            minHeight = HabitatTokens.minTouchTarget,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(Icons.Rounded.Replay, contentDescription = "Replay assemble animation", modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Replay Art", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-
-                // 5-Rite Selector Row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    RiteCatalog.all.forEach { rite ->
-                        val armed = state.activeRiteId == rite
-                        val isWeak = rite == boss.weaknessRiteId
-                        Row(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .habitatPress(
-                                    shape = compactShape,
-                                    backgroundColor = if (armed) MaterialTheme.colorScheme.primary else semantics.cardHighest,
-                                    hintId = "boss_rite",
-                                    hintValue = "${RiteCatalog.displayName(rite, state.themeTone)}${if (isWeak) " (Weakness)" else ""}",
-                                    onClick = {
-                                        viewModel.armRite(rite)
-                                        audioEngine.triggerRiteArm()
-                                    },
-                                )
-                                .border(
-                                    width = if (isWeak) 1.25.dp else 0.75.dp,
-                                    color = if (isWeak && !armed) semantics.positive else Color.Transparent,
-                                    shape = compactShape,
-                                )
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(13.dp),
-                                tint = if (armed) MaterialTheme.colorScheme.onPrimary else if (isWeak) semantics.positive else semantics.mutedCaption,
-                            )
-                            Text(
-                                text = RiteCatalog.displayName(rite, state.themeTone),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (armed) FontWeight.Bold else FontWeight.Medium),
-                                color = if (armed) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-
-                // Render mode toggle: Stipple / Matrix / ASCII
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    DotArtMode.entries.forEach { mode ->
-                        val selected = state.focusPillConfig.dotArtMode == mode
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .habitatPress(
-                                    shape = compactShape,
-                                    backgroundColor = if (selected) MaterialTheme.colorScheme.primary else semantics.cardHighest,
-                                    onClick = { viewModel.setDotArtMode(mode) },
-                                )
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = mode.shortLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = HabitatMono,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                ),
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-
-                // Difficulty Selector + Collapsible Scaling Info
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BossDifficulty.entries.forEach { diff ->
-                        val active = state.bossDifficulty == diff
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .minimumInteractiveComponentSize()
-                                .habitatPress(
-                                    shape = compactShape,
-                                    backgroundColor = if (active) MaterialTheme.colorScheme.primaryContainer else semantics.cardHighest,
-                                    onClick = { viewModel.setBossDifficulty(diff) },
-                                )
-                                .padding(vertical = 7.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = diff.label,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                ),
-                                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .habitatPress(
-                                shape = compactShape,
-                                backgroundColor = if (showScalingInfo) MaterialTheme.colorScheme.primaryContainer else semantics.cardHighest,
-                                onClick = { showScalingInfo = !showScalingInfo },
-                            )
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.Info,
-                            contentDescription = "Scaling formula info",
-                            modifier = Modifier.size(16.dp),
-                            tint = if (showScalingInfo) MaterialTheme.colorScheme.onPrimaryContainer else semantics.mutedCaption,
-                        )
-                    }
-                }
-
-                AnimatedVisibility(visible = showScalingInfo) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(compactShape)
-                            .background(semantics.canvas.copy(alpha = 0.72f))
-                            .padding(10.dp),
-                    ) {
-                        Text(
-                            text = boss.scalingFormulaText.ifBlank {
-                                "Offline deterministic generator · Level ${state.level} · +${boss.relicPointsDrop} Skill Pt drop"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = HabitatMono,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = semantics.mutedCaption,
-                        )
-                    }
-                }
-            }
-        }
-
-        // 4 Dynamic Breakable Seals / Milestones
-        HabitatCard(elevated = false) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = copy.sealsLabel.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono),
-                    color = semantics.mutedCaption,
-                )
-                Text(
-                    text = "$brokenCount / ${state.bossSeals.size} broken",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono, fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            state.bossSeals.forEach { seal ->
-                val canCrack = !seal.broken && state.todayFocusMinutes >= seal.requiredMinutes
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = if (seal.broken) Icons.Rounded.CheckCircle else Icons.Rounded.Shield,
-                        contentDescription = null,
-                        tint = when {
-                            seal.broken -> semantics.positive
-                            canCrack -> MaterialTheme.colorScheme.primary
-                            else -> semantics.mutedCaption
-                        },
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = copy.sealLabel(seal),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "${seal.requirementSummary} · -${seal.damageOnBreak} HP · +${seal.rewardGold}${copy.currencyUnit}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = semantics.mutedCaption,
-                        )
-                    }
-                    if (!seal.broken) {
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .habitatPress(
-                                    shape = compactShape,
-                                    backgroundColor = if (canCrack) MaterialTheme.colorScheme.primary else semantics.cardHighest,
-                                    onClick = { viewModel.breakBossSeal(seal.id) },
-                                )
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                text = "Crack",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (canCrack) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SlainBossArchiveSection(
-    state: HabitatUiState,
-    slainEntries: List<BossCatalogEntry>,
-    onJumpToActive: () -> Unit,
-) {
-    val semantics = HabitatTheme.colors
-    val copy = HabitatTheme.copy
-    val frameCfg = LocalFrameConfig.current
-    val style = LocalHabitatStyle.current
-    val chamberShape = frameCfg.shapeFor(isHero = true)
-
-    if (slainEntries.isEmpty()) {
-        HabitatCard(elevated = false) {
-            HabitatEmptyState(
-                icon = Icons.Rounded.WorkspacePremium,
-                title = "No Bosses Slain Yet",
-                body = "Defeat your active weekly boss by completing focus sessions and cracking seals. Slain trophies archive here automatically.",
-                actionLabel = "View Active Boss",
-                onAction = onJumpToActive,
-            )
-        }
-        return
-    }
-
-    val pagerState = rememberPagerState(pageCount = { slainEntries.size })
-    val scope = rememberCoroutineScope()
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        HorizontalPager(
-            state = pagerState,
-            pageSpacing = 12.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) { page ->
-            val entry = slainEntries.getOrNull(page) ?: return@HorizontalPager
-            HabitatCard(elevated = true, contentPadding = PaddingValues(0.dp)) {
-                CenteredBossArtworkStage(
-                    entry = entry,
-                    state = state,
-                    progress = 0f,
-                    brokenSeals = 4,
-                    bossPhase = BossPhase.SLAIN,
-                    parallaxOffsetProvider = null,
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "#${entry.index + 1} · ${entry.archetypeTag}".uppercase(),
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono),
-                            color = semantics.mutedCaption,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatusBadge(
-                            label = "SLAIN",
-                            containerColor = semantics.positiveContainer,
-                            contentColor = semantics.onPositiveContainer,
-                        )
-                    }
-                    Text(
-                        text = if (style.engravedSerifEnabled) copy.bossTitle(entry).uppercase() else copy.bossTitle(entry),
-                        style = scaledEngravedDisplay(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = copy.bossSubtitle(entry),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = semantics.mutedCaption,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-
-        if (slainEntries.size > 1) {
-            PagerFooterControls(
-                currentIndex = pagerState.currentPage,
-                totalCount = slainEntries.size,
-                onPrev = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) } },
-                onNext = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(slainEntries.lastIndex)) } },
-            )
-        }
-    }
-}
-
-@Composable
-private fun UpcomingBossPagerSection(
-    state: HabitatUiState,
-    upcomingEntries: List<BossCatalogEntry>,
-    onSelectAsPreview: (Int) -> Unit,
-) {
-    val semantics = HabitatTheme.colors
-    val copy = HabitatTheme.copy
-    val style = LocalHabitatStyle.current
-    val frameCfg = LocalFrameConfig.current
-    val compactShape = frameCfg.shapeFor(isCompact = true)
-    if (upcomingEntries.isEmpty()) return
-    val pagerState = rememberPagerState(pageCount = { upcomingEntries.size })
-    val scope = rememberCoroutineScope()
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        HorizontalPager(
-            state = pagerState,
-            pageSpacing = 12.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("boss_upcoming_pager"),
-        ) { page ->
-            val entry = upcomingEntries.getOrNull(page) ?: return@HorizontalPager
-            val defeated = entry.id in state.defeatedBossIds
-            HabitatCard(elevated = true, contentPadding = PaddingValues(0.dp)) {
-                CenteredBossArtworkStage(
-                    entry = entry,
-                    state = state,
-                    progress = if (defeated) 0.2f else 0.92f,
-                    brokenSeals = if (defeated) 4 else 0,
-                    bossPhase = if (defeated) BossPhase.SLAIN else BossPhase.DORMANT,
-                    parallaxOffsetProvider = null,
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "#${entry.index + 1} · ${entry.archetypeTag} · ×${entry.archetypeHpMult}".uppercase(),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = HabitatMono,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = semantics.mutedCaption,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatusBadge(
-                            label = if (defeated) "Slain Before" else "Upcoming",
-                            containerColor = if (defeated) semantics.positiveContainer else semantics.cardHighest,
-                            contentColor = if (defeated) semantics.onPositiveContainer else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Text(
-                        text = if (style.engravedSerifEnabled) copy.bossTitle(entry).uppercase() else copy.bossTitle(entry),
-                        style = scaledEngravedDisplay(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = copy.bossSubtitle(entry),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = semantics.mutedCaption,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    HabitatPillButton(
-                        onClick = { onSelectAsPreview(entry.index) },
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        minHeight = HabitatTokens.minTouchTarget,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Load in Active Encounter")
-                    }
-                }
-            }
-        }
-
-        // Clean < Prev  dots  Next > footer below stage
-        PagerFooterControls(
-            currentIndex = pagerState.currentPage,
-            totalCount = upcomingEntries.size,
-            onPrev = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) } },
-            onNext = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(upcomingEntries.lastIndex)) } },
-        )
-
-        // Compact quick-jump chip strip
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            upcomingEntries.forEachIndexed { idx, item ->
-                val selected = idx == pagerState.currentPage
-                val thumbResId = rememberOptionalArtworkResId(item.slot.assetKey)
-                Row(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(compactShape)
-                        .background(if (selected) MaterialTheme.colorScheme.primaryContainer else semantics.cardSolid)
-                        .border(
-                            if (selected) 1.25.dp else 0.75.dp,
-                            if (selected) MaterialTheme.colorScheme.primary else semantics.subtleBorder,
-                            compactShape,
-                        )
-                        .clickable { scope.launch { pagerState.animateScrollToPage(idx) } }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (thumbResId != null) {
-                        Image(
-                            painter = painterResource(id = thumbResId),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            alignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(RoundedCornerShape(6.dp)),
-                        )
-                    }
-                    Text(
-                        text = "#${item.index + 1}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = HabitatMono,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        ),
-                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PagerFooterControls(
-    currentIndex: Int,
-    totalCount: Int,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-) {
-    val semantics = HabitatTheme.colors
-    val compactShape = LocalFrameConfig.current.shapeFor(isCompact = true)
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+    Column(
+        modifier = chamberModifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .clip(compactShape)
-                .background(semantics.cardHighest)
-                .clickable(enabled = currentIndex > 0, onClick = onPrev)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Rounded.ChevronLeft,
-                contentDescription = "Previous boss",
-                tint = if (currentIndex > 0) MaterialTheme.colorScheme.onSurface else semantics.mutedCaption.copy(alpha = 0.45f),
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = "Prev",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = if (currentIndex > 0) MaterialTheme.colorScheme.onSurface else semantics.mutedCaption.copy(alpha = 0.45f),
-            )
-        }
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = "${currentIndex + 1} / $totalCount",
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = HabitatMono,
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                val dotCount = totalCount.coerceAtMost(7)
-                val activeDot = if (totalCount <= 7) currentIndex else ((currentIndex.toFloat() / (totalCount - 1).coerceAtLeast(1)) * 6).toInt().coerceIn(0, 6)
-                repeat(dotCount) { i ->
-                    Box(
-                        modifier = Modifier
-                            .size(width = if (i == activeDot) 14.dp else 5.dp, height = 5.dp)
-                            .clip(CircleShape)
-                            .background(if (i == activeDot) MaterialTheme.colorScheme.primary else semantics.subtleBorder),
+        BossWindowCard(
+            entry = activeEntry,
+            state = state,
+            isCurrentWeek = true,
+            isDefeated = activeEntry.id in state.defeatedBossIds,
+            lockedSilhouette = false,
+            onExpandHalf = {
+                priorShowcaseMode = BossShowcaseMode.WINDOW
+                showcaseEntryIndex = activeEntry.index
+                showcaseMode = BossShowcaseMode.HALF_SCREEN
+            },
+            onExpandFull = {
+                priorShowcaseMode = BossShowcaseMode.WINDOW
+                showcaseEntryIndex = activeEntry.index
+                showcaseMode = BossShowcaseMode.FULL_SCREEN
+            },
+            onOpenAspectBranch = onOpenAspectBranch,
+            onPrimaryAction = if (activeEntry.id in state.defeatedBossIds && !state.weeklyBoss.chestClaimed) {
+                { viewModel.claimBossChest() }
+            } else {
+                null
+            },
+            primaryActionLabel = if (activeEntry.id in state.defeatedBossIds && !state.weeklyBoss.chestClaimed) "Claim Chest" else null,
+        )
+        BossDifficultyAndSealsCard(
+            state = state,
+            onSelectDifficulty = { viewModel.setBossDifficulty(it) },
+            onBreakSeal = { viewModel.breakBossSeal(it) },
+        )
+        if (selectedCategory != null && onSelectCategory != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BossCategoryTab.entries.forEach { tab ->
+                    FilterChip(
+                        selected = selectedCategory == tab,
+                        onClick = { onSelectCategory(tab) },
+                        label = { Text(tab.label) },
+                        modifier = Modifier.height(48.dp),
                     )
                 }
             }
         }
+    }
 
-        Row(
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .clip(compactShape)
-                .background(semantics.cardHighest)
-                .clickable(enabled = currentIndex < totalCount - 1, onClick = onNext)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Next",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = if (currentIndex < totalCount - 1) MaterialTheme.colorScheme.onSurface else semantics.mutedCaption.copy(alpha = 0.45f),
-            )
-            Icon(
-                Icons.Rounded.ChevronRight,
-                contentDescription = "Next boss",
-                tint = if (currentIndex < totalCount - 1) MaterialTheme.colorScheme.onSurface else semantics.mutedCaption.copy(alpha = 0.45f),
-                modifier = Modifier.size(18.dp),
-            )
-        }
+    if (showcaseMode == BossShowcaseMode.HALF_SCREEN) {
+        val entry = BossCatalog.byIndex(showcaseEntryIndex)
+        BossHalfScreenShowcase(
+            entry = entry,
+            state = state,
+            isCurrentWeek = entry.index == currentIsoWeekIndex,
+            isDefeated = entry.id in state.defeatedBossIds,
+            lockedSilhouette = BossShowcaseState.isUpcomingLocked(entry, currentIsoWeekIndex, state.defeatedBossIds),
+            onCollapse = { showcaseMode = BossShowcaseState.collapseTarget(showcaseMode, priorShowcaseMode) },
+            onOpenFullScreen = {
+                priorShowcaseMode = BossShowcaseMode.HALF_SCREEN
+                showcaseMode = BossShowcaseMode.FULL_SCREEN
+            },
+            onOpenAspectBranch = onOpenAspectBranch,
+        )
+    }
+
+    if (showcaseMode == BossShowcaseMode.FULL_SCREEN) {
+        BossFullScreenShowcase(
+            entryIndex = showcaseEntryIndex,
+            currentWeekIndex = currentIsoWeekIndex,
+            state = state,
+            onStepIndex = { delta ->
+                showcaseEntryIndex = BossShowcaseState.stepWeekIndex(showcaseEntryIndex, delta)
+            },
+            onSwitchToHalf = { showcaseMode = BossShowcaseMode.HALF_SCREEN },
+            onClose = { showcaseMode = BossShowcaseState.collapseTarget(showcaseMode, priorShowcaseMode) },
+            onOpenAspectBranch = onOpenAspectBranch,
+        )
     }
 }

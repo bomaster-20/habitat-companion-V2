@@ -6,7 +6,7 @@ A self-hosted Android focus companion that turns verified study sessions, AnkiDr
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?logo=kotlin&logoColor=white)
 ![UI](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
 ![Cost](https://img.shields.io/badge/Cost-100%25%20Free%20%2F%20BYOK-0F9D58)
-![Tests](https://img.shields.io/badge/Unit%20Tests-181%2F181-success)
+![Tests](https://img.shields.io/badge/Unit%20Tests-204%2F204-success)
 
 ---
 
@@ -37,7 +37,7 @@ Real device screenshots can be dropped into `docs/assets/` using the filenames b
 
 ## Implemented Capabilities
 
-Every capability listed below is implemented and verified on disk across 28 test suites (**181/181** passing):
+Every capability listed below is implemented and verified on disk across 31 test suites (**204/204** passing):
 
 | Capability | Verified Implementation |
 | :--- | :--- |
@@ -47,7 +47,7 @@ Every capability listed below is implemented and verified on disk across 28 test
 | **Tasks, Calendar & Anki** | Android `CalendarContract` read/write (UTC-midnight `ALL_DAY=1` safe), Google Tasks OAuth (`tasks` scope), read-only two-stage AnkiDroid (`anki_daily_` +`15m`, `anki_clear_` +`10m` extra, empty-deck guard, `rated:1` footnote), BYOK Gemini **Import Schedule** (pasted text or SAF image/PDF, `8 MB` cap, editable preview, `[CAT:...]` tagging, optional Calendar write), `Today | Upcoming | Anytime | Done | Anki` task tabs + Proof Gallery access |
 | **Cross-Device Sync & Security** | **6-layer `SyncMergeEngine`** (`eventId` dedupe, post-merge category cap + non-negative overdraft clamping, monotonic `AI_VERIFIED` & tombstones, wall-clock `LockdownSyncState` & Emergency Override cooldown propagation, `5m` clock-tamper/unlock-window clamping with inspectable **Conflict Audit Log**, secret stripping), **Layer 1 Instant LAN Sync** (`NsdManager` `_habitat-sync._tcp.` + AES-256-GCM frames & replay guard), **Pairing-Code Encrypted Gemini Key Vault** (`PBKDF2WithHmacSHA256 >= 100k`, `5m` TTL, `5`-attempt lockout, LAN or Drive `appDataFolder`), Google Drive `appDataFolder`, SAF/Syncthing, manual `.jsonl`, `WorkManager` (`pruneWork()` + `UPDATE`), per-device `LocalCurboxGroupMap` |
 | **Privileged API Bridge** | Independent Shizuku API `13.1.5` manager & `ShizukuUserService` (works with Shizuku and Sui) |
-| **Theming & Adaptive UI** | Curbox-serious **5-tab shell** (`Home | Tasks | Shop | More | Settings`) defaulting to `PAPER` / `LIGHT` / `NORMAL_SOFT` (no animated dot-matrix background, atmospheric dust gated strictly to opt-in **Abyssal Mode**), offscreen cached **`ImageBitmap` Boss stipple rendering** (`StippleCacheKey`), Material 3 dynamic/custom themes, **`SyncedAppearanceState`** cross-device theme LWW sync, 9 switchable adaptive launcher icons, `COMPACT` vs `EXPANDED` phone/tablet layouts, live category cap bars, Piggy Bank & Change Delay cards |
+| **Theming & Adaptive UI** | Curbox-serious **5-tab shell** (`Home | Tasks | Shop | More | Settings`) defaulting to `PAPER` / `LIGHT` / `NORMAL_SOFT` (no animated dot-matrix background, atmospheric dust gated strictly to opt-in **Abyssal Mode**), two-stage **Tonal-Mask + Weighted Stipple Engraving Engine** (52 curated weekly bosses across 4 Acts + 11 upgraded Focus artworks, bounded `2/4/16` LRU `ImageBitmap` cache, off-thread `Dispatchers.Default` baking, `onTrimMemory()`/`onLowMemory()` eviction, GPU-only tap feedback, **3-mode `WINDOW | HALF_SCREEN | FULL_SCREEN` zoomable showcase** & filterable 52-Week Codex), reworked **Aspect Tree** (cached DAG `Path`/`PathEffect`, polarity-aware `PAPER`/Abyssal accents, 4-state upstream/downstream chain highlight, tier shapes, collapsible branch list, `COMPACT` sheet vs `EXPANDED` side inspector pane, atomic double-tap-safe unlock, boss weakness chip direct jump), Material 3 dynamic/custom themes, **`SyncedAppearanceState`** cross-device theme LWW sync, 9 switchable adaptive launcher icons, `COMPACT` vs `EXPANDED` phone/tablet layouts |
 
 ---
 
@@ -84,7 +84,7 @@ All versions below match `gradle/libs.versions.toml`, `gradle/wrapper/gradle-wra
 
 ```bash
 # Requires JDK 21 (builds Java 17 bytecode) and Android SDK 36/37
-./gradlew :app:testDebugUnitTest      # Run all JVM unit tests (181 tests)
+./gradlew :app:testDebugUnitTest      # Run all JVM unit tests (204 tests)
 ./gradlew :app:assembleDebug          # Build debug APK
 ./gradlew :app:minifyReleaseWithR8    # Verify R8 shrinking & keep rules
 ```

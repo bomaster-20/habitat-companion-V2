@@ -32,9 +32,17 @@ class LedgerDatabase(context: Context) : SQLiteOpenHelper(
 
     override fun onOpen(db: SQLiteDatabase) {
         super.onOpen(db)
-        if (!db.isReadOnly && db.isWriteAheadLoggingEnabled) {
-            runCatching { db.rawQuery("PRAGMA synchronous = NORMAL", null).use { it.moveToFirst() } }
+        if (!db.isReadOnly) {
+            if (db.isWriteAheadLoggingEnabled) {
+                runCatching { db.rawQuery("PRAGMA synchronous = NORMAL", null).use { it.moveToFirst() } }
+            }
+            ensurePerfIndexes(db)
         }
+    }
+
+    private fun ensurePerfIndexes(db: SQLiteDatabase) {
+        runCatching { db.execSQL("CREATE INDEX IF NOT EXISTS idx_ledger_events_type ON $TABLE_EVENTS (type)") }
+        runCatching { db.execSQL("CREATE INDEX IF NOT EXISTS idx_ledger_events_device_ts ON $TABLE_EVENTS (device_id, timestamp_ms)") }
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -59,6 +67,7 @@ class LedgerDatabase(context: Context) : SQLiteOpenHelper(
         db.execSQL(
             "CREATE INDEX idx_ledger_events_ts_desc ON $TABLE_EVENTS (timestamp_ms DESC, row_id DESC)"
         )
+        ensurePerfIndexes(db)
         db.execSQL(
             """
             CREATE TABLE $TABLE_PLUGIN_CONFIGS (
@@ -81,6 +90,7 @@ class LedgerDatabase(context: Context) : SQLiteOpenHelper(
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_ledger_events_ts_desc ON $TABLE_EVENTS (timestamp_ms DESC, row_id DESC)")
             }
         }
+        ensurePerfIndexes(db)
     }
 
     @Synchronized

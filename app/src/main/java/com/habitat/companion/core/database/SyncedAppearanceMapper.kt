@@ -40,6 +40,13 @@ object SyncedAppearanceMapper {
         ambientParallaxEnabled = style.ambientParallaxEnabled,
         challengesAndBossesEnabled = style.challengesAndBossesEnabled,
         hapticsEnabled = style.hapticsEnabled,
+        bumTimeShowArt = appearance.bumTimeShowArt,
+        showBossCardOnHome = appearance.showBossCardOnHome,
+        motionCalibration = appearance.motionCalibration,
+        bounceIntensity = appearance.bounceIntensity,
+        shapeMorphAmount = appearance.shapeMorphAmount,
+        colorVibrancy = appearance.colorVibrancy,
+        cornerRoundness = appearance.cornerRoundness,
     )
 
     fun applyToPersisted(
@@ -67,6 +74,13 @@ object SyncedAppearanceMapper {
             equippedPalette = synced.equippedPalette,
             equippedRipple = synced.equippedRipple,
             monochromeSettingsIcons = synced.monochromeSettingsIcons,
+            bumTimeShowArt = synced.bumTimeShowArt,
+            showBossCardOnHome = synced.showBossCardOnHome,
+            motionCalibration = synced.motionCalibration,
+            bounceIntensity = synced.bounceIntensity.coerceIn(0f, 1f),
+            shapeMorphAmount = synced.shapeMorphAmount.coerceIn(0f, 1f),
+            colorVibrancy = synced.colorVibrancy.coerceIn(0f, 1f),
+            cornerRoundness = synced.cornerRoundness.coerceIn(0f, 1f),
         )
     }
 

@@ -1323,6 +1323,7 @@ fun HabitatCompanionTheme(
     cardOpacity: Float? = null,
     appearanceConfig: com.habitat.companion.ui.state.AppearanceConfig = com.habitat.companion.ui.state.AppearanceConfig(),
     customPalette: CustomHexPalette? = null,
+    motionTuning: HabitatMotionTuning = HabitatMotionTuning(),
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -1438,6 +1439,7 @@ fun HabitatCompanionTheme(
         LocalHabitatCopy provides copyDeck,
         LocalHabitatAppearance provides appearanceConfig,
         LocalHabitatDensity provides appearanceConfig.uiDensity,
+        LocalHabitatMotionTuning provides motionTuning,
     ) {
         MaterialTheme(
             colorScheme = finalResolved.colorScheme,

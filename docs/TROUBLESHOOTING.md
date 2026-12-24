@@ -148,3 +148,9 @@ Verified fixes for issues encountered during real-device setup and testing.
 - **Cause:** Two devices earned offline inside the same daily category exceeding the configured daily cap (so `planPostMergeCapClamping()` inserted an idempotent `-Xm` `CAP_CLAMPED` offset), or an incoming envelope carried a future timestamp `> 5m` / oversized unlock duration.
 - **Fix:** Inspect the transparent **Conflict Audit Log** inside **Settings → Sync & Backup** to verify which device and category triggered the clamp. Everything converges deterministically across both devices.
 
+---
+
+## Aspect Tree feels zoomed off-center or Unlock button stays disabled
+
+- **Cause:** Pan/pinch gestures can move the virtual constellation off the viewport, or a selected node is missing upstream prerequisites or points (`aspect_unlock_button` disables deterministically and `unlockSkillNode()` prevents double-spends).
+- **Fix:** Tap **Fit** (`aspect_zoom_fit`) or **Center on Core** (`aspect_zoom_reset`), use the top **Branch Jump** chips, or switch to **List** mode to browse collapsible branches with progress bars. On tablets (`>= 600.dp`), the node inspector stays docked on the right side.

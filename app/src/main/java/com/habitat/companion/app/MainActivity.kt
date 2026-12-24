@@ -89,6 +89,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -240,6 +241,7 @@ class MainActivity : ComponentActivity() {
                 cardOpacity = state.cardOpacityOverride,
                 appearanceConfig = state.appearanceConfig,
                 customPalette = state.customPalette,
+                motionTuning = state.motionTuning,
             ) {
                 HabitatAppShell(state = state, viewModel = viewModel)
             }
@@ -306,8 +308,8 @@ private fun HabitatAppShell(
     val navDestinations = remember(activeTabs, copy) {
         activeTabs.map { id -> destinationForTab(id, copy.tabLabel(id)) }
     }
-    var selectedTabId by remember { mutableStateOf(HabitatTabId.FOCUS) }
-    var questsSubTab by remember { mutableStateOf(QuestsSubTab.TODAY) }
+    var selectedTabId by rememberSaveable { mutableStateOf(HabitatTabId.FOCUS) }
+    var questsSubTab by rememberSaveable { mutableStateOf(QuestsSubTab.TODAY) }
     var showTimeBankSheet by remember { mutableStateOf(false) }
     var showScheduleImportSheet by remember { mutableStateOf(false) }
     var pendingScrollTab by remember { mutableStateOf<HabitatTabId?>(null) }
@@ -408,6 +410,10 @@ private fun HabitatAppShell(
     }
     val styleStore = appContainer.styleStore
     val styleState by styleStore.state.collectAsStateWithLifecycle()
+    val layoutOrderStore = appContainer.layoutOrderStore
+    val layoutOrderState by layoutOrderStore.state.collectAsStateWithLifecycle()
+    val curboxBlockGroups by appContainer.curboxClient.blockGroupsFlow.collectAsStateWithLifecycle()
+    var syncGroupMap by remember { mutableStateOf(appContainer.syncPrefsStore.getLocalCurboxGroupMap()) }
     val tourController = remember { SpotlightTourController() }
     val shellScope = rememberCoroutineScope()
 
@@ -476,10 +482,10 @@ private fun HabitatAppShell(
             viewModel.emitSnackbar(res.toUserMessage())
         }
     }
-    var settingsInnerTab by remember { mutableStateOf(SettingsInnerTab.GENERAL) }
-    var bossCategoryTab by remember { mutableStateOf(BossCategoryTab.ACTIVE) }
-    var aspectViewMode by remember { mutableStateOf(AspectViewMode.TREE) }
-    var customHubSection by remember { mutableStateOf(CustomizationHubSection.THEME) }
+    var settingsInnerTab by rememberSaveable { mutableStateOf(SettingsInnerTab.GENERAL) }
+    var bossCategoryTab by rememberSaveable { mutableStateOf(BossCategoryTab.ACTIVE) }
+    var aspectViewMode by rememberSaveable { mutableStateOf(AspectViewMode.TREE) }
+    var customHubSection by rememberSaveable { mutableStateOf(CustomizationHubSection.THEME) }
     var atmosphericExpanded by remember { mutableStateOf(styleState.isAbyssal) }
     var savedAtmosphericExpanded by remember { mutableStateOf<Boolean?>(null) }
     val rootWindowSizeTier = remember(state.previewViewport) { mutableStateOf(WindowSizeTier.COMPACT) }
@@ -962,6 +968,15 @@ private fun HabitatAppShell(
                                     onSelectBossCategory = { bossCategoryTab = it },
                                     aspectViewMode = aspectViewMode,
                                     onSelectAspectViewMode = { aspectViewMode = it },
+                                    sectionOrder = layoutOrderState.moreSectionOrder,
+                                    onRestoreBosses = {
+                                        com.habitat.companion.feature.settings.ModuleVisibilityCoordinator.restoreBossesEverywhere(
+                                            setGlobalEnabled = { styleStore.setChallengesAndBossesEnabled(it) },
+                                            updateLayout = { layoutOrderStore.update(it) },
+                                            setHomeBossCard = { viewModel.setShowBossCardOnHome(it) },
+                                        )
+                                        viewModel.emitSnackbar("Challenges & 52 Weekly Bosses restored!")
+                                    },
                                 )
                                 HabitatTabId.SETTINGS -> {
                                     val submitDelayedRule: (String, String, String, SettingsChangeDirection, () -> Unit) -> Unit = { key, label, jsonVal, dir, applyNow ->
@@ -1033,6 +1048,46 @@ private fun HabitatAppShell(
                                         onOpenCurboxSettings = openCurboxSettings,
                                         onGrantShizuku = grantShizuku,
                                         onOpenShizuku = openShizuku,
+                                        layoutState = layoutOrderState,
+                                        onMoveTab = { key, delta -> layoutOrderStore.update { it.moveTab(key, delta) } },
+                                        onToggleTabVisible = { key -> layoutOrderStore.update { it.toggleTabVisible(key) } },
+                                        onMoveMoreSection = { key, delta -> layoutOrderStore.update { it.moveMoreSection(key, delta) } },
+                                        onResetLayout = { layoutOrderStore.resetAll() },
+                                        onRestoreBossesEverywhere = {
+                                            com.habitat.companion.feature.settings.ModuleVisibilityCoordinator.restoreBossesEverywhere(
+                                                setGlobalEnabled = { styleStore.setChallengesAndBossesEnabled(it) },
+                                                updateLayout = { layoutOrderStore.update(it) },
+                                                setHomeBossCard = { viewModel.setShowBossCardOnHome(it) },
+                                            )
+                                            viewModel.emitSnackbar("Challenges & 52 Weekly Bosses enabled!")
+                                        },
+                                        curboxBlockGroups = curboxBlockGroups,
+                                        curboxGroupMap = syncGroupMap,
+                                        curboxExpectLocked = activeBumWindow == null,
+                                        syncHealthOk = syncSnapshot.health == com.habitat.companion.core.sync.SyncHealthState.IDLE_SYNCED,
+                                        ankiReady = ankiAccessState == com.habitat.companion.feature.anki.AnkiAccessState.CONNECTED,
+                                        onSaveCurboxGroupMapping = { tier, gid ->
+                                            val updated = syncGroupMap.withMapping(
+                                                tier,
+                                                (syncGroupMap.targetFor(tier) ?: com.habitat.companion.core.sync.LocalCurboxGroupTarget())
+                                                    .copy(appBlockerGroupId = gid),
+                                            )
+                                            appContainer.syncPrefsStore.setLocalCurboxGroupMap(updated)
+                                            syncGroupMap = updated
+                                        },
+                                        onReSyncCurbox = {
+                                            appContainer.curboxClient.refresh()
+                                        },
+                                        onRunCurboxTestLock = { gid ->
+                                            shellScope.launch {
+                                                appContainer.curboxClient.setBlockGroupVerified(gid, true)
+                                            }
+                                        },
+                                        onReleaseCurboxTestLock = { gid ->
+                                            shellScope.launch {
+                                                appContainer.curboxClient.setBlockGroupVerified(gid, false)
+                                            }
+                                        },
                                         lockdownRulesContent = {
                                             AnkiSettingsCard(
                                                 accessState = ankiAccessState,

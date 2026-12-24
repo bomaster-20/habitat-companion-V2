@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -39,13 +41,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -356,6 +361,12 @@ private fun ToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -364,7 +375,7 @@ private fun ToggleRow(
             Text(title, style = HabitatTextTokens.RowTitle, color = MaterialTheme.colorScheme.onSurface)
             Text(subtitle, style = HabitatTextTokens.RowSubtitle, color = semantics.mutedCaption)
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -698,8 +709,8 @@ fun PairingVaultSection(
     val semantics = HabitatTheme.colors
     var expanded by remember { mutableStateOf(false) }
     var includeGeminiKey by remember(hasLocalGeminiKey) { mutableStateOf(hasLocalGeminiKey) }
-    var enteredCode by remember { mutableStateOf("") }
-    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    var enteredCode by rememberSaveable { mutableStateOf("") }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(activeSession) {
         while (activeSession != null) {
@@ -812,7 +823,13 @@ fun PairingVaultSection(
                             modifier = Modifier.testTag("pairing_code_display"),
                         )
                         Text(
-                            text = "Expires in %02d:%02d · ${if (activeSession.includesGeminiKey) "Gemini + LAN key sealed" else "LAN key sealed"}".format(mm, ss),
+                            text = String.format(
+                                Locale.US,
+                                "Expires in %02d:%02d · %s",
+                                mm,
+                                ss,
+                                if (activeSession.includesGeminiKey) "Gemini + LAN key sealed" else "LAN key sealed",
+                            ),
                             style = HabitatTextTokens.MonoCaption,
                             color = semantics.mutedCaption,
                         )

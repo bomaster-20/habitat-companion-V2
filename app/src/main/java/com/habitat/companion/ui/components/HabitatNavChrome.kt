@@ -174,7 +174,16 @@ fun HabitatBottomDock(
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .walkthroughTarget("nav_tab_${dest.id.name.lowercase()}", cornerRadius = 18.dp, padding = 4.dp)
+                        .let { m ->
+                            val wt = when (dest.id) {
+                                HabitatTabId.PLUGINS -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_TASKS
+                                HabitatTabId.SHOP -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SHOP
+                                HabitatTabId.LEDGER -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_MORE
+                                HabitatTabId.SETTINGS -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SETTINGS
+                                else -> null
+                            }
+                            if (wt != null) m.walkthroughTarget(wt, cornerRadius = 18.dp, padding = 4.dp) else m
+                        }
                         .testTag("nav_tab_${dest.id.name.lowercase()}"),
                 )
             }
@@ -258,7 +267,16 @@ fun HabitatNavRail(
                         onSelect(dest.id)
                     },
                     modifier = Modifier
-                        .walkthroughTarget("nav_tab_${dest.id.name.lowercase()}", cornerRadius = 18.dp, padding = 4.dp)
+                        .let { m ->
+                            val wt = when (dest.id) {
+                                HabitatTabId.PLUGINS -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_TASKS
+                                HabitatTabId.SHOP -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SHOP
+                                HabitatTabId.LEDGER -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_MORE
+                                HabitatTabId.SETTINGS -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SETTINGS
+                                else -> null
+                            }
+                            if (wt != null) m.walkthroughTarget(wt, cornerRadius = 18.dp, padding = 4.dp) else m
+                        }
                         .testTag("rail_tab_${dest.id.name.lowercase()}"),
                 )
             }

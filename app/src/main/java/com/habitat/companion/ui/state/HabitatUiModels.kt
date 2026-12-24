@@ -466,6 +466,7 @@ data class HabitatUiState(
     val lastCreakPulse: CreakPulseEvent? = null,
     // Phase 6 expressive physics & truth-locked Home/Preview toggles
     val bumTimeShowArt: Boolean = true,
+    val homeCardArtSource: HomeCardArtSource = HomeCardArtSource.ARCHIVAL_FOCUS_ART,
     val showBossCardOnHome: Boolean = false,
     val motionCalibration: String = "EXPRESSIVE",
     val bounceIntensity: Float = 0.72f,

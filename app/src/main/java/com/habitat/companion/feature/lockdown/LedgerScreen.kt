@@ -112,7 +112,7 @@ fun LedgerScreen(
                     state = state,
                     viewModel = viewModel,
                     maxVisible = 25,
-                    modifier = Modifier.walkthroughTarget("ledger_main_card", cornerRadius = 18.dp, padding = 4.dp),
+                    modifier = Modifier,
                 )
             }
         }

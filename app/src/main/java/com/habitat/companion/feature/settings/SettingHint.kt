@@ -1,303 +1,324 @@
 package com.habitat.companion.feature.settings
 
+import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTheme
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
-
-/** Plain-English explainer item used by tap-friendly `(i)` info buttons. */
-@Immutable
-data class SettingHintItem(
-    val id: String,
-    val title: String,
-    val shortSubtitle: String,
-    val detailBody: String,
-    val quickTag: String? = null,
-)
-
-/** Slim dismissible context tip shown at most once per primary screen. */
-@Immutable
-data class ContextTipItem(
-    val id: String,
-    val label: String,
-    val message: String,
-)
-
-/** Pure-JVM state logic for showing, dismissing, and resetting tips. */
-object TipsStateLogic {
-    fun isTipVisible(tipId: String, showHintsAndTips: Boolean, dismissedTips: Set<String>): Boolean =
-        showHintsAndTips && tipId !in dismissedTips
-
-    fun dismiss(current: Set<String>, tipId: String): Set<String> = current + tipId
-
-    fun resetAll(): Set<String> = emptySet()
-}
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Curated plain-English explanations for all non-obvious Habitat Companion mechanics
- * and per-tab context tips (zero developer jargon).
+ * Pure, immutable state for user-controlled inline hints and dismissible context tip banners.
+ * Tested directly on the JVM without Android framework dependencies.
  */
-object SettingHintCatalog {
-    const val ID_WITH_ART_CLEAN = "with_art_clean"
-    const val ID_WEEKEND_PIGGY_BANK = "weekend_piggy_bank"
-    const val ID_DAILY_CATEGORY_CAPS = "daily_category_caps"
-    const val ID_SETTINGS_CHANGE_DELAY = "settings_change_delay"
-    const val ID_EMERGENCY_OVERRIDE = "emergency_override"
-    const val ID_ANKI_4AM_ROLLOVER = "anki_4am_rollover"
-    const val ID_CURBOX_ALLOW_APPS = "curbox_allow_other_apps"
-    const val ID_LAN_SYNC_PAIRING = "lan_sync_pairing"
-    const val ID_THEME_SYNC = "theme_sync"
-    const val ID_ABYSSAL_MODE = "abyssal_mode"
-    const val ID_CHALLENGES_BOSSES = "challenges_bosses"
-    const val ID_VACATION_DAY_PASS = "vacation_day_pass"
+@Immutable
+data class HintTipsState(
+    val showHintsAndTips: Boolean = true,
+    val dismissedTipIds: Set<String> = emptySet(),
+) {
+    /** Returns true when the given contextual banner should be displayed. */
+    fun shouldShowTip(tipId: String): Boolean = showHintsAndTips && tipId !in dismissedTipIds
 
-    const val TIP_HOME = "tip_home"
-    const val TIP_TASKS = "tip_tasks"
-    const val TIP_SHOP = "tip_shop"
-    const val TIP_MORE = "tip_more"
-    const val TIP_SETTINGS = "tip_settings"
+    /** Marks a single contextual tip banner as dismissed without hiding other tips. */
+    fun dismiss(tipId: String): HintTipsState = copy(dismissedTipIds = dismissedTipIds + tipId)
 
-    val hints: Map<String, SettingHintItem> = listOf(
-        SettingHintItem(
-            id = ID_WITH_ART_CLEAN,
-            title = "With Art / Clean",
-            shortSubtitle = "Toggle the engraving plate behind your Home Time Bank card.",
-            detailBody = "With Art shows your chosen archival copperplate engraving behind a soft readability gradient. Clean hides the illustration for a minimal number-only card. Works 100% independently of Challenges & Bosses.",
-            quickTag = "HOME CARD",
-        ),
-        SettingHintItem(
-            id = ID_WEEKEND_PIGGY_BANK,
-            title = "Weekend Piggy Bank",
-            shortSubtitle = "Sweeps unused weekday minutes here at 12:00 AM.",
-            detailBody = "Any unspent weekday Bum Time rolls automatically into your Weekend Piggy Bank at midnight (12:00 AM). It stays protected during the week and unlocks cleanly on Fri–Sat so hard work never goes to waste.",
-            quickTag = "12:00 AM SWEEP",
-        ),
-        SettingHintItem(
-            id = ID_DAILY_CATEGORY_CAPS,
-            title = "Daily Category Caps",
-            shortSubtitle = "Prevents farming all your free time from one task type.",
-            detailBody = "Each study source (Focus, Anki, Tasks, Lectures, Labs) has its own daily earn limit. Once a bar fills up, you can still keep studying — extra Bum Time just comes from rounding out other categories.",
-            quickTag = "FAIR BALANCE",
-        ),
-        SettingHintItem(
-            id = ID_SETTINGS_CHANGE_DELAY,
-            title = "Settings Change Delay",
-            shortSubtitle = "Stricter now, looser after countdown.",
-            detailBody = "Making rules harder (tighter caps, stricter lock groups) takes effect immediately. Making rules looser waits out a cooling-off countdown that survives app restarts and reboots — stopping impulse edits.",
-            quickTag = "ANTI-IMPULSE",
-        ),
-        SettingHintItem(
-            id = ID_EMERGENCY_OVERRIDE,
-            title = "Emergency Override",
-            shortSubtitle = "5m unlock, 10m penalty, 0 refund, 120m synced cooldown.",
-            detailBody = "Need an urgent blocked app right now? Emergency Override grants 5 minutes immediately, logs a permanent entry, deducts 10 minutes with zero early-lock refund, and starts a 120-minute cooldown synced across Phone & Tablet.",
-            quickTag = "5M · -10M · 120M CD",
-        ),
-        SettingHintItem(
-            id = ID_ANKI_4AM_ROLLOVER,
-            title = "Anki 4:00 AM vs Habitat 12:00 AM",
-            shortSubtitle = "Late-night flashcards still count fairly across both clocks.",
-            detailBody = "AnkiDroid starts a new review day at 4:00 AM by default, while Habitat sweeps your Time Bank at 12:00 AM. The 2-stage Anki sync handles the 4-hour gap cleanly so midnight study never double-pays or disappears.",
-            quickTag = "CLOCK ALIGNMENT",
-        ),
-        SettingHintItem(
-            id = ID_CURBOX_ALLOW_APPS,
-            title = "Curbox API & Essentials",
-            shortSubtitle = "Allow other apps inside Curbox so Habitat can lock/unlock safely.",
-            detailBody = "In Curbox, open Reducers → Advanced → Curbox API → Allow other apps. Your Phone, Banking, Emergency, and Essentials stay exempt so you can never lock yourself out of vital apps.",
-            quickTag = "REQUIRED SETUP",
-        ),
-        SettingHintItem(
-            id = ID_LAN_SYNC_PAIRING,
-            title = "LAN Sync & Pairing Code",
-            shortSubtitle = "Instant local Phone ↔ Tablet sync with encrypted key transfer.",
-            detailBody = "When both devices share Wi-Fi, Habitat discovers your peer automatically without cloud accounts. A one-time 6-digit pairing code transfers your Gemini proof key encrypted inside your local device vault.",
-            quickTag = "ZERO CLOUD",
-        ),
-        SettingHintItem(
-            id = ID_THEME_SYNC,
-            title = "Sync Theme Across Devices",
-            shortSubtitle = "Turn OFF to keep Tablet in PAPER light while Phone uses Abyssal dark.",
-            detailBody = "When ON, theme presets, Home card art, and motion tuning stay matched between Phone and Tablet. Curbox group IDs ALWAYS stay strictly per-device so one screen never overwrites the other's locks.",
-            quickTag = "PER-DEVICE SAFE",
-        ),
-        SettingHintItem(
-            id = ID_ABYSSAL_MODE,
-            title = "Abyssal Mode",
-            shortSubtitle = "Switches to deep obsidian ink, serif headings & optional ambient dust.",
-            detailBody = "Transforms Habitat from calm Curbox-serious PAPER styling into high-contrast obsidian dark mode with engraved serif headings. Purely visual — zero effect on timers, locks, or points.",
-            quickTag = "ATMOSPHERE",
-        ),
-        SettingHintItem(
-            id = ID_CHALLENGES_BOSSES,
-            title = "Challenges & 52 Weekly Bosses",
-            shortSubtitle = "Hiding preserves all 52-week progress, XP, and Skill Tree unlocks.",
-            detailBody = "Turn OFF anytime for a calm Curbox-serious workspace. None of your defeated bosses, XP, or Aspect Tree nodes are deleted — restore them in one tap from More, Appearance & Feel, or Layout & Help.",
-            quickTag = "NON-DESTRUCTIVE",
-        ),
-        SettingHintItem(
-            id = ID_VACATION_DAY_PASS,
-            title = "3-Gate Day-Pass Protection",
-            shortSubtitle = "Prevents accidental full-day unlocks during a tough week.",
-            detailBody = "Buying a full Vacation Day-Pass requires passing 3 quick checks (cost confirmation, schedule awareness, and cool-off hold) so a real rest day is intentional — never a tired mis-tap.",
-            quickTag = "3-GATE GUARD",
-        ),
-    ).associateBy { it.id }
-
-    val tips: Map<String, ContextTipItem> = listOf(
-        ContextTipItem(
-            id = TIP_HOME,
-            label = "TIP",
-            message = "Unused weekday minutes sweep into your Piggy Bank at 12:00 AM (Fri–Sat open). Swap Home card art anytime in Settings → Appearance.",
-        ),
-        ContextTipItem(
-            id = TIP_TASKS,
-            label = "TIP",
-            message = "Daily Category Caps balance study types. Anki uses 4:00 AM while Habitat sweeps at 12:00 AM — use Import to pull schedules fast.",
-        ),
-        ContextTipItem(
-            id = TIP_SHOP,
-            label = "TIP",
-            message = "Day-Passes use a 3-gate check to prevent impulse full-day unlocks. Hour passes unlock cleanly from earned Gold.",
-        ),
-        ContextTipItem(
-            id = TIP_MORE,
-            label = "TIP",
-            message = "Open the Aspect Tree to pinch-zoom prerequisites. If Bosses are hidden, restore them in one tap at the bottom — progress is never lost.",
-        ),
-        ContextTipItem(
-            id = TIP_SETTINGS,
-            label = "TIP",
-            message = "Tap any amber dot in the Health Strip to jump straight to setup, or use Search above to find any toggle instantly.",
-        ),
-    ).associateBy { it.id }
-
-    fun hintFor(id: String): SettingHintItem = hints[id] ?: SettingHintItem(
-        id = id,
-        title = "About this setting",
-        shortSubtitle = "Configured for this device.",
-        detailBody = "Adjust this option anytime. Rule-loosening changes respect your active Change Delay.",
-    )
-
-    fun tipFor(id: String): ContextTipItem? = tips[id]
+    /** Restores all dismissed tips and turns global hints back on. */
+    fun resetAll(): HintTipsState = copy(showHintsAndTips = true, dismissedTipIds = emptySet())
 }
 
 /**
- * Tap-friendly `48.dp` `(i)` info button opening a clean plain-English explainer card.
- * Avoids long-press-only tooltips so phone users can always discover explanations.
+ * SharedPreferences-backed store persisting `showHintsAndTips` and `dismissedTipIds`
+ * strictly locally on device (`habitat_hints_prefs`).
+ */
+class HintTipsStore(context: Context) {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val _state = MutableStateFlow(readState())
+    val state: StateFlow<HintTipsState> = _state.asStateFlow()
+
+    private fun readState(): HintTipsState {
+        val show = prefs.getBoolean(KEY_SHOW_HINTS, true)
+        val dismissed = prefs.getStringSet(KEY_DISMISSED_IDS, emptySet()).orEmpty().toSet()
+        return HintTipsState(showHintsAndTips = show, dismissedTipIds = dismissed)
+    }
+
+    /** Updates whether inline contextual tip banners appear across tabs. */
+    fun setShowHintsAndTips(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_HINTS, enabled).apply()
+        _state.value = _state.value.copy(showHintsAndTips = enabled)
+    }
+
+    /** Dismisses a specific contextual banner permanently until the user taps Reset Tips. */
+    fun dismissTip(tipId: String) {
+        val updated = _state.value.dismiss(tipId)
+        prefs.edit().putStringSet(KEY_DISMISSED_IDS, updated.dismissedTipIds).apply()
+        _state.value = updated
+    }
+
+    /** Restores every dismissed tip banner and re-enables inline hints globally. */
+    fun resetAllTips() {
+        prefs.edit()
+            .putBoolean(KEY_SHOW_HINTS, true)
+            .remove(KEY_DISMISSED_IDS)
+            .apply()
+        _state.value = HintTipsState(showHintsAndTips = true, dismissedTipIds = emptySet())
+    }
+
+    companion object {
+        const val PREFS_NAME = "habitat_hints_prefs"
+        private const val KEY_SHOW_HINTS = "show_hints_and_tips"
+        private const val KEY_DISMISSED_IDS = "dismissed_tip_ids"
+    }
+}
+
+/** CompositionLocal exposing live hint/tip visibility and dismissal callbacks cleanly. */
+data class HintTipsController(
+    val state: HintTipsState = HintTipsState(),
+    val onDismissTip: (String) -> Unit = {},
+)
+
+val LocalHintTipsController = staticCompositionLocalOf { HintTipsController() }
+
+/**
+ * Plain-English, accurate, non-cringe explainer definitions for every key Habitat setting.
+ * Displayed via tap-to-open [SettingInfoButton] popovers (never long-press-only).
+ */
+enum class SettingHintId(
+    val title: String,
+    val body: String,
+    val formulaOrPath: String? = null,
+) {
+    BUM_TIME_ART(
+        title = "With Art vs Clean Card",
+        body = "With Art blends a calm cached engraving behind your Home Bum Time card. Clean removes the engraving for a purely minimal card. Both work anytime — even with Challenges & Bosses turned off.",
+        formulaOrPath = "Uses cached archival plates (zero extra downloads)",
+    ),
+    WEEKEND_PIGGY_BANK(
+        title = "Weekend Piggy Bank",
+        body = "Part of each day's earned minutes rolls into a protected reserve that unlocks on weekends. You can keep weekday limits tight while still enjoying earned downtime later in the week.",
+        formulaOrPath = "Banked = Available now · Piggy = Saved for weekend",
+    ),
+    DAILY_CATEGORY_CAPS(
+        title = "Daily Category Caps",
+        body = "Caps stop one easy habit from paying out unlimited screen time. Lab, Lecture, Focus, and Anki each have their own daily ceiling. Cross-device sync enforces the same cap after merging offline earns.",
+        formulaOrPath = "Example: Lecture capped so you mix study modes",
+    ),
+    SETTINGS_CHANGE_DELAY(
+        title = "Settings Change Delay",
+        body = "Stricter rules take effect right away. Weaker rules (higher caps, shorter cooldowns, easier proof) wait behind a tamper-resistant timer using the device's monotonic clock so impulse tweaks cannot bypass lockouts.",
+        formulaOrPath = "Stricter = Instant · Weaker = Queued behind delay",
+    ),
+    EMERGENCY_OVERRIDE(
+        title = "Emergency Override",
+        body = "When you genuinely need blocked apps right now, Emergency Override grants a short audited unlock. It charges a configurable time penalty and starts a cooldown so it stays a safety valve instead of a loophole.",
+        formulaOrPath = "Logged permanently in the ledger & synced",
+    ),
+    ANKI_VS_HABITAT_ROLLOVER(
+        title = "Anki 4:00 AM vs Habitat 12:00 AM",
+        body = "Anki starts a new review day at 4:00 AM by default, while Habitat rolls over daily Time Bank caps at midnight (12:00 AM) local time. Late-night Anki reviews between 12 AM and 4 AM still count safely without double-paying.",
+        formulaOrPath = "Anki: 04:00 · Habitat: 00:00 (configurable)",
+    ),
+    CURBOX_ALLOW_OTHER_APPS(
+        title = "Curbox Permission & Essentials",
+        body = "Curbox blocks third-party API commands unless 'Allow other apps' is enabled. Always keep Phone, Banking, InstaPay, and Emergency apps allowlisted in Essentials so they are never locked.",
+        formulaOrPath = "Curbox → Reducers → Advanced → Curbox API → Allow other apps",
+    ),
+    LAN_SYNC_PAIRING(
+        title = "LAN Sync & Pairing Code",
+        body = "Devices on the same Wi-Fi exchange signed, encrypted deltas directly without any cloud server. Pairing generates a device-bound key stored inside the encrypted Android vault; Curbox group IDs always stay per-device.",
+        formulaOrPath = "AES-GCM · Zero cloud · Per-device Curbox IDs",
+    ),
+    THEME_SYNC(
+        title = "Sync Theme Across Devices",
+        body = "When enabled, your color preset, Light/Dark polarity, card artwork choice, and motion feel converge across your paired phone and tablet automatically. Local Curbox app-group IDs and API keys are NEVER synced.",
+        formulaOrPath = "Last-Write-Wins (Lamport clock)",
+    ),
+    ABYSSAL_MODE(
+        title = "Abyssal Mode",
+        body = "Switches typography, ink contrast, and visual copy into the atmospheric obsidian archive tone. Turn it off anytime for the calm, high-legibility Paper utility aesthetic.",
+        formulaOrPath = "Visual style only — all data & locks stay identical",
+    ),
+    CHALLENGES_AND_BOSSES(
+        title = "Challenges & 52 Weekly Bosses",
+        body = "Adds an optional rotating weekly engraving boss and 17-node Skill Tree inside the More tab. Turning this off hides RPG UI cleanly without deleting progress or affecting your Home card artwork.",
+        formulaOrPath = "Restore anytime from More, Appearance, or Layout",
+    ),
+    THREE_GATE_DAY_PASS(
+        title = "3-Gate Day-Pass",
+        body = "Temporary leisure passes use deliberate friction before unlocking: confirm intent, wait through the short countdown delay, and clear your active proof/escrow check so unlocks are always conscious choices.",
+        formulaOrPath = "Gate 1: Confirm · Gate 2: Cooldown · Gate 3: Verify",
+    ),
+}
+
+/** Canonical IDs for the slim dismissible contextual tip banners (max 1 per tab). */
+object ContextTipIds {
+    const val HOME_WELCOME = "tip_home_welcome"
+    const val TASKS_WORKFLOW = "tip_tasks_workflow"
+    const val SHOP_HEAT = "tip_shop_heat"
+    const val MORE_MODULES = "tip_more_modules"
+    const val SETTINGS_SEARCH = "tip_settings_search"
+}
+
+/**
+ * Tap-to-open inline info button (48.dp touch target) displaying a crisp M3 dialog card
+ * with plain-English copy. Works reliably with one tap on phones, tablets, and TalkBack.
  */
 @Composable
 fun SettingInfoButton(
-    hintId: String,
+    hint: SettingHintId,
     modifier: Modifier = Modifier,
 ) {
-    var open by remember(hintId) { mutableStateOf(false) }
-    val hint = remember(hintId) { SettingHintCatalog.hintFor(hintId) }
+    var open by remember { mutableStateOf(false) }
     val semantics = HabitatTheme.colors
+    val tuning = LocalHabitatMotionTuning.current
 
     IconButton(
         onClick = { open = true },
-        modifier = modifier.testTag("info_hint_$hintId"),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .testTag("info_btn_${hint.name.lowercase()}"),
     ) {
         Icon(
             imageVector = Icons.Outlined.Info,
             contentDescription = "Info about ${hint.title}",
             tint = semantics.mutedCaption,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(19.dp),
         )
     }
 
     if (open) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { open = false },
-            containerColor = semantics.sheetContainer,
-            title = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    hint.quickTag?.let { tag ->
+            properties = DialogProperties(usePlatformDefaultWidth = true),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(tuning.cardCornerDp.coerceAtLeast(18.dp)),
+                color = semantics.cardElevated,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                tonalElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("info_dialog_${hint.name.lowercase()}"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
                         Text(
-                            text = tag,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = HabitatMono,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = MaterialTheme.colorScheme.primary,
+                            text = hint.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     Text(
-                        text = hint.title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        text = hint.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    hint.formulaOrPath?.let { extra ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = extra,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = HabitatMono,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        Button(
+                            onClick = { open = false },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(48.dp),
+                        ) {
+                            Text("Got it")
+                        }
+                    }
                 }
-            },
-            text = {
-                Text(
-                    text = hint.detailBody,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { open = false },
-                    modifier = Modifier.height(48.dp).testTag("info_hint_close_$hintId"),
-                ) {
-                    Text("Got it")
-                }
-            },
-        )
+            }
+        }
     }
 }
 
 /**
- * Slim, dismissible per-screen Context Tip Banner (max 1 per tab).
- * Hidden automatically when [showHintsAndTips] is `false` or the tip ID is in [dismissedTips].
+ * Slim, calm, dismissible contextual tip banner (max 1 per tab).
+ * Automatically hides when the user dismisses it or turns off inline tips in Settings.
  */
 @Composable
 fun ContextTipBanner(
     tipId: String,
-    showHintsAndTips: Boolean,
-    dismissedTips: Set<String>,
-    onDismiss: (String) -> Unit,
+    text: String,
     modifier: Modifier = Modifier,
 ) {
-    val tip = remember(tipId) { SettingHintCatalog.tipFor(tipId) } ?: return
-    val visible = TipsStateLogic.isTipVisible(tipId, showHintsAndTips, dismissedTips)
+    val controller = LocalHintTipsController.current
+    val visible = controller.state.shouldShowTip(tipId)
     val semantics = HabitatTheme.colors
     val tuning = LocalHabitatMotionTuning.current
 
@@ -305,16 +326,19 @@ fun ContextTipBanner(
         visible = visible,
         enter = fadeIn() + expandVertically(),
         exit = fadeOut() + shrinkVertically(),
-        modifier = modifier,
     ) {
         Surface(
-            shape = RoundedCornerShape(tuning.cardCornerDp.coerceAtMost(18.dp)),
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
-            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
-            modifier = Modifier.fillMaxWidth().testTag("context_tip_$tipId"),
+            shape = RoundedCornerShape((tuning.cardCornerDp * 0.78f).coerceAtLeast(12.dp)),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("context_tip_$tipId"),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -325,24 +349,109 @@ fun ContextTipBanner(
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
-                    text = tip.message,
+                    text = text,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
                 )
                 TextButton(
-                    onClick = { onDismiss(tipId) },
-                    modifier = Modifier.height(48.dp).testTag("context_tip_dismiss_$tipId"),
+                    onClick = { controller.onDismissTip(tipId) },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("dismiss_tip_$tipId"),
                 ) {
                     Text(
                         text = "Got it",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = semantics.mutedCaption.let { MaterialTheme.colorScheme.primary },
+                        maxLines = 1,
                     )
                 }
             }
+        }
+    }
+}
+
+/** Convenience header row combining a section title with an optional [SettingInfoButton]. */
+@Composable
+fun SettingTitleWithInfo(
+    title: String,
+    hint: SettingHintId? = null,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    val semantics = HabitatTheme.colors
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = semantics.mutedCaption,
+                )
+            }
+        }
+        if (hint != null) {
+            Spacer(Modifier.width(4.dp))
+            SettingInfoButton(hint = hint)
+        }
+    }
+}
+
+/** Reusable compact collapsible section header for progressive-disclosure `Advanced` accordions. */
+@Composable
+fun AdvancedAccordionHeader(
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val semantics = HabitatTheme.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = semantics.mutedCaption,
+                )
+            }
+            Text(
+                text = if (expanded) "Hide ▲" else "Show ▼",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = HabitatMono,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
     }
 }

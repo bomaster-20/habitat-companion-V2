@@ -282,7 +282,7 @@ fun CustomizationTabContent(
                 isLargeFontScale = isLargeFontScale,
                 modifier = Modifier
                     .then(walkthroughRequesters["settings_live_preview"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier)
-                    .walkthroughTarget("settings_live_preview", cornerRadius = 18.dp, padding = 4.dp),
+                    ,
             )
         }
 
@@ -882,7 +882,7 @@ private fun ThemeHubSection(
         elevated = true,
         modifier = Modifier
             .then(walkthroughRequesters["settings_style_mode"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier)
-            .walkthroughTarget("settings_style_mode", cornerRadius = 16.dp, padding = 6.dp),
+            ,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -964,7 +964,7 @@ private fun ThemeHubSection(
     SegmentedGroup(
         modifier = Modifier
             .then(walkthroughRequesters["settings_feel_haptics"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier)
-            .walkthroughTarget("settings_feel_haptics", cornerRadius = 18.dp, padding = 4.dp),
+            ,
     ) {
         SegmentedSwitchRow(
             index = 0,
@@ -1028,7 +1028,7 @@ private fun ThemeHubSection(
         modifier = Modifier
             .fillMaxWidth()
             .then(walkthroughRequesters["settings_soft_presets"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier)
-            .walkthroughTarget("settings_soft_presets", cornerRadius = 16.dp, padding = 4.dp),
+            ,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         HabitatSectionHeader(title = "Soft & Neutral Presets")
@@ -1060,7 +1060,7 @@ private fun ThemeHubSection(
         elevated = false,
         modifier = Modifier
             .then(walkthroughRequesters["settings_atmospheric_section"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier)
-            .walkthroughTarget("settings_atmospheric_section", cornerRadius = 18.dp, padding = 4.dp),
+            ,
     ) {
         HabitatSettingRow(
             title = "Atmospheric / Abyssal Themes & Effects",

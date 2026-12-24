@@ -89,3 +89,17 @@ When Curbox invokes Habitat Companion as an Unlock Requirement Plugin:
 ## 7. Day-Pass Gemini Risk Verification (`VacationPassCrossCheckEngine`)
 
 Before purchasing `PassType.DAY` in `ShopScreen`, `VacationPassCrossCheckEngine.verify()` combines local Calendar + Tasks checks with a live `GeminiProofVerifier.generateRawContent()` schedule risk audit expecting `{"safe_to_grant": boolean, "risk_level": ..., "reason": ...}`. Any missing API key, offline state, HTTP failure, or malformed response fails closed (`BLOCKED`).
+
+---
+
+## 8. Verified Phase 7 Build & Test Metrics
+
+| Metric | Phase 6 | Phase 7 |
+| :--- | :--- | :--- |
+| JVM unit tests (`TEST-*.xml`) | `204/204` (`31` suites) | **`209/209`** (`32` suites, `0` failed/errors/skipped) |
+| Debug APK (`app-debug.apk`) | `32,504,946` B | **`33,357,174` B** |
+| Release R8 `classes.dex` | `6,754,720` B (`DEX_COUNT=1`) | **`6,581,788` B** (`DEX_COUNT=1`, `-172,932` B) |
+| Release unsigned APK | `4,469,237` B | **`4,403,701` B** (`-65,536` B) |
+| `missing_rules.txt` | Absent | **Absent** |
+| Static hygiene (`!!`, `TODO(`, `NotImplementedError`, empty `catch {}`, secrets) | Clean | **0 hits** |
+

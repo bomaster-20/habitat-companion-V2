@@ -6,6 +6,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -16,6 +17,55 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/**
+ * Compile-time safe anchor identifiers shared directly between UI modifiers and walkthrough
+ * tour steps. Zero fragile string IDs — removing a target causes a compiler error instead of
+ * a silently broken spotlight cutout.
+ */
+enum class WalkthroughTarget {
+    // 8-step Quick Start Tour targets
+    TOP_STATUS_STRIP,
+    HOME_TIME_BANK_HERO,
+    HOME_PIGGY_AND_ACTIONS,
+    HOME_DAILY_RITUALS,
+    NAV_TAB_TASKS,
+    NAV_TAB_SHOP,
+    NAV_TAB_MORE,
+    NAV_TAB_SETTINGS,
+
+    // Optional Mini-Tour: Curbox Setup
+    CURBOX_HEALTH_CHIP,
+    SETTINGS_LOCK_CARD,
+
+    // Optional Mini-Tour: Customize Feel & Art
+    SETTINGS_APPEARANCE_CARD,
+    APPEARANCE_PREVIEW_BANNER,
+    APPEARANCE_ART_CARD,
+    APPEARANCE_MOTION_CARD,
+
+    // Optional Mini-Tour: Bosses & Skill Tree
+    MORE_BOSS_OR_RESTORE,
+    MORE_SKILL_TREE_ENTRY,
+    APPEARANCE_MODES_CARD,
+}
+
+/**
+ * High-level screen destinations the WalkthroughEngine navigates to automatically before
+ * highlighting each step's [WalkthroughTarget].
+ */
+enum class TourRoute {
+    HOME,
+    TASKS,
+    SHOP,
+    MORE,
+    SETTINGS_HUB,
+    SETTINGS_APPEARANCE,
+    SETTINGS_LOCK_CURBOX,
+    SETTINGS_STUDY_AI,
+    SETTINGS_SYNC,
+    SETTINGS_LAYOUT_TOOLS,
+}
 
 /**
  * Coordinates & framing geometry for a single coachmark highlight target,
@@ -29,14 +79,14 @@ data class WalkthroughTargetSpec(
 )
 
 /**
- * Persistent registry holding attached target bounds for the morphing spotlight tour.
- * Subtracting [rootOffset] guarantees pixel-exact cutouts regardless of punch-hole cutouts,
- * status bars, or multi-window offsets on Samsung Galaxy S21 FE and tablets.
+ * Persistent registry holding attached [WalkthroughTarget] bounds for the morphing spotlight tour.
+ * Uses [rootOffset] subtraction so cutouts remain pixel-exact across display cutouts, status bars,
+ * and multi-window layouts on both S21 FE and Honor Pad 10.
  */
 @Stable
 class SpotlightTourController {
-    private val targets = mutableStateMapOf<String, WalkthroughTargetSpec>()
-    private val targetOwners = mutableMapOf<String, Any>()
+    private val targets = mutableStateMapOf<WalkthroughTarget, WalkthroughTargetSpec>()
+    private val targetOwners = mutableMapOf<WalkthroughTarget, Any>()
 
     var rootOffset: Offset by mutableStateOf(Offset.Zero)
         internal set
@@ -45,7 +95,7 @@ class SpotlightTourController {
         internal set
 
     fun register(
-        id: String,
+        target: WalkthroughTarget,
         boundsInRoot: Rect,
         cornerRadius: Dp = 14.dp,
         padding: Dp = 6.dp,
@@ -57,15 +107,18 @@ class SpotlightTourController {
         ) return
         val localRect = boundsInRoot.translate(-rootOffset)
         if (ownerToken != null) {
-            targetOwners[id] = ownerToken
+            targetOwners[target] = ownerToken
         }
-        val existing = targets[id]
+        val existing = targets[target]
         if (existing == null ||
-            existing.bounds != localRect ||
+            kotlin.math.abs(existing.bounds.left - localRect.left) > 0.5f ||
+            kotlin.math.abs(existing.bounds.top - localRect.top) > 0.5f ||
+            kotlin.math.abs(existing.bounds.width - localRect.width) > 0.5f ||
+            kotlin.math.abs(existing.bounds.height - localRect.height) > 0.5f ||
             existing.cornerRadius != cornerRadius ||
             existing.padding != padding
         ) {
-            targets[id] = WalkthroughTargetSpec(
+            targets[target] = WalkthroughTargetSpec(
                 bounds = localRect,
                 cornerRadius = cornerRadius,
                 padding = padding,
@@ -73,20 +126,20 @@ class SpotlightTourController {
         }
     }
 
-    fun unregister(id: String, ownerToken: Any? = null) {
+    fun unregister(target: WalkthroughTarget, ownerToken: Any? = null) {
         if (ownerToken != null) {
-            val currentOwner = targetOwners[id]
-            if (currentOwner != null && currentOwner !== ownerToken) {
-                return
-            }
-            targetOwners.remove(id)
+            val currentOwner = targetOwners[target]
+            if (currentOwner != null && currentOwner !== ownerToken) return
+            targetOwners.remove(target)
         } else {
-            targetOwners.remove(id)
+            targetOwners.remove(target)
         }
-        targets.remove(id)
+        targets.remove(target)
     }
 
-    fun specFor(id: String): WalkthroughTargetSpec? = targets[id]
+    fun specFor(target: WalkthroughTarget): WalkthroughTargetSpec? = targets[target]
+
+    fun hasTarget(target: WalkthroughTarget): Boolean = targets[target] != null
 
     fun clear() {
         targetOwners.clear()
@@ -97,28 +150,25 @@ class SpotlightTourController {
 val LocalSpotlightTourController = staticCompositionLocalOf<SpotlightTourController?> { null }
 
 /**
- * Registers a composable as a spotlight target for the persistent morphing walkthrough.
- * Safe no-op if no [SpotlightTourController] is provided.
+ * Attaches a compile-time safe [WalkthroughTarget] anchor to a composable for spotlight tours.
+ * Zero layout overhead when no tour is active. Uses a 0.5px jitter threshold to avoid thrashing
+ * inside scrolling lists.
  */
 fun Modifier.walkthroughTarget(
-    id: String,
+    target: WalkthroughTarget,
     cornerRadius: Dp = 14.dp,
     padding: Dp = 6.dp,
 ): Modifier = composed {
     val controller = LocalSpotlightTourController.current ?: return@composed this
-    if (!controller.active) {
-        return@composed this
-    }
-    val ownerToken = androidx.compose.runtime.remember(id) { Any() }
-    DisposableEffect(controller, id, ownerToken) {
-        onDispose {
-            controller.unregister(id, ownerToken)
-        }
+    if (!controller.active) return@composed this
+    val ownerToken = remember(target) { Any() }
+    DisposableEffect(controller, target, ownerToken) {
+        onDispose { controller.unregister(target, ownerToken) }
     }
     this.onGloballyPositioned { coords ->
         if (coords.isAttached) {
             controller.register(
-                id = id,
+                target = target,
                 boundsInRoot = coords.boundsInRoot(),
                 cornerRadius = cornerRadius,
                 padding = padding,

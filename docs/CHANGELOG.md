@@ -4,6 +4,22 @@ All notable changes to Habitat Companion are documented in this file. Format fol
 
 ---
 
+## [Unreleased] — Phase 7: Master-Detail Settings, Appearance & Feel Studio, Independent Bum Time Art, Inline Hints & Walkthrough Engine
+
+### Fixed
+- **Boss-Independent `Bum Time` Artwork (`HabitatContracts.kt`, `TimeBankHeroCard.kt`, `LockCommandScreen.kt`, `AppearanceStore.kt`, `SyncedAppearanceMapper.kt`):** Decoupled `bumTimeShowArt` (`With Art | Clean`) 100% from `challengesAndBossesEnabled`, added `HomeCardArtSource` (`ARCHIVAL_FOCUS_ART` default using the 11 Focus plates; `CURRENT_WEEK_BOSS` with automatic fallback when Bosses are off), wired `focusArtworkId` through both `Home` and Live Preview identically, and tuned engraving alpha (`0.54f` dark / `0.42f` light) and gradient scrims for crisp legibility in both `PAPER` light and `Abyssal` dark.
+- **Per-Device Curbox Sync Guard (`core/sync/SyncMergeEngine.kt`):** Added `curbox_map`, `local_curbox`, `group_map`, `app_blocker_group`, `focus_group`, `tier_1`, and `tier_2` to `FORBIDDEN_PREF_TOKENS` so cross-device theme/motion sync can never overwrite local Curbox group IDs.
+
+### Changed
+- **Master-Detail `Settings` Dashboard Hub (`SettingsDashboard.kt`, `SettingsSearchCatalog.kt`, `SettingsScreen.kt`):** Rebuilt Settings around a Search Bar, 5-chip live Health Strip (`Curbox | Shizuku | Sync | Gemini | Anki`), 5 grouped category cards, `?` Help tours/reset sheet, `← Back` + `BackHandler` drill-downs, and a ~38%/62% tablet split pane.
+- **Appearance & Feel Studio (`AppearanceFeelStudio.kt`):** Rebuilt Customization with a pinned collapsible Live Preview reusing `TimeBankHeroCard`, a `Tap to Feel` button, and 4 calm cards (*Theme & Colors* with live `Sync theme across devices` toggle, *Home Card Artwork* with `Swap Engraving` + 11-plate strip, *Motion & Feel* with collapsed `Advanced` physics, and *Modes & App Icon* with a 3×3 picker for all 9 `Launcher*` icons).
+- **Inline Hints & Bulletproof Walkthrough Engine (`SettingHint.kt`, `SpotlightTourController.kt`, `OnboardingPreviewOverlay.kt`):** Added 12 plain-English `SettingHintId` topics behind `SettingInfoButton` icons and 1 dismissible `ContextTipBanner` per tab (`habitat_hints_prefs`). Rewrote tours around compile-time-safe `enum class WalkthroughTarget` & `TourRoute` on mounted screens (`QUICK_START` 8-step + 3 mini-tours), jitter-guarded registration, `safeDrawingPadding()`, unconditional `BackHandler`, and a bounded `1,200 ms` anchor timeout with auto-skip.
+
+### Verification
+- **Tests & Metrics (`Phase7UiSettingsAndWalkthroughTest.kt`):** Added 5 new tests bringing total to **`209/209` passing** across **32** suites (`0` failures/errors/skipped); debug APK **`33,357,174` B**; release R8 `classes.dex` **`6,581,788` B** (`DEX_COUNT=1`, `missing_rules.txt` absent); release unsigned APK **`4,403,701` B**.
+
+---
+
 ## [Unreleased] — Phase 6: Expressive Motion, Truth-Locked Preview, Theme Gallery, 9 Upgraded Icons, Segmented Settings, Reorderable Layouts, Boss Re-Add & Guided Curbox Wizard
 
 ### Added

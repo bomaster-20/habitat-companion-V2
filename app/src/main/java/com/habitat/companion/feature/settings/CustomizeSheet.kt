@@ -306,7 +306,7 @@ fun MatrixTabContent(
             .then(
                 walkthroughRequesters["settings_focus_artwork"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier,
             )
-            .walkthroughTarget("settings_focus_artwork", cornerRadius = 14.dp, padding = 4.dp),
+            ,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         SectionHeader(title = "HOME STAGE ARTWORK")
@@ -512,7 +512,7 @@ fun LookTabContent(
             .then(
                 walkthroughRequesters["settings_app_icon"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier,
             )
-            .walkthroughTarget("settings_app_icon", cornerRadius = 18.dp, padding = 4.dp),
+            ,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(

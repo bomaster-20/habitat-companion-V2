@@ -26,7 +26,7 @@ app/src/main/
 │   │   ├── lockdown/               # TimeBankEngine (rollover, Piggy Bank, caps), TimeBankStore, SettingsChangeDelayStore, LockdownPolicyCards, VacationPassCrossCheck, QuestsHub, LogHub
 │   │   ├── proofs/                 # CameraX 1.7.0, ProofFileStore, GeminiProofVerifier, EndOfUnitBlockStore, ProofPlugin, overlays, ProofGallerySheet
 │   │   ├── rpg/                    # BossScreen, SkillTreeScreen, AspectTreeInspector, ShopScreen, BossGenerator, 30 stipple art builders, audio
-│   │   ├── settings/               # SettingsScreen, CustomizationScreen, PluginsScreen, Sync/System sheets, AppIconSwitcher, hints
+│   │   ├── settings/               # SettingsScreen (Master-Detail hub), SettingsDashboard, SettingsSearchCatalog, AppearanceFeelStudio, SettingHint, WalkthroughEngine, AppIconSwitcher, Sync/System sheets
 │   │   └── tasks/                  # Calendar read/write/observer, GoogleTasksClient, AgendaRepository, AgendaScreen, UnifiedTaskModels ([CAT:...]), ScheduleImport / Sheet
 │   └── ui/
 │       ├── components/             # Shared Compose widgets, HabitatTokens, navigation chrome, dot-matrix/pixel chrome

@@ -126,15 +126,19 @@ import com.habitat.companion.ui.components.shapeFor
 import com.habitat.companion.core.database.LocalHabitatStyle
 import com.habitat.companion.feature.lockdown.DeskClockOverlay
 import com.habitat.companion.feature.lockdown.ForfeitHoldDialog
+import com.habitat.companion.feature.settings.HintTipsController
+import com.habitat.companion.feature.settings.HintTipsStore
+import com.habitat.companion.feature.settings.LocalHintTipsController
 import com.habitat.companion.feature.settings.LocalSpotlightTourController
 import com.habitat.companion.feature.settings.OnboardingPrefs
 import com.habitat.companion.feature.settings.OnboardingPreviewOverlay
 import com.habitat.companion.feature.lockdown.QuickCommandPalette
 import com.habitat.companion.feature.lockdown.RewardBurstOverlay
 import com.habitat.companion.feature.lockdown.SessionReceiptDialog
+import com.habitat.companion.feature.settings.SettingsCategoryId
 import com.habitat.companion.feature.settings.SpotlightTourController
-import com.habitat.companion.feature.settings.WalkthroughStep
-import com.habitat.companion.feature.settings.WalkthroughTarget
+import com.habitat.companion.feature.settings.TourRoute
+import com.habitat.companion.feature.settings.WalkthroughTourId
 import com.habitat.companion.feature.tasks.AgendaScreen
 import com.habitat.companion.feature.rpg.AspectViewMode
 import com.habitat.companion.feature.rpg.BossCategoryTab
@@ -414,6 +418,11 @@ private fun HabitatAppShell(
     val layoutOrderState by layoutOrderStore.state.collectAsStateWithLifecycle()
     val curboxBlockGroups by appContainer.curboxClient.blockGroupsFlow.collectAsStateWithLifecycle()
     var syncGroupMap by remember { mutableStateOf(appContainer.syncPrefsStore.getLocalCurboxGroupMap()) }
+    var themeSyncEnabled by remember { mutableStateOf(appContainer.syncPrefsStore.getCategoryToggles().appearancePrefs) }
+    val hintTipsStore = remember(context) { HintTipsStore(context) }
+    val hintTipsState by hintTipsStore.state.collectAsStateWithLifecycle()
+    var activeTourId by rememberSaveable { mutableStateOf(WalkthroughTourId.QUICK_START) }
+    var selectedSettingsCategory by rememberSaveable { mutableStateOf<SettingsCategoryId?>(null) }
     val tourController = remember { SpotlightTourController() }
     val shellScope = rememberCoroutineScope()
 
@@ -559,101 +568,41 @@ private fun HabitatAppShell(
         viewModel.setShowLedgerSheet(false)
     }
 
-    val applyWalkthroughStep: (WalkthroughStep) -> Unit = { step ->
+    val navigateTourRoute: (TourRoute) -> Unit = { route ->
         closeWalkthroughTransientOverlays()
-        step.bossTab?.let { bossCategoryTab = it }
-        step.aspectMode?.let { aspectViewMode = it }
-        step.settingsTab?.let { settingsInnerTab = it }
-        step.customHubSection?.let { customHubSection = it }
-        when {
-            step.expandAtmosphericSection != null -> atmosphericExpanded = step.expandAtmosphericSection
-            savedAtmosphericExpanded != null -> atmosphericExpanded = savedAtmosphericExpanded ?: styleState.isAbyssal
-        }
-        when (step.routeTarget) {
-            WalkthroughTarget.FOCUS, WalkthroughTarget.READY -> jumpToTabInstant(HabitatTabId.FOCUS)
-            WalkthroughTarget.SHOP -> if (HabitatTabId.SHOP in activeTabs) jumpToTabInstant(HabitatTabId.SHOP)
-            WalkthroughTarget.PLUGINS -> if (HabitatTabId.PLUGINS in activeTabs) jumpToTabInstant(HabitatTabId.PLUGINS)
-            // Render hidden BOSS/TREE/LEDGER in-window below OnboardingPreviewOverlay — NEVER via ModalBottomSheet (Dialog window covers tour!)
-            WalkthroughTarget.BOSS -> {
-                if (HabitatTabId.BOSS in activeTabs) jumpToTabInstant(HabitatTabId.BOSS) else walkthroughPreviewTab = HabitatTabId.BOSS
-            }
-            WalkthroughTarget.TREE -> {
-                if (HabitatTabId.TREE in activeTabs) jumpToTabInstant(HabitatTabId.TREE) else walkthroughPreviewTab = HabitatTabId.TREE
-            }
-            WalkthroughTarget.LEDGER -> {
-                if (HabitatTabId.LEDGER in activeTabs) jumpToTabInstant(HabitatTabId.LEDGER) else walkthroughPreviewTab = HabitatTabId.LEDGER
-            }
-            WalkthroughTarget.SETTINGS -> {
-                settingsInnerTab = step.settingsTab ?: SettingsInnerTab.GENERAL
+        when (route) {
+            TourRoute.HOME -> jumpToTabInstant(HabitatTabId.FOCUS)
+            TourRoute.TASKS -> if (HabitatTabId.PLUGINS in activeTabs) jumpToTabInstant(HabitatTabId.PLUGINS)
+            TourRoute.SHOP -> if (HabitatTabId.SHOP in activeTabs) jumpToTabInstant(HabitatTabId.SHOP)
+            TourRoute.MORE -> if (HabitatTabId.LEDGER in activeTabs) jumpToTabInstant(HabitatTabId.LEDGER)
+            TourRoute.SETTINGS_HUB -> {
+                selectedSettingsCategory = null
                 if (HabitatTabId.SETTINGS in activeTabs) jumpToTabInstant(HabitatTabId.SETTINGS)
             }
-            WalkthroughTarget.CUSTOMIZATION -> {
+            TourRoute.SETTINGS_APPEARANCE -> {
+                selectedSettingsCategory = SettingsCategoryId.APPEARANCE_FEEL
                 settingsInnerTab = SettingsInnerTab.CUSTOMIZATION
                 if (HabitatTabId.SETTINGS in activeTabs) jumpToTabInstant(HabitatTabId.SETTINGS)
             }
-        }
-    }
-
-    val scrollToWalkthroughAnchor: suspend (WalkthroughTarget, String?) -> Unit = { route, anchor ->
-        when {
-            anchor == null || anchor == "TOP" -> when (route) {
-                WalkthroughTarget.FOCUS, WalkthroughTarget.READY -> homeListState.scrollToItem(0)
-                WalkthroughTarget.SHOP -> shopListState.scrollToItem(0)
-                WalkthroughTarget.PLUGINS -> pluginsListState.scrollToItem(0)
-                WalkthroughTarget.SETTINGS, WalkthroughTarget.CUSTOMIZATION -> settingsListState.scrollToItem(0)
-                else -> Unit
+            TourRoute.SETTINGS_LOCK_CURBOX -> {
+                selectedSettingsCategory = SettingsCategoryId.LOCKDOWN_CURBOX
+                settingsInnerTab = SettingsInnerTab.GENERAL
+                if (HabitatTabId.SETTINGS in activeTabs) jumpToTabInstant(HabitatTabId.SETTINGS)
             }
-            anchor == "home_boss_card" -> {
-                val hasEdgeBanner = state.previewStateMode == PreviewStateMode.DAY1_EMPTY ||
-                    state.connectionState != CurboxConnectionState.CONNECTED_V7 ||
-                    !state.shizukuGranted
-                val bossPromoted = when (state.homeSpotlightMode) {
-                    HomeSpotlightMode.BOSS_FIRST -> true
-                    HomeSpotlightMode.FOCUS_FIRST -> false
-                    HomeSpotlightMode.BALANCED -> {
-                        state.currentBossPhase == BossPhase.ENRAGED ||
-                            state.challengeModeActive ||
-                            state.highStakesEscrowArmed
-                    }
-                }
-                val baseIdx = if (bossPromoted) 1 else (if (state.showActiveSignals) 4 else 3)
-                val bossIdx = baseIdx + (if (hasEdgeBanner) 1 else 0)
-                runCatching { homeListState.scrollToItem(bossIdx) }
-                repeat(2) { withFrameNanos { } }
-                withTimeoutOrNull(450L) {
-                    runCatching { walkthroughRequesters[anchor]?.bringIntoView() }
-                }
+            TourRoute.SETTINGS_STUDY_AI -> {
+                selectedSettingsCategory = SettingsCategoryId.STUDY_TASKS_AI
+                settingsInnerTab = SettingsInnerTab.GENERAL
+                if (HabitatTabId.SETTINGS in activeTabs) jumpToTabInstant(HabitatTabId.SETTINGS)
             }
-            route == WalkthroughTarget.SETTINGS -> {
-                val idx = when (anchor) {
-                    "settings_curbox_card" -> 1
-                    "settings_camera_row", "settings_calendar_card" -> 2
-                    "settings_backup_row" -> 3
-                    "settings_replay_walkthrough" -> 4
-                    "settings_diagnostics_row" -> 6
-                    else -> 0
-                }
-                runCatching { settingsListState.scrollToItem(idx) }
-                repeat(2) { withFrameNanos { } }
-                withTimeoutOrNull(450L) {
-                    runCatching { walkthroughRequesters[anchor]?.bringIntoView() }
-                }
+            TourRoute.SETTINGS_SYNC -> {
+                selectedSettingsCategory = SettingsCategoryId.DEVICES_SYNC
+                settingsInnerTab = SettingsInnerTab.GENERAL
+                if (HabitatTabId.SETTINGS in activeTabs) jumpToTabInstant(HabitatTabId.SETTINGS)
             }
-            route == WalkthroughTarget.CUSTOMIZATION -> {
-                val isTwoPanePreview = anchor == "settings_live_preview" && rootWindowSizeTier.value == WindowSizeTier.EXPANDED
-                if (!isTwoPanePreview) {
-                    val idx = if (anchor == "settings_live_preview") 0 else 1
-                    runCatching { settingsListState.scrollToItem(idx) }
-                    repeat(3) { withFrameNanos { } }
-                    withTimeoutOrNull(500L) {
-                        runCatching { walkthroughRequesters[anchor]?.bringIntoView() }
-                    }
-                }
-            }
-            else -> {
-                withTimeoutOrNull(450L) {
-                    runCatching { walkthroughRequesters[anchor]?.bringIntoView() }
-                }
+            TourRoute.SETTINGS_LAYOUT_TOOLS -> {
+                selectedSettingsCategory = SettingsCategoryId.LAYOUT_HELP_TOOLS
+                settingsInnerTab = SettingsInnerTab.GENERAL
+                if (HabitatTabId.SETTINGS in activeTabs) jumpToTabInstant(HabitatTabId.SETTINGS)
             }
         }
     }
@@ -699,6 +648,10 @@ private fun HabitatAppShell(
         LocalDotMatrixAnchorRegistry provides anchorRegistry,
         LocalFrameConfig provides effectiveFrameConfig,
         LocalHintController provides hintController,
+        LocalHintTipsController provides HintTipsController(
+            state = hintTipsState,
+            onDismissTip = { tipId -> hintTipsStore.dismissTip(tipId) },
+        ),
         LocalHabitatStyle provides styleState,
         LocalHabitatHapticsEnabled provides styleState.hapticsEnabled,
         LocalSpotlightTourController provides tourController,
@@ -1037,7 +990,14 @@ private fun HabitatAppShell(
                                         onSelectInnerTab = { settingsInnerTab = it },
                                         styleStore = styleStore,
                                         styleState = styleState,
-                                        onReplayWalkthrough = { viewModel.setShowOnboardingPreview(true) },
+                                        onReplayWalkthrough = {
+                                            activeTourId = WalkthroughTourId.QUICK_START
+                                            viewModel.setShowOnboardingPreview(true)
+                                        },
+                                        onStartTour = { tour ->
+                                            activeTourId = tour
+                                            viewModel.setShowOnboardingPreview(true)
+                                        },
                                         customHubSection = customHubSection,
                                         onSelectCustomHubSection = { customHubSection = it },
                                         atmosphericExpanded = atmosphericExpanded,
@@ -1088,7 +1048,23 @@ private fun HabitatAppShell(
                                                 appContainer.curboxClient.setBlockGroupVerified(gid, false)
                                             }
                                         },
-                                        lockdownRulesContent = {
+                                        themeSyncEnabled = themeSyncEnabled,
+                                        onToggleThemeSync = { enabled ->
+                                            themeSyncEnabled = enabled
+                                            val updated = appContainer.syncPrefsStore.getCategoryToggles()
+                                                .copy(appearancePrefs = enabled)
+                                            appContainer.syncPrefsStore.setCategoryToggles(updated)
+                                        },
+                                        controlledCategory = selectedSettingsCategory,
+                                        onControlledCategoryChange = { selectedSettingsCategory = it },
+                                        showHintsAndTips = hintTipsState.showHintsAndTips,
+                                        dismissedTipsCount = hintTipsState.dismissedTipIds.size,
+                                        onToggleHintsAndTips = { hintTipsStore.setShowHintsAndTips(it) },
+                                        onResetAllTips = {
+                                            hintTipsStore.resetAllTips()
+                                            viewModel.emitSnackbar("All contextual tips restored.")
+                                        },
+                                        studyAiContent = {
                                             AnkiSettingsCard(
                                                 accessState = ankiAccessState,
                                                 prefs = ankiPrefs,
@@ -1097,6 +1073,8 @@ private fun HabitatAppShell(
                                                 onRefresh = { viewModel.refreshAnki() },
                                                 onUpdatePrefs = { transform -> appContainer.ankiRepository.updatePrefs(transform) },
                                             )
+                                        },
+                                        lockdownRulesContent = {
                                             SettingsChangeDelayCard(
                                                 activeDelaySeconds = timeBankRules.settingsChangeDelaySeconds,
                                                 pendingChanges = pendingDelayChanges,
@@ -1266,15 +1244,14 @@ private fun HabitatAppShell(
 
             if (state.showOnboardingPreview) {
                 OnboardingPreviewOverlay(
-                    state = state,
-                    viewModel = viewModel,
-                    onApplyStep = applyWalkthroughStep,
-                    onScrollToAnchor = scrollToWalkthroughAnchor,
+                    tourId = activeTourId,
+                    onNavigateRoute = navigateTourRoute,
                     onFinish = {
                         OnboardingPrefs.markCompleted(context)
                         closeWalkthroughTransientOverlays()
                         savedAtmosphericExpanded?.let { atmosphericExpanded = it }
                         savedAtmosphericExpanded = null
+                        selectedSettingsCategory = null
                         jumpToTabInstant(HabitatTabId.FOCUS)
                         shellScope.launch { homeListState.scrollToItem(0) }
                         viewModel.setShowOnboardingPreview(false)

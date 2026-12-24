@@ -51,6 +51,7 @@ import com.habitat.companion.ui.state.BossPhase
 import com.habitat.companion.core.theme.DotMatrixPalettePreset
 import com.habitat.companion.ui.state.FocusArtworkId
 import com.habitat.companion.ui.state.PointCloudSlot
+import com.habitat.companion.feature.settings.walkthroughTarget
 
 /**
  * Single-Source-of-Truth **Time Bank / Bum Time Hero Card** shared identically between
@@ -72,6 +73,7 @@ fun TimeBankHeroCard(
     reduceMotion: Boolean,
     slotAssetKey: String = FocusArtworkId.ORBITAL_ASTROLABE.id,
     focusArtworkId: FocusArtworkId? = FocusArtworkId.ORBITAL_ASTROLABE,
+    artworkLabel: String = "Engraving art",
     onUseBumTime: (() -> Unit)? = null,
     onStartFocus: (() -> Unit)? = null,
     onOpenLedger: (() -> Unit)? = null,
@@ -88,6 +90,16 @@ fun TimeBankHeroCard(
     val todayFrac = (bankedMinutes.toFloat() / totalPool.toFloat()).coerceIn(0f, 1f)
     val statusText = if (isUnlocked) "UNLOCKED" else "LOCKED"
 
+    val tourModifier = if (!compactPreview) {
+        Modifier.walkthroughTarget(
+            com.habitat.companion.feature.settings.WalkthroughTarget.HOME_TIME_BANK_HERO,
+            cornerRadius = cornerDp,
+            padding = 4.dp,
+        )
+    } else {
+        Modifier
+    }
+
     Surface(
         shape = RoundedCornerShape(cornerDp),
         color = containerColor,
@@ -97,11 +109,12 @@ fun TimeBankHeroCard(
         ),
         modifier = modifier
             .fillMaxWidth()
+            .then(tourModifier)
             .bouncyPress(enabled = onOpenLedger != null, onClick = onOpenLedger)
             .testTag(if (compactPreview) "preview_time_bank_hero" else "home_time_bank_hero"),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Optional cached Phase 5B procedural engraving backdrop (zero occlusion, polarity-aware)
+            // Cached Phase 5B procedural engraving backdrop — 100% independent of Boss mode!
             if (showArt) {
                 val artSlot = PointCloudSlot(
                     assetKey = slotAssetKey,
@@ -115,7 +128,7 @@ fun TimeBankHeroCard(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .alpha(if (isDark) 0.34f else 0.20f),
+                        .alpha(if (isDark) 0.54f else 0.42f),
                 ) {
                     StipplePointCloudCanvas(
                         slot = artSlot,
@@ -135,9 +148,9 @@ fun TimeBankHeroCard(
                         .matchParentSize()
                         .background(
                             Brush.horizontalGradient(
-                                0f to scrimColor.copy(alpha = if (isDark) 0.90f else 0.94f),
-                                0.58f to scrimColor.copy(alpha = if (isDark) 0.58f else 0.68f),
-                                1f to scrimColor.copy(alpha = if (isDark) 0.24f else 0.34f),
+                                0f to scrimColor.copy(alpha = if (isDark) 0.84f else 0.88f),
+                                0.52f to scrimColor.copy(alpha = if (isDark) 0.44f else 0.50f),
+                                1f to scrimColor.copy(alpha = if (isDark) 0.14f else 0.18f),
                             ),
                         ),
                 )
@@ -249,7 +262,7 @@ fun TimeBankHeroCard(
                         strokeCap = StrokeCap.Round,
                     )
                     Text(
-                        text = "Today +${earnedTodayMinutes}m earned · ${if (showArt) "Engraving art" else "Clean card"}",
+                        text = "Today +${earnedTodayMinutes}m earned · ${if (showArt) artworkLabel else "Clean card"}",
                         style = MaterialTheme.typography.labelSmall,
                         color = semantics.mutedCaption,
                         maxLines = 1,

@@ -1159,6 +1159,24 @@ class HabitatViewModel(
         _uiState.update { it.copy(bumTimeShowArt = showArt) }
     }
 
+    /** Selects whether the Home `Bum Time` card uses calm archival engravings or the weekly boss plate. */
+    fun setHomeCardArtSource(source: HomeCardArtSource) {
+        _uiState.update { it.copy(homeCardArtSource = source) }
+    }
+
+    /** Cycles through the 11 archival Focus engraving plates without requiring Boss mode. */
+    fun cycleHomeFocusArtwork() {
+        val plates = FocusArtworkId.archivalPlates
+        _uiState.update { state ->
+            val currentIdx = plates.indexOf(state.focusPillConfig.focusArtworkId)
+            val next = plates[(currentIdx + 1) % plates.size]
+            state.copy(
+                homeCardArtSource = HomeCardArtSource.ARCHIVAL_FOCUS_ART,
+                focusPillConfig = state.focusPillConfig.copy(focusArtworkId = next),
+            )
+        }
+    }
+
     fun setShowBossCardOnHome(show: Boolean) {
         _uiState.update { it.copy(showBossCardOnHome = show) }
     }

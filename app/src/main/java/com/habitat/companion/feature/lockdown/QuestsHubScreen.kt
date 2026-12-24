@@ -211,6 +211,12 @@ fun QuestsHubScreen(
                 }
             }
 
+            com.habitat.companion.feature.settings.ContextTipBanner(
+                tipId = com.habitat.companion.feature.settings.ContextTipIds.TASKS_WORKFLOW,
+                text = "Tap Import to add a schedule, Proofs to inspect AI photo verdicts, or switch to Anki for 4 AM rollover study rewards.",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+
             if (selectedSubTab == QuestsSubTab.ANKI) {
                 AnkiTabContent(
                     accessState = ankiAccessState,

@@ -43,6 +43,7 @@ import com.habitat.companion.core.curbox.SystemApiSnapshot
 import com.habitat.companion.core.sync.SyncStatusSnapshot
 import com.habitat.companion.feature.settings.SyncStatusPill
 import com.habitat.companion.feature.settings.SystemApiStatusPill
+import com.habitat.companion.feature.settings.walkthroughTarget
 import com.habitat.companion.core.theme.HabitatTheme
 import kotlinx.coroutines.delay
 
@@ -75,7 +76,14 @@ fun LockdownTopStrip(
             .fillMaxWidth()
             .background(semantics.canvas.copy(alpha = 0.94f))
             .statusBarsPadding()
-            .displayCutoutPadding(),
+            .displayCutoutPadding()
+            .then(
+                Modifier.let { m ->
+                    com.habitat.companion.feature.settings.WalkthroughTarget.TOP_STATUS_STRIP.let { t ->
+                        m.walkthroughTarget(t, cornerRadius = 14.dp, padding = 2.dp)
+                    }
+                },
+            ),
     ) {
         Row(
             modifier = Modifier

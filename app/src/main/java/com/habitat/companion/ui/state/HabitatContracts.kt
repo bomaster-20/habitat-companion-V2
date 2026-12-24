@@ -328,6 +328,76 @@ enum class FocusArtworkId(
     CALM_NEBULA("calm_nebula", "Calm Nebula", "Nebula", 0, false),
     ORBITAL_ASTROLABE("orbital_astrolabe", "Orbital Astrolabe", "Astrolabe", 0, false),
     SILENT_HOURGLASS("silent_hourglass", "Silent Hourglass", "Hourglass", 0, false),
+    ;
+
+    companion object {
+        /** The 11 calm archival engraving plates available independently of Boss mode. */
+        val archivalPlates: List<FocusArtworkId> = entries.filter { it != FOLLOW_BOSS }
+    }
+}
+
+/**
+ * Selects which cached engraving artwork renders behind the Home `Bum Time` hero card
+ * when `bumTimeShowArt` (`With Art`) is enabled. Completely independent of Boss mode:
+ * [ARCHIVAL_FOCUS_ART] always renders in calm utility mode with zero RPG clutter.
+ */
+enum class HomeCardArtSource(
+    val label: String,
+    val description: String,
+) {
+    ARCHIVAL_FOCUS_ART(
+        label = "Archival Focus Art",
+        description = "Calm engraved plates — works anytime, even with Bosses off.",
+    ),
+    CURRENT_WEEK_BOSS(
+        label = "Current Week Boss",
+        description = "Shows this week's engraving when Challenges & Bosses are on.",
+    ),
+}
+
+/** Resolved engraving target passed identically to Home and Customization Live Preview. */
+@Immutable
+data class ResolvedHomeCardArtwork(
+    val assetKey: String,
+    val displayLabel: String,
+    val bossId: BossId? = null,
+    val focusArtworkId: FocusArtworkId? = null,
+    val fellBackFromBoss: Boolean = false,
+)
+
+/**
+ * Pure single-source-of-truth resolver for the `Bum Time` hero card engraving.
+ * Never gates `With Art` on Boss mode: when [source] is [HomeCardArtSource.CURRENT_WEEK_BOSS]
+ * and [challengesBossesEnabled] is false, gracefully falls back to an archival Focus plate.
+ */
+fun resolveHomeCardArtwork(
+    source: HomeCardArtSource,
+    selectedFocusArtwork: FocusArtworkId,
+    challengesBossesEnabled: Boolean,
+    weeklyBossId: BossId?,
+): ResolvedHomeCardArtwork {
+    val safeFocusPlate = if (selectedFocusArtwork == FocusArtworkId.FOLLOW_BOSS) {
+        FocusArtworkId.ORBITAL_ASTROLABE
+    } else {
+        selectedFocusArtwork
+    }
+    return if (source == HomeCardArtSource.CURRENT_WEEK_BOSS && challengesBossesEnabled && weeklyBossId != null) {
+        ResolvedHomeCardArtwork(
+            assetKey = weeklyBossId.id,
+            displayLabel = weeklyBossId.label,
+            bossId = weeklyBossId,
+            focusArtworkId = null,
+            fellBackFromBoss = false,
+        )
+    } else {
+        ResolvedHomeCardArtwork(
+            assetKey = safeFocusPlate.id,
+            displayLabel = safeFocusPlate.label,
+            bossId = null,
+            focusArtworkId = safeFocusPlate,
+            fellBackFromBoss = source == HomeCardArtSource.CURRENT_WEEK_BOSS && !challengesBossesEnabled,
+        )
+    }
 }
 
 enum class BossDifficulty(val label: String, val mult: Float, val pointDrop: Int) {

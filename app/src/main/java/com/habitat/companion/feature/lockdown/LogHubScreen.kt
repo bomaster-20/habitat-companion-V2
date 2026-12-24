@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitat.companion.feature.anki.AnkiVerificationSnapshot
 import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.feature.settings.walkthroughTarget
 import com.habitat.companion.feature.rpg.AspectViewMode
 import com.habitat.companion.feature.rpg.BossCategoryTab
 import com.habitat.companion.feature.rpg.BossScreen
@@ -144,19 +145,37 @@ fun LogHubScreen(
     val timeFmt = remember { DateTimeFormatter.ofPattern("MMM d · HH:mm") }
 
     Column(modifier = modifier.fillMaxSize().testTag("log_hub_screen")) {
+        com.habitat.companion.feature.settings.ContextTipBanner(
+            tipId = com.habitat.companion.feature.settings.ContextTipIds.MORE_MODULES,
+            text = "Browse your Time Bank log, verified photo proofs, and Skill Tree here. Weekly Bosses can be toggled anytime in Settings.",
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             availableSections.forEach { tab ->
+                val wtMod = when (tab) {
+                    LogHubSection.SKILL_TREE -> Modifier.walkthroughTarget(
+                        com.habitat.companion.feature.settings.WalkthroughTarget.MORE_SKILL_TREE_ENTRY,
+                        cornerRadius = 12.dp,
+                        padding = 2.dp,
+                    )
+                    LogHubSection.CHALLENGES -> Modifier.walkthroughTarget(
+                        com.habitat.companion.feature.settings.WalkthroughTarget.MORE_BOSS_OR_RESTORE,
+                        cornerRadius = 12.dp,
+                        padding = 2.dp,
+                    )
+                    else -> Modifier
+                }
                 FilterChip(
                     selected = effectiveSection == tab,
                     onClick = { section = tab },
                     label = { Text(tab.label, maxLines = 1) },
-                    modifier = Modifier.height(48.dp).testTag("log_hub_tab_${tab.name.lowercase()}"),
+                    modifier = wtMod.height(48.dp).testTag("log_hub_tab_${tab.name.lowercase()}"),
                 )
             }
         }

@@ -641,7 +641,7 @@ private fun FocusPillHero(
                     onClick = { viewModel.startFocus() },
                     modifier = Modifier
                         .weight(1f)
-                        .walkthroughTarget("home_start_button", cornerRadius = 24.dp, padding = 4.dp)
+                        
                         .testTag("start_focus_button"),
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -767,7 +767,7 @@ private fun FocusPillHero(
             backgroundColor = voidBg,
             modifier = Modifier
                 .fillMaxWidth()
-                .walkthroughTarget("home_focus_hero", cornerRadius = 22.dp, padding = 4.dp)
+                
                 .heightIn(
                     min = if (isExpanded) 328.dp else 304.dp,
                     max = if (LocalDensity.current.fontScale >= 1.15f) {
@@ -851,7 +851,7 @@ private fun FocusPillHero(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .walkthroughTarget("home_focus_hero", cornerRadius = 22.dp, padding = 4.dp)
+            
             .clip(shape)
             .background(semantics.cardSolid.copy(alpha = if (feel.isDark) 0.90f else 0.96f), shape)
             .pixelBorder(shape = shape, color = resolvedBorderColor, widthDp = outerBorderWidth)
@@ -1153,7 +1153,7 @@ private fun WeeklyBossCard(
         borderTint = if (promoted || phase == BossPhase.ENRAGED) hpTint.copy(alpha = 0.65f) else null,
         contentPadding = PaddingValues(0.dp),
         onClick = onOpenBoss,
-        modifier = modifier.walkthroughTarget("home_boss_card", cornerRadius = 20.dp, padding = 4.dp),
+        modifier = modifier,
     ) {
         Box(
             modifier = Modifier

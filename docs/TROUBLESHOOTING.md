@@ -101,6 +101,20 @@ Verified fixes for issues encountered during real-device setup and testing.
 
 ---
 
+## Home card artwork looks faint or shows Focus plate instead of Weekly Boss
+
+- **Cause:** **`With Art | Clean`** is completely independent of **Challenges & Bosses**. When **`Home Card Artwork`** is set to **`Current Week Boss`** while **Challenges & Bosses** is OFF, Habitat automatically falls back to **`Archival Focus Art`**.
+- **Fix:** Open **Settings → Appearance & Feel → Home Card Artwork**, confirm **With Art** is active, pick **`Archival Focus Art`** (or turn **Challenges & Bosses** ON for **`Current Week Boss`**), and tap **Swap Engraving** to cycle between the 11 Focus plates.
+
+---
+
+## Dismissed tip banner or skipped a Walkthrough Tour step
+
+- **Fix:** Tap **`?`** in the **Settings** header (or scroll to the footer in **Settings**) to **Replay Guided Tour** (`Quick Start`, `Curbox Setup`, `Customize Feel & Art`, or `Bosses & Skill Tree`) or **Reset Dismissed Tips**.
+
+
+---
+
 ## Rule or cap edit stays pending (`SettingsChangeDelay`) or pauses across reboot
 
 - **Cause:** Weakening lockdown rules (raising daily caps, cutting override penalty/cooldown, changing `WeekendPreset`, raising payout rates, or disabling pose check) requires waiting out the configured monotonic cooldown (`SystemClock.elapsedRealtime()`). If the device reboots while a delayed change is queued, monotonic elapsed time resets, so the store conservatively resets the timer or requires re-applying on resume.

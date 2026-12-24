@@ -18,6 +18,7 @@ import com.habitat.companion.ui.state.FrameConfig
 import com.habitat.companion.ui.state.FrameSourceMode
 import com.habitat.companion.ui.state.HabitatTabId
 import com.habitat.companion.ui.state.HabitatUiState
+import com.habitat.companion.ui.state.HomeCardArtSource
 import com.habitat.companion.ui.state.HomeSpotlightMode
 import com.habitat.companion.ui.state.MatrixFace
 import com.habitat.companion.ui.state.NavBarPosition
@@ -149,6 +150,7 @@ data class PersistedAppearanceState(
     val onboardingCompleted: Boolean = false,
     // Phase 6 expressive physics & truth-locked Home/Preview toggles
     val bumTimeShowArt: Boolean = true,
+    val homeCardArtSource: String = HomeCardArtSource.ARCHIVAL_FOCUS_ART.name,
     val showBossCardOnHome: Boolean = false,
     val motionCalibration: String = "EXPRESSIVE",
     val bounceIntensity: Float = 0.72f,
@@ -242,6 +244,7 @@ fun HabitatUiState.toPersistedAppearance(onboardingCompleted: Boolean = !showOnb
         homeSpotlightMode = homeSpotlightMode.name,
         onboardingCompleted = onboardingCompleted,
         bumTimeShowArt = bumTimeShowArt,
+        homeCardArtSource = homeCardArtSource.name,
         showBossCardOnHome = showBossCardOnHome,
         motionCalibration = motionCalibration,
         bounceIntensity = bounceIntensity.coerceIn(0f, 1f),
@@ -334,6 +337,7 @@ fun PersistedAppearanceState.applyTo(state: HabitatUiState): HabitatUiState =
         homeSpotlightMode = enumOrDefault(homeSpotlightMode, HomeSpotlightMode.BALANCED),
         showOnboardingPreview = state.showOnboardingPreview,
         bumTimeShowArt = bumTimeShowArt,
+        homeCardArtSource = enumOrDefault(homeCardArtSource, HomeCardArtSource.ARCHIVAL_FOCUS_ART),
         showBossCardOnHome = showBossCardOnHome,
         motionCalibration = motionCalibration,
         bounceIntensity = bounceIntensity.coerceIn(0f, 1f),

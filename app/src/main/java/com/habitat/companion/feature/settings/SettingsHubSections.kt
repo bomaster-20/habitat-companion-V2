@@ -240,6 +240,12 @@ fun PinnedCustomizationPreviewBanner(
                 }
             }
             AnimatedVisibility(visible = expanded) {
+                val resolvedArt = com.habitat.companion.ui.state.resolveHomeCardArtwork(
+                    source = state.homeCardArtSource,
+                    selectedFocusArtwork = state.focusPillConfig.focusArtworkId,
+                    challengesBossesEnabled = false,
+                    weeklyBossId = null,
+                )
                 TimeBankHeroCard(
                     bankedMinutes = 65,
                     piggyBankMinutes = 40,
@@ -248,6 +254,9 @@ fun PinnedCustomizationPreviewBanner(
                     showArt = state.bumTimeShowArt,
                     isDark = isDark,
                     reduceMotion = state.effectiveReduceMotion,
+                    slotAssetKey = resolvedArt.assetKey,
+                    focusArtworkId = resolvedArt.focusArtworkId,
+                    artworkLabel = resolvedArt.displayLabel,
                     compactPreview = true,
                 )
             }

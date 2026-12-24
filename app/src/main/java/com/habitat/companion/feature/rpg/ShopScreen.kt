@@ -108,13 +108,17 @@ fun ShopScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item(key = "shop_header", contentType = "header") { ShopHeader(state = state, showUtilityRow = false, syncDotColor = syncDotColor, viewModel = viewModel) }
+                    item(key = "shop_tip", contentType = "tip") {
+                        com.habitat.companion.feature.settings.ContextTipBanner(
+                            tipId = com.habitat.companion.feature.settings.ContextTipIds.SHOP_HEAT,
+                            text = "Repeated pass purchases warm up Fatigue Heat so leisure stays balanced. Shields and cosmetics never heat up.",
+                        )
+                    }
                     if (state.previewStateMode == PreviewStateMode.INSUFFICIENT_GOLD || state.previewStateMode == PreviewStateMode.DAY1_EMPTY) {
                         item(key = "shop_edge_banner", contentType = "banner") { ShopEdgeBanner(state = state) }
                     }
                     item(key = "shop_consumables", contentType = "shelf") {
-                        Box(modifier = Modifier.walkthroughTarget("shop_main_shelf", cornerRadius = 18.dp, padding = 4.dp)) {
-                            ConsumablesShelf(state = state, viewModel = viewModel, columns = 2)
-                        }
+                        ConsumablesShelf(state = state, viewModel = viewModel, columns = 2)
                     }
                     item(key = "shop_upgrades", contentType = "shelf") { PermanentUpgradesShelf(state = state, viewModel = viewModel) }
                     item(key = "shop_cosmetics", contentType = "shelf") { CosmeticsShelf(state = state, viewModel = viewModel) }
@@ -151,14 +155,18 @@ fun ShopScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item(key = "shop_header", contentType = "header") { ShopHeader(state = state, showUtilityRow = true, syncDotColor = syncDotColor, viewModel = viewModel) }
+                    item(key = "shop_tip", contentType = "tip") {
+                        com.habitat.companion.feature.settings.ContextTipBanner(
+                            tipId = com.habitat.companion.feature.settings.ContextTipIds.SHOP_HEAT,
+                            text = "Repeated pass purchases warm up Fatigue Heat so leisure stays balanced. Shields and cosmetics never heat up.",
+                        )
+                    }
                     if (state.previewStateMode == PreviewStateMode.INSUFFICIENT_GOLD || state.previewStateMode == PreviewStateMode.DAY1_EMPTY) {
                         item(key = "shop_edge_banner", contentType = "banner") { ShopEdgeBanner(state = state) }
                     }
                     item(key = "shop_heat", contentType = "banner") { FatigueHeatBanner(state = state) }
                     item(key = "shop_consumables", contentType = "shelf") {
-                        Box(modifier = Modifier.walkthroughTarget("shop_main_shelf", cornerRadius = 18.dp, padding = 4.dp)) {
-                            ConsumablesShelf(state = state, viewModel = viewModel, columns = if (windowSizeTier == WindowSizeTier.MEDIUM) 2 else 1)
-                        }
+                        ConsumablesShelf(state = state, viewModel = viewModel, columns = if (windowSizeTier == WindowSizeTier.MEDIUM) 2 else 1)
                     }
                     item(key = "shop_upgrades", contentType = "shelf") { PermanentUpgradesShelf(state = state, viewModel = viewModel) }
                     item(key = "shop_cosmetics", contentType = "shelf") { CosmeticsShelf(state = state, viewModel = viewModel) }

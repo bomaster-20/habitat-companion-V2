@@ -339,7 +339,7 @@ fun SkillTreeScreen(
                 ) {
                     Row(
                         modifier = Modifier
-                            .walkthroughTarget("aspect_mode_toggle", cornerRadius = 12.dp, padding = 4.dp)
+                            
                             .clip(RoundedCornerShape(HabitatTokens.controlCorner))
                             .background(semantics.cardSolid)
                             .border(0.75.dp, semantics.subtleBorder, RoundedCornerShape(HabitatTokens.controlCorner))
@@ -406,7 +406,7 @@ fun SkillTreeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .walkthroughTarget("aspect_branch_chips", cornerRadius = 18.dp, padding = 4.dp)
+                            
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -466,7 +466,7 @@ fun SkillTreeScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .walkthroughTarget("aspect_canvas", cornerRadius = 16.dp, padding = 4.dp),
+                        ,
                 ) { mode ->
                     when (mode) {
                         AspectViewMode.TREE -> {
@@ -920,7 +920,7 @@ private fun AspectTreeCanvas(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 12.dp, bottom = bottomClearance)
-                .walkthroughTarget("aspect_zoom_controls", cornerRadius = 18.dp, padding = 4.dp),
+                ,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

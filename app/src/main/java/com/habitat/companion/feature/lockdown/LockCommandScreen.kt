@@ -69,6 +69,7 @@ import com.habitat.companion.ui.state.HabitatUiState
 import com.habitat.companion.ui.state.HabitatViewModel
 import com.habitat.companion.feature.tasks.UnifiedTaskStatus
 import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.feature.settings.walkthroughTarget
 import kotlinx.coroutines.delay
 
 /**
@@ -133,7 +134,39 @@ fun LockCommandScreen(
         val scrollState = rememberScrollState()
 
         val heroCard: @Composable () -> Unit = {
+            val isDarkNow = androidx.compose.foundation.isSystemInDarkTheme().let { sys ->
+                when (state.polarity) {
+                    com.habitat.companion.core.theme.ThemePolarity.DARK -> true
+                    com.habitat.companion.core.theme.ThemePolarity.LIGHT -> false
+                    com.habitat.companion.core.theme.ThemePolarity.AUTO -> sys
+                }
+            }
+            val weeklyBossId = remember(state.weeklyBoss.name) {
+                com.habitat.companion.ui.state.BossCatalog.entries
+                    .firstOrNull { it.bossId.label.equals(state.weeklyBoss.name, ignoreCase = true) }
+                    ?.bossId
+                    ?: com.habitat.companion.ui.state.BossCatalog.entries
+                        .getOrNull(com.habitat.companion.ui.state.BossCatalog.currentIsoWeekIndex())
+                        ?.bossId
+            }
+            val resolvedArt = remember(
+                state.homeCardArtSource,
+                state.focusPillConfig.focusArtworkId,
+                challengesAndBossesEnabled,
+                weeklyBossId,
+            ) {
+                com.habitat.companion.ui.state.resolveHomeCardArtwork(
+                    source = state.homeCardArtSource,
+                    selectedFocusArtwork = state.focusPillConfig.focusArtworkId,
+                    challengesBossesEnabled = challengesAndBossesEnabled,
+                    weeklyBossId = weeklyBossId,
+                )
+            }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                com.habitat.companion.feature.settings.ContextTipBanner(
+                    tipId = com.habitat.companion.feature.settings.ContextTipIds.HOME_WELCOME,
+                    text = "Earn Bum Time with focus sprints or verified tasks. Customize card art anytime in Settings → Appearance.",
+                )
                 if (activeBumWindow == null && state.activeFocus == null) {
                     TimeBankHeroCard(
                         bankedMinutes = bankedMinutes,
@@ -141,14 +174,11 @@ fun LockCommandScreen(
                         earnedTodayMinutes = timeBankSummary?.earnedTodayMinutes ?: 0,
                         isUnlocked = false,
                         showArt = state.bumTimeShowArt,
-                        isDark = androidx.compose.foundation.isSystemInDarkTheme().let { sys ->
-                            when (state.polarity) {
-                                com.habitat.companion.core.theme.ThemePolarity.DARK -> true
-                                com.habitat.companion.core.theme.ThemePolarity.LIGHT -> false
-                                com.habitat.companion.core.theme.ThemePolarity.AUTO -> sys
-                            }
-                        },
+                        isDark = isDarkNow,
                         reduceMotion = state.effectiveReduceMotion,
+                        slotAssetKey = resolvedArt.assetKey,
+                        focusArtworkId = resolvedArt.focusArtworkId,
+                        artworkLabel = resolvedArt.displayLabel,
                         onUseBumTime = { viewModel.spendBumTime(rules.quickDurations.firstOrNull() ?: 10) },
                         onStartFocus = { viewModel.startFocus() },
                         onOpenLedger = onOpenTimeBank,
@@ -195,11 +225,21 @@ fun LockCommandScreen(
                         viewModel.selectDuration(mins)
                         viewModel.startFocus()
                     },
+                    modifier = Modifier.walkthroughTarget(
+                        com.habitat.companion.feature.settings.WalkthroughTarget.HOME_PIGGY_AND_ACTIONS,
+                        cornerRadius = 18.dp,
+                        padding = 4.dp,
+                    ),
                 )
                 DailyRitualsMiniCard(
                     state = state,
                     onSwapFrog = { viewModel.swapFrog() },
                     onCompleteFrog = { viewModel.completeFrog() },
+                    modifier = Modifier.walkthroughTarget(
+                        com.habitat.companion.feature.settings.WalkthroughTarget.HOME_DAILY_RITUALS,
+                        cornerRadius = 18.dp,
+                        padding = 4.dp,
+                    ),
                 )
                 if (challengesAndBossesEnabled) {
                     ActiveBossMiniCard(
@@ -765,6 +805,7 @@ private fun EarnNowStrip(
     onClickAnki: () -> Unit,
     onClickNextQuest: () -> Unit,
     onQuickFocus: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val semantics = HabitatTheme.colors
     val ankiSubtitle = when (ankiAccessState) {
@@ -788,7 +829,7 @@ private fun EarnNowStrip(
         shape = RoundedCornerShape(18.dp),
         color = semantics.cardElevated,
         border = BorderStroke(0.75.dp, semantics.subtleBorder),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -893,13 +934,14 @@ private fun DailyRitualsMiniCard(
     state: HabitatUiState,
     onSwapFrog: () -> Unit,
     onCompleteFrog: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val semantics = HabitatTheme.colors
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = semantics.cardElevated,
         border = BorderStroke(0.75.dp, semantics.subtleBorder),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("home_daily_rituals_card"),
     ) {

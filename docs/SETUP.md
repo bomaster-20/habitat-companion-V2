@@ -63,8 +63,9 @@ Required **only** if you want Google Tasks sync and/or Google Drive `appDataFold
 3. Open Habitat Companion → **Settings → System APIs**, select your Curbox package if multiple are installed, and tap **Approve / Connect**.
    - Permission approval launches `ACTION_REQUEST_PERMISSION` **without** `FLAG_ACTIVITY_NEW_TASK` so Curbox verifies `callingPackage` and returns the result reliably.
 4. *(Optional)* In Curbox, add **Habitat Companion** as an Unlock Requirement Plugin (`CurboxUnlockConditionActivity`) to gate group unlocks behind live camera AI proof.
-5. **Map local Curbox group IDs:** Open Sync/Lock settings on **each** device and map logical tiers (**`Tier 1`**, **`Tier 2`**, plus legacy `Social`, `Video`, `Games`, `Study Allowlist`) to that device's own Curbox group IDs (Focus / App Blocker / Grayscale / Keyword targets). If a device only defines one group, `resolveTierTargets()` falls back cleanly to that group. Because IDs differ per install, sync never overwrites your local map.
+5. **Map local Curbox group IDs:** Open **Settings → Lock & Curbox** on **each** device and map logical tiers (**`Tier 1`**, **`Tier 2`**, plus legacy `Social`, `Video`, `Games`, `Study Allowlist`) to that device's own Curbox group IDs (Focus / App Blocker / Grayscale / Keyword targets). If a device only defines one group, `resolveTierTargets()` falls back cleanly to that group. Because IDs differ per install, `SyncMergeEngine` explicitly strips and blocks any Curbox/tier mapping keys from cross-device sync envelopes.
 6. **Review Essentials Allowlist:** Confirm critical apps (utilities, Uber, banking, WhatsApp, Messenger, tablet/laptop Telegram) stay excluded from Curbox distraction groups using the **Essentials Allowlist Checklist**.
+7. **Interactive Walkthrough:** Tap **`?`** in the **Settings** header anytime to launch the 8-step **Quick Start Tour** or optional mini-tours (`Curbox Setup`, `Customize Feel & Art`, `Bosses & Skill Tree`).
 
 ---
 

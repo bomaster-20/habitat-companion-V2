@@ -102,7 +102,7 @@ fun PluginsScreen(
                     item { PluginsEdgeStateBanner(state = state, viewModel = viewModel) }
                 }
                 item {
-                    Box(modifier = Modifier.walkthroughTarget("plugins_main_card", cornerRadius = 18.dp, padding = 4.dp)) {
+                    Box(modifier = Modifier) {
                         ProofGatesGroup(state = state, viewModel = viewModel)
                     }
                 }
@@ -146,7 +146,7 @@ fun PluginsScreen(
                     item { PluginsEdgeStateBanner(state = state, viewModel = viewModel) }
                 }
                 item {
-                    Box(modifier = Modifier.walkthroughTarget("plugins_main_card", cornerRadius = 18.dp, padding = 4.dp)) {
+                    Box(modifier = Modifier) {
                         ProofGatesGroup(state = state, viewModel = viewModel)
                     }
                 }

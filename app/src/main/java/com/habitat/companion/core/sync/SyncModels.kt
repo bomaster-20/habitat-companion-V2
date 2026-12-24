@@ -383,6 +383,8 @@ data class SyncedAppearanceState(
     val challengesAndBossesEnabled: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val bumTimeShowArt: Boolean = true,
+    val homeCardArtSource: String = "ARCHIVAL_FOCUS_ART",
+    val homeFocusArtworkId: String = "STARLIGHT_SANCTUM",
     val showBossCardOnHome: Boolean = false,
     val motionCalibration: String = "EXPRESSIVE",
     val bounceIntensity: Float = 0.72f,

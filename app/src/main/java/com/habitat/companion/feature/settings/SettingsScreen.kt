@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,6 +56,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -83,6 +85,7 @@ import com.habitat.companion.core.curbox.SystemApiHub
 import com.habitat.companion.core.curbox.SystemApiSnapshot
 import com.habitat.companion.core.database.HabitatStyleState
 import com.habitat.companion.core.database.HabitatStyleStore
+import com.habitat.companion.core.database.HabitatVisualStyleMode
 import com.habitat.companion.ui.components.EngravedHairlineDivider
 import com.habitat.companion.ui.components.HabitatBrandIcon
 import com.habitat.companion.ui.components.HabitatPillButton
@@ -120,8 +123,9 @@ enum class SettingsInnerTab(val label: String) {
 }
 
 /**
- * Unified Settings Hub with top segmented inner tabs: General | Customization.
- * All customization controls live exclusively inside the Customization inner tab.
+ * Rebuilt Phase 7 Settings Hub: calm Master-Detail Dashboard on top of all working backend cards.
+ * - `COMPACT` Phone (S21 FE): clean landing list → drill-down with `← Back` + `BackHandler`.
+ * - `EXPANDED` Tablet (Honor Pad 10): persistent ~36% left master pane + ~64% right detail pane.
  */
 @Composable
 fun SettingsScreen(
@@ -163,61 +167,127 @@ fun SettingsScreen(
     onRunCurboxTestLock: (String) -> Unit = {},
     onReleaseCurboxTestLock: (String) -> Unit = {},
     lockdownRulesContent: (@Composable () -> Unit)? = null,
+    studyAiContent: (@Composable () -> Unit)? = null,
+    themeSyncEnabled: Boolean = true,
+    onToggleThemeSync: (Boolean) -> Unit = {},
+    controlledCategory: SettingsCategoryId? = null,
+    onControlledCategoryChange: ((SettingsCategoryId?) -> Unit)? = null,
+    onStartTour: (WalkthroughTourId) -> Unit = { onReplayWalkthrough() },
+    showHintsAndTips: Boolean = true,
+    dismissedTipsCount: Int = 0,
+    onToggleHintsAndTips: (Boolean) -> Unit = {},
+    onResetAllTips: () -> Unit = {},
 ) {
     val semantics = HabitatTheme.colors
-    val copy = HabitatTheme.copy
     val context = LocalContext.current
     val curboxStatus by viewModel.curboxStatus.collectAsStateWithLifecycle()
     val ledgerSha256 by viewModel.ledgerSha256.collectAsStateWithLifecycle()
-    val syncDotColor = if (state.pendingSyncCount == 0) semantics.positive else semantics.warning
 
     var showDiag by remember { mutableStateOf(false) }
     var showClearSandboxConfirm by remember { mutableStateOf(false) }
     var showBreakGlassConfirm by remember { mutableStateOf(false) }
     var settingsSearch by rememberSaveable { mutableStateOf("") }
-    var activeSegment by rememberSaveable {
-        mutableStateOf(
-            if (selectedInnerTab == SettingsInnerTab.CUSTOMIZATION) SettingsSegmentTab.CUSTOMIZATION else SettingsSegmentTab.LOCK_CURBOX,
-        )
-    }
-    var previewExpanded by rememberSaveable { mutableStateOf(false) }
     var showThemeBrowser by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(selectedInnerTab) {
-        if (selectedInnerTab == SettingsInnerTab.CUSTOMIZATION) {
-            activeSegment = SettingsSegmentTab.CUSTOMIZATION
+    var showHelpSheet by rememberSaveable { mutableStateOf(false) }
+    var advancedDiagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
+    var localSelectedCategory by rememberSaveable { mutableStateOf<SettingsCategoryId?>(null) }
+    var highlightKey by remember { mutableStateOf<String?>(null) }
+
+    val activeCategory = controlledCategory ?: localSelectedCategory
+    val setCategory: (SettingsCategoryId?, String?) -> Unit = { cat, hl ->
+        localSelectedCategory = cat
+        onControlledCategoryChange?.invoke(cat)
+        highlightKey = hl
+        if (cat == SettingsCategoryId.APPEARANCE_FEEL) {
+            onSelectInnerTab(SettingsInnerTab.CUSTOMIZATION)
+        } else {
+            onSelectInnerTab(SettingsInnerTab.GENERAL)
         }
     }
-    val healthPills = remember(
-        systemApiSnapshot.fsmState,
+
+    LaunchedEffect(highlightKey) {
+        if (highlightKey != null) {
+            kotlinx.coroutines.delay(2_200L)
+            highlightKey = null
+        }
+    }
+
+    val isWide = windowSizeTier == WindowSizeTier.EXPANDED
+    val effectiveDetailCategory = activeCategory ?: if (isWide) SettingsCategoryId.APPEARANCE_FEEL else null
+
+    // Handle Android Back from drill-down cleanly on compact phones
+    if (!isWide && activeCategory != null) {
+        androidx.activity.compose.BackHandler {
+            setCategory(null, null)
+        }
+    }
+
+    val curboxReady = systemApiSnapshot.fsmState == com.habitat.companion.core.curbox.CurboxFsmState.READY
+    val healthChips = remember(
+        curboxReady,
         state.shizukuGranted,
         syncHealthOk,
         state.geminiKeyConfigured,
         ankiReady,
     ) {
         listOf(
-            SettingsHealthPill("Curbox", systemApiSnapshot.fsmState == com.habitat.companion.core.curbox.CurboxFsmState.READY) {
-                activeSegment = SettingsSegmentTab.LOCK_CURBOX
+            SettingsMasterHealthChip("Curbox", if (curboxReady) HealthChipTone.GOOD else HealthChipTone.WARN) {
+                setCategory(SettingsCategoryId.LOCKDOWN_CURBOX, "curbox_setup")
             },
-            SettingsHealthPill("Shizuku", state.shizukuGranted) {
-                activeSegment = SettingsSegmentTab.LOCK_CURBOX
+            SettingsMasterHealthChip("Shizuku", if (state.shizukuGranted) HealthChipTone.GOOD else HealthChipTone.WARN) {
+                setCategory(SettingsCategoryId.LOCKDOWN_CURBOX, "curbox_setup")
             },
-            SettingsHealthPill("Sync", syncHealthOk) {
-                activeSegment = SettingsSegmentTab.SYNC_BACKUP
+            SettingsMasterHealthChip("Sync", if (syncHealthOk) HealthChipTone.GOOD else HealthChipTone.WARN) {
+                setCategory(SettingsCategoryId.DEVICES_SYNC, "sync_hub")
             },
-            SettingsHealthPill("Gemini", state.geminiKeyConfigured) {
-                activeSegment = SettingsSegmentTab.STUDY_AI
+            SettingsMasterHealthChip("Gemini", if (state.geminiKeyConfigured) HealthChipTone.GOOD else HealthChipTone.WARN) {
+                setCategory(SettingsCategoryId.STUDY_TASKS_AI, "study_gemini")
             },
-            SettingsHealthPill("Anki", ankiReady) {
-                activeSegment = SettingsSegmentTab.STUDY_AI
+            SettingsMasterHealthChip("Anki", if (ankiReady) HealthChipTone.GOOD else HealthChipTone.WARN) {
+                setCategory(SettingsCategoryId.STUDY_TASKS_AI, "study_anki")
             },
         )
     }
-    val isDarkPolarity = androidx.compose.foundation.isSystemInDarkTheme().let { sys ->
-        when (state.polarity) {
-            com.habitat.companion.core.theme.ThemePolarity.DARK -> true
-            com.habitat.companion.core.theme.ThemePolarity.LIGHT -> false
-            com.habitat.companion.core.theme.ThemePolarity.AUTO -> sys
-        }
+
+    val categories = remember(
+        state.themePreset,
+        state.bumTimeShowArt,
+        curboxReady,
+        ankiReady,
+        state.geminiKeyConfigured,
+        syncHealthOk,
+        styleState.challengesAndBossesEnabled,
+        dismissedTipsCount,
+    ) {
+        listOf(
+            SettingsCategoryCardData(
+                id = SettingsCategoryId.APPEARANCE_FEEL,
+                summary = "${state.themePreset.label} · ${if (state.bumTimeShowArt) "Art On" else "Clean"} · Icons & Motion",
+                icon = SettingsCategoryId.APPEARANCE_FEEL.defaultIcon(),
+            ),
+            SettingsCategoryCardData(
+                id = SettingsCategoryId.LOCKDOWN_CURBOX,
+                summary = if (curboxReady) "Curbox Ready · Rules & Allowlist" else "Setup needed · Tap for 6-step guide",
+                icon = SettingsCategoryId.LOCKDOWN_CURBOX.defaultIcon(),
+                badge = if (curboxReady) "OK" else "Check",
+                badgeWarn = !curboxReady,
+            ),
+            SettingsCategoryCardData(
+                id = SettingsCategoryId.STUDY_TASKS_AI,
+                summary = "Anki ${if (ankiReady) "ON" else "Off"} · Gemini ${if (state.geminiKeyConfigured) "ON" else "Off"} · Calendar",
+                icon = SettingsCategoryId.STUDY_TASKS_AI.defaultIcon(),
+            ),
+            SettingsCategoryCardData(
+                id = SettingsCategoryId.DEVICES_SYNC,
+                summary = if (syncHealthOk) "Synced · LAN, Drive & Backups" else "Phone ↔ Tablet · Pairing & Backups",
+                icon = SettingsCategoryId.DEVICES_SYNC.defaultIcon(),
+            ),
+            SettingsCategoryCardData(
+                id = SettingsCategoryId.LAYOUT_HELP_TOOLS,
+                summary = "Tabs · Bosses ${if (styleState.challengesAndBossesEnabled) "Shown" else "Hidden"} · Tours & Diagnostics",
+                icon = SettingsCategoryId.LAYOUT_HELP_TOOLS.defaultIcon(),
+            ),
+        )
     }
 
     val appVersionName = remember(context) {
@@ -232,219 +302,51 @@ fun SettingsScreen(
         viewModel.refreshLedgerChecksum()
     }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("curbox_screen"),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        val metrics = rememberResponsiveMetrics(maxWidthDp = maxWidth)
-        val isWide = windowSizeTier == WindowSizeTier.EXPANDED
-        val hPad = if (isWide) HabitatTokens.pageHorizontalExpanded else metrics.horizontalPadding
-        val colMaxWidth = if (isWide) 1040.dp else HabitatTokens.maxSingleColumnWidth
-        var sharedIconMask by rememberSaveable { mutableStateOf("Squircle") }
-
-        CompositionLocalProvider(
-            LocalHabitatMonochromeSettingsIcons provides state.monochromeSettingsIcons,
+    val detailContent: @Composable (SettingsCategoryId) -> Unit = { cat ->
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-        if (isWide && selectedInnerTab == SettingsInnerTab.CUSTOMIZATION) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = colMaxWidth)
-                    .padding(horizontal = hPad),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .weight(1.15f)
-                        .fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        top = 10.dp,
-                        bottom = contentBottomPadding.calculateBottomPadding() + 28.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(HabitatTokens.sectionGap),
-                ) {
-                    item(key = "settings_header", contentType = "header") {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            HeaderUtilityRow(
-                                level = state.level,
-                                rankTitle = copy.rankForLevel(state.level),
-                                syncDotColor = syncDotColor,
-                                onOpenProfile = { viewModel.setShowProfileSheet(true) },
-                                onOpenSync = { viewModel.setShowSyncSheet(true) },
-                                clearFloatingActions = false,
-                            )
-                            Text(
-                                text = if (styleState.engravedSerifEnabled) "SETTINGS" else "Settings",
-                                style = scaledEngravedHero(metrics.isCompactWidth, metrics.isLargeFontScale),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            SettingsInnerTabBar(
-                                selected = selectedInnerTab,
-                                onSelect = onSelectInnerTab,
-                            )
-                            SettingsTopCommandBar(
-                                searchQuery = settingsSearch,
-                                onSearchChange = { settingsSearch = it },
-                                selectedSegment = activeSegment,
-                                onSelectSegment = { seg ->
-                                    activeSegment = seg
-                                    onSelectInnerTab(
-                                        if (seg == SettingsSegmentTab.CUSTOMIZATION) SettingsInnerTab.CUSTOMIZATION else SettingsInnerTab.GENERAL,
-                                    )
-                                },
-                                healthPills = healthPills,
-                            )
-                        }
-                    }
-                    item(key = "settings_phase6_wide_theme_motion", contentType = "phase6_custom") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            CompactThemePickerCard(
-                                state = state,
-                                viewModel = viewModel,
-                                onOpenBrowser = { showThemeBrowser = true },
-                            )
-                            ExpressiveMotionAndHomeCardSection(
-                                state = state,
-                                viewModel = viewModel,
-                                challengesAndBossesEnabled = styleState.challengesAndBossesEnabled,
-                                onToggleChallengesAndBosses = { enabled ->
-                                    if (enabled) {
-                                        onRestoreBossesEverywhere()
-                                    } else {
-                                        ModuleVisibilityCoordinator.hideBossesCleanly(
-                                            setGlobalEnabled = { styleStore.setChallengesAndBossesEnabled(it) },
-                                            setHomeBossCard = { viewModel.setShowBossCardOnHome(it) },
-                                        )
-                                    }
-                                },
-                                onOpenBossCodex = {
-                                    onRestoreBossesEverywhere()
-                                    onJumpToTab(HabitatTabId.LEDGER)
-                                },
-                            )
-                        }
-                    }
-                    item(key = "settings_customization_body", contentType = "customization") {
-                        CustomizationTabContent(
-                            state = state,
-                            viewModel = viewModel,
-                            styleStore = styleStore,
-                            styleState = styleState,
-                            isCompactWidth = true,
-                            isLargeFontScale = metrics.isLargeFontScale,
-                            initialTab = state.customizeTab,
-                            onOpenWalkthrough = onReplayWalkthrough,
-                            controlledSection = customHubSection,
-                            onSelectSection = onSelectCustomHubSection,
-                            controlledAtmosphericExpanded = atmosphericExpanded,
-                            onToggleAtmosphericExpanded = onToggleAtmosphericExpanded,
-                            showInlinePreview = false,
-                            controlledIconMask = sharedIconMask,
-                            onSelectControlledIconMask = { sharedIconMask = it },
-                            walkthroughRequesters = walkthroughRequesters,
-                        )
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(0.85f)
-                        .padding(top = 18.dp, bottom = contentBottomPadding.calculateBottomPadding() + 18.dp),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    CustomizationLivePreviewCard(
+            SettingsDetailHeader(
+                category = cat,
+                showBackButton = !isWide,
+                onBack = { setCategory(null, null) },
+            )
+            when (cat) {
+                SettingsCategoryId.APPEARANCE_FEEL -> {
+                    AppearanceFeelStudio(
                         state = state,
+                        viewModel = viewModel,
                         styleState = styleState,
-                        selectedIconMask = sharedIconMask,
-                        isCompactWidth = false,
-                        isLargeFontScale = metrics.isLargeFontScale,
-                        modifier = Modifier
-                            .then(walkthroughRequesters["settings_live_preview"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier)
-                            .walkthroughTarget("settings_live_preview", cornerRadius = 18.dp, padding = 4.dp),
-                    )
-                }
-            }
-        } else {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = colMaxWidth),
-            contentPadding = PaddingValues(
-                start = hPad,
-                end = hPad,
-                top = 10.dp,
-                bottom = contentBottomPadding.calculateBottomPadding() + 28.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(HabitatTokens.sectionGap),
-        ) {
-            item(key = "settings_header", contentType = "header") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HeaderUtilityRow(
-                        level = state.level,
-                        rankTitle = copy.rankForLevel(state.level),
-                        syncDotColor = syncDotColor,
-                        onOpenProfile = { viewModel.setShowProfileSheet(true) },
-                        onOpenSync = { viewModel.setShowSyncSheet(true) },
-                    )
-                    Text(
-                        text = if (styleState.engravedSerifEnabled) "SETTINGS" else "Settings",
-                        style = scaledEngravedHero(metrics.isCompactWidth, metrics.isLargeFontScale),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    SettingsInnerTabBar(
-                        selected = selectedInnerTab,
-                        onSelect = { tab ->
-                            onSelectInnerTab(tab)
-                            activeSegment = if (tab == SettingsInnerTab.CUSTOMIZATION) {
-                                SettingsSegmentTab.CUSTOMIZATION
+                        themeSyncEnabled = themeSyncEnabled,
+                        onToggleThemeSync = onToggleThemeSync,
+                        onToggleAbyssalMode = { enabled ->
+                            styleStore.setStyleMode(
+                                if (enabled) HabitatVisualStyleMode.ABYSSAL else HabitatVisualStyleMode.NORMAL_SOFT,
+                            )
+                        },
+                        onToggleChallengesAndBosses = { enabled ->
+                            if (enabled) {
+                                onRestoreBossesEverywhere()
                             } else {
-                                SettingsSegmentTab.LOCK_CURBOX
+                                ModuleVisibilityCoordinator.hideBossesCleanly(
+                                    setGlobalEnabled = { styleStore.setChallengesAndBossesEnabled(it) },
+                                    setHomeBossCard = { viewModel.setShowBossCardOnHome(it) },
+                                )
                             }
                         },
-                    )
-                    SettingsTopCommandBar(
-                        searchQuery = settingsSearch,
-                        onSearchChange = { settingsSearch = it },
-                        selectedSegment = activeSegment,
-                        onSelectSegment = { seg ->
-                            activeSegment = seg
-                            onSelectInnerTab(
-                                if (seg == SettingsSegmentTab.CUSTOMIZATION) SettingsInnerTab.CUSTOMIZATION else SettingsInnerTab.GENERAL,
-                            )
+                        onOpenThemePicker = { showThemeBrowser = true },
+                        onOpenBossCodex = {
+                            onRestoreBossesEverywhere()
+                            onJumpToTab(HabitatTabId.LEDGER)
                         },
-                        healthPills = healthPills,
+                        highlightKey = highlightKey,
                     )
-                    if (activeSegment == SettingsSegmentTab.CUSTOMIZATION) {
-                        PinnedCustomizationPreviewBanner(
-                            state = state,
-                            expanded = previewExpanded,
-                            onToggleExpanded = { previewExpanded = !previewExpanded },
-                            isDark = isDarkPolarity,
-                        )
-                    }
                 }
-            }
-
-            if (selectedInnerTab == SettingsInnerTab.GENERAL) {
-                if (activeSegment == SettingsSegmentTab.LAYOUT) {
-                    item(key = "settings_phase6_layout_reorder", contentType = "layout_reorder") {
-                        LayoutReorderSettingsSection(
-                            layoutState = layoutState,
-                            challengesAndBossesEnabled = styleState.challengesAndBossesEnabled,
-                            showBossCardOnHome = state.showBossCardOnHome,
-                            onMoveTab = onMoveTab,
-                            onToggleTabVisible = onToggleTabVisible,
-                            onMoveMoreSection = onMoveMoreSection,
-                            onRestoreBossesEverywhere = onRestoreBossesEverywhere,
-                            onResetLayout = onResetLayout,
-                        )
-                    }
-                }
-                if (activeSegment == SettingsSegmentTab.LOCK_CURBOX) {
-                    item(key = "settings_phase6_curbox_wizard", contentType = "curbox_wizard") {
+                SettingsCategoryId.LOCKDOWN_CURBOX -> {
+                    Box(
+                        modifier = Modifier.walkthroughTarget(WalkthroughTarget.SETTINGS_LOCK_CARD, cornerRadius = 18.dp, padding = 4.dp),
+                    ) {
                         CurboxSetupWizardAndInspector(
                             fsmState = systemApiSnapshot.fsmState,
                             installedPackage = curboxBlockGroups.firstOrNull()?.let { "curbox" },
@@ -459,28 +361,6 @@ fun SettingsScreen(
                             onReleaseTestLock = onReleaseCurboxTestLock,
                         )
                     }
-                }
-                item(key = "settings_customization_shortcut", contentType = "shortcut") {
-                    HabitatSurfaceCard(elevated = false) {
-                        HabitatSettingRow(
-                            title = "Appearance & Customization",
-                            subtitle = "${state.themePreset.label} · ${state.themeTone.shortLabel} · Fonts, Icons & Motion",
-                            leadingIcon = Icons.Rounded.Palette,
-                            leadingTint = MaterialTheme.colorScheme.primary,
-                            trailing = {
-                                Icon(
-                                    imageVector = Icons.Rounded.ChevronRight,
-                                    contentDescription = "Open Customization",
-                                    tint = semantics.mutedCaption,
-                                )
-                            },
-                            onClick = { onSelectInnerTab(SettingsInnerTab.CUSTOMIZATION) },
-                            modifier = Modifier.testTag("settings_open_customization_row"),
-                        )
-                    }
-                }
-
-                item(key = "settings_curbox_card", contentType = "curbox") {
                     FocusProtectionSection(
                         state = state,
                         curboxStatus = curboxStatus,
@@ -492,26 +372,17 @@ fun SettingsScreen(
                         onGrantShizuku = onGrantShizuku,
                         onOpenShizuku = onOpenShizuku,
                     )
+                    lockdownRulesContent?.invoke()
                 }
-
-                if (lockdownRulesContent != null) {
-                    item(key = "settings_lockdown_rules_section", contentType = "lockdown_rules") {
-                        Column(verticalArrangement = Arrangement.spacedBy(HabitatTokens.cardGap)) {
-                            HabitatSectionHeader(title = "Anki, Lockdown Rules & Allowlist")
-                            lockdownRulesContent()
-                        }
-                    }
-                }
-
-                item(key = "settings_permissions_section", contentType = "permissions") {
+                SettingsCategoryId.STUDY_TASKS_AI -> {
+                    studyAiContent?.invoke()
                     PermissionsIntegrationsSection(
                         state = state,
                         viewModel = viewModel,
                         walkthroughRequesters = walkthroughRequesters,
                     )
                 }
-
-                item(key = "settings_backup_row", contentType = "backup") {
+                SettingsCategoryId.DEVICES_SYNC -> {
                     DataLedgerBackupSection(
                         state = state,
                         ledgerSha256 = ledgerSha256,
@@ -519,98 +390,164 @@ fun SettingsScreen(
                         walkthroughRequesters = walkthroughRequesters,
                     )
                 }
-
-                item(key = "settings_replay_walkthrough", contentType = "guide") {
-                    GuideRecalibrationSection(
-                        onReplayWalkthrough = onReplayWalkthrough,
-                        walkthroughRequesters = walkthroughRequesters,
+                SettingsCategoryId.LAYOUT_HELP_TOOLS -> {
+                    LayoutReorderSettingsSection(
+                        layoutState = layoutState,
+                        challengesAndBossesEnabled = styleState.challengesAndBossesEnabled,
+                        showBossCardOnHome = state.showBossCardOnHome,
+                        onMoveTab = onMoveTab,
+                        onToggleTabVisible = onToggleTabVisible,
+                        onMoveMoreSection = onMoveMoreSection,
+                        onRestoreBossesEverywhere = onRestoreBossesEverywhere,
+                        onResetLayout = onResetLayout,
                     )
-                }
-
-                item(key = "settings_nav_section", contentType = "navigation") {
-                    Column(verticalArrangement = Arrangement.spacedBy(HabitatTokens.cardGap)) {
-                        HabitatSectionHeader(title = "Navigation & Hidden Modules")
-                        NavigationEditor(
-                            config = state.navigationConfig,
-                            onApplyPreset = viewModel::applyNavPreset,
-                            onToggleTab = viewModel::toggleNavTab,
-                            onMoveTab = viewModel::moveNavTab,
-                            onSetShowLabels = viewModel::setShowTabLabels,
-                            onSetBarStyle = viewModel::setBarStyle,
-                        )
-                        HiddenModulesSection(
-                            state = state,
-                            showBosses = styleState.challengesAndBossesEnabled,
-                            viewModel = viewModel,
-                            onJumpToTab = onJumpToTab,
-                        )
-                    }
-                }
-
-                item(key = "settings_danger_section", contentType = "danger") {
-                    SandboxDangerDiagnosticsSection(
-                        state = state,
-                        curboxStatus = curboxStatus,
-                        appVersionName = appVersionName,
-                        showDiag = showDiag,
-                        onToggleDiag = { showDiag = !showDiag },
-                        onRequestClearSandbox = { showClearSandboxConfirm = true },
-                        onRequestBreakGlass = { showBreakGlassConfirm = true },
-                        walkthroughRequesters = walkthroughRequesters,
+                    GuidedToursAndTipsCard(
+                        showHintsAndTips = showHintsAndTips,
+                        dismissedCount = dismissedTipsCount,
+                        onToggleHints = onToggleHintsAndTips,
+                        onStartTour = onStartTour,
+                        onResetTips = onResetAllTips,
                     )
-                }
-            } else {
-                item(key = "settings_phase6_theme_and_motion", contentType = "phase6_custom") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CompactThemePickerCard(
-                            state = state,
-                            viewModel = viewModel,
-                            onOpenBrowser = { showThemeBrowser = true },
-                        )
-                        ExpressiveMotionAndHomeCardSection(
-                            state = state,
-                            viewModel = viewModel,
-                            challengesAndBossesEnabled = styleState.challengesAndBossesEnabled,
-                            onToggleChallengesAndBosses = { enabled ->
-                                if (enabled) {
-                                    onRestoreBossesEverywhere()
-                                } else {
-                                    ModuleVisibilityCoordinator.hideBossesCleanly(
-                                        setGlobalEnabled = { styleStore.setChallengesAndBossesEnabled(it) },
-                                        setHomeBossCard = { viewModel.setShowBossCardOnHome(it) },
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = semantics.cardElevated,
+                        border = BorderStroke(0.75.dp, semantics.subtleBorder.copy(alpha = 0.7f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            AdvancedAccordionHeader(
+                                title = "Advanced Diagnostics & Safety Tools",
+                                subtitle = "Logs, version info, sandbox cleanup, and break-glass override",
+                                expanded = advancedDiagnosticsExpanded,
+                                onToggle = { advancedDiagnosticsExpanded = !advancedDiagnosticsExpanded },
+                                testTag = "settings_advanced_diag_toggle",
+                            )
+                            androidx.compose.animation.AnimatedVisibility(visible = advancedDiagnosticsExpanded) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    SandboxDangerDiagnosticsSection(
+                                        state = state,
+                                        curboxStatus = curboxStatus,
+                                        appVersionName = appVersionName,
+                                        showDiag = showDiag,
+                                        onToggleDiag = { showDiag = !showDiag },
+                                        onRequestClearSandbox = { showClearSandboxConfirm = true },
+                                        onRequestBreakGlass = { showBreakGlassConfirm = true },
+                                        walkthroughRequesters = walkthroughRequesters,
                                     )
                                 }
-                            },
-                            onOpenBossCodex = {
-                                onRestoreBossesEverywhere()
-                                onJumpToTab(HabitatTabId.LEDGER)
-                            },
-                        )
+                            }
+                        }
                     }
-                }
-                item(key = "settings_customization_body", contentType = "customization") {
-                    CustomizationTabContent(
-                        state = state,
-                        viewModel = viewModel,
-                        styleStore = styleStore,
-                        styleState = styleState,
-                        isCompactWidth = metrics.isCompactWidth,
-                        isLargeFontScale = metrics.isLargeFontScale,
-                        initialTab = state.customizeTab,
-                        onOpenWalkthrough = onReplayWalkthrough,
-                        controlledSection = customHubSection,
-                        onSelectSection = onSelectCustomHubSection,
-                        controlledAtmosphericExpanded = atmosphericExpanded,
-                        onToggleAtmosphericExpanded = onToggleAtmosphericExpanded,
-                        controlledIconMask = sharedIconMask,
-                        onSelectControlledIconMask = { sharedIconMask = it },
-                        walkthroughRequesters = walkthroughRequesters,
-                    )
                 }
             }
         }
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("curbox_screen"),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val metrics = rememberResponsiveMetrics(maxWidthDp = maxWidth)
+        val hPad = if (isWide) HabitatTokens.pageHorizontalExpanded else metrics.horizontalPadding
+
+        CompositionLocalProvider(
+            LocalHabitatMonochromeSettingsIcons provides state.monochromeSettingsIcons,
+        ) {
+            if (isWide) {
+                // Honor Pad 10 EXPANDED: persistent ~36% left master pane + ~64% right detail pane
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 1180.dp)
+                        .padding(horizontal = hPad),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    LazyColumn(
+                        modifier = Modifier.weight(0.38f).fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = 14.dp,
+                            bottom = contentBottomPadding.calculateBottomPadding() + 28.dp,
+                        ),
+                    ) {
+                        item(key = "settings_master_pane") {
+                            SettingsMasterLanding(
+                                searchQuery = settingsSearch,
+                                onSearchChange = { settingsSearch = it },
+                                healthChips = healthChips,
+                                categories = categories,
+                                selectedCategory = effectiveDetailCategory,
+                                onSelectCategory = { cat, hl -> setCategory(cat, hl) },
+                                onOpenHelpSheet = { showHelpSheet = true },
+                                onReplayQuickTour = { onStartTour(WalkthroughTourId.QUICK_START) },
+                                onResetTips = onResetAllTips,
+                            )
+                        }
+                    }
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.weight(0.62f).fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = 14.dp,
+                            bottom = contentBottomPadding.calculateBottomPadding() + 28.dp,
+                        ),
+                    ) {
+                        item(key = "settings_detail_${effectiveDetailCategory?.name}") {
+                            effectiveDetailCategory?.let { detailContent(it) }
+                        }
+                    }
+                }
+            } else {
+                // COMPACT Phone (S21 FE): clean landing list OR focused drill-down screen
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = HabitatTokens.maxSingleColumnWidth),
+                    contentPadding = PaddingValues(
+                        start = hPad,
+                        end = hPad,
+                        top = 12.dp,
+                        bottom = contentBottomPadding.calculateBottomPadding() + 28.dp,
+                    ),
+                ) {
+                    if (activeCategory == null) {
+                        item(key = "settings_compact_landing") {
+                            SettingsMasterLanding(
+                                searchQuery = settingsSearch,
+                                onSearchChange = { settingsSearch = it },
+                                healthChips = healthChips,
+                                categories = categories,
+                                selectedCategory = null,
+                                onSelectCategory = { cat, hl -> setCategory(cat, hl) },
+                                onOpenHelpSheet = { showHelpSheet = true },
+                                onReplayQuickTour = { onStartTour(WalkthroughTourId.QUICK_START) },
+                                onResetTips = onResetAllTips,
+                            )
+                        }
+                    } else {
+                        item(key = "settings_compact_detail_${activeCategory.name}") {
+                            detailContent(activeCategory)
+                        }
+                    }
+                }
+            }
         }
-        }
+    }
+
+    if (showHelpSheet) {
+        SettingsHelpToursSheet(
+            showHintsAndTips = showHintsAndTips,
+            dismissedCount = dismissedTipsCount,
+            onToggleHints = onToggleHintsAndTips,
+            onStartTour = onStartTour,
+            onResetTips = onResetAllTips,
+            onDismiss = { showHelpSheet = false },
+        )
     }
 
     if (showThemeBrowser) {
@@ -722,7 +659,6 @@ private fun SettingsInnerTabBar(
                 modifier = Modifier
                     .weight(1f)
                     .minimumInteractiveComponentSize()
-                    .walkthroughTarget(tag, cornerRadius = 10.dp, padding = 3.dp)
                     .clip(RoundedCornerShape(9.dp))
                     .background(if (active) MaterialTheme.colorScheme.primary else Color.Transparent)
                     .clickable { onSelect(tab) }
@@ -798,8 +734,7 @@ private fun FocusProtectionSection(
 
     Column(
         modifier = Modifier
-            .then(walkthroughRequesters["settings_curbox_card"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier)
-            .walkthroughTarget("settings_curbox_card", cornerRadius = 18.dp, padding = 4.dp),
+            .then(walkthroughRequesters["settings_curbox_card"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier),
         verticalArrangement = Arrangement.spacedBy(HabitatTokens.cardGap),
     ) {
         HabitatSectionHeader(title = "Focus Protection & Curbox")
@@ -1195,8 +1130,7 @@ private fun PermissionsIntegrationsSection(
                 },
                 onClick = { viewModel.setShowCameraProofSheet(true) },
                 modifier = Modifier
-                    .then(walkthroughRequesters["settings_camera_row"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier)
-                    .walkthroughTarget("settings_camera_row", cornerRadius = 12.dp, padding = 3.dp),
+                    .then(walkthroughRequesters["settings_camera_row"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier),
             )
             EngravedHairlineDivider(color = semantics.subtleBorder.copy(alpha = 0.5f))
             val proofAttention = remember(state.unifiedTasksSnapshot.items) {
@@ -1244,8 +1178,7 @@ private fun PermissionsIntegrationsSection(
 
         Box(
             modifier = Modifier
-                .then(walkthroughRequesters["settings_calendar_card"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier)
-                .walkthroughTarget("settings_calendar_card", cornerRadius = 18.dp, padding = 4.dp),
+                .then(walkthroughRequesters["settings_calendar_card"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier),
         ) {
             HabitatSurfaceCard(elevated = false) {
                 HabitatSettingRow(
@@ -1326,8 +1259,7 @@ private fun DataLedgerBackupSection(
 
     Column(
         modifier = Modifier
-            .then(walkthroughRequesters["settings_backup_row"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier)
-            .walkthroughTarget("settings_backup_row", cornerRadius = 18.dp, padding = 4.dp),
+            .then(walkthroughRequesters["settings_backup_row"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier),
         verticalArrangement = Arrangement.spacedBy(HabitatTokens.cardGap),
     ) {
         HabitatSectionHeader(title = "Sync, Devices & Ledger")
@@ -1391,7 +1323,6 @@ private fun GuideRecalibrationSection(
                 onClick = onReplayWalkthrough,
                 modifier = Modifier
                     .then(walkthroughRequesters["settings_replay_walkthrough"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier)
-                    .walkthroughTarget("settings_replay_walkthrough", cornerRadius = 12.dp, padding = 3.dp)
                     .testTag("settings_replay_walkthrough_button"),
             )
         }
@@ -1494,8 +1425,7 @@ private fun SandboxDangerDiagnosticsSection(
         HabitatSurfaceCard(
             elevated = false,
             modifier = Modifier
-                .then(walkthroughRequesters["settings_diagnostics_row"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier)
-                .walkthroughTarget("settings_diagnostics_row", cornerRadius = 18.dp, padding = 4.dp),
+                .then(walkthroughRequesters["settings_diagnostics_row"]?.let { Modifier.bringIntoViewRequester(it) } ?: Modifier),
         ) {
             HabitatSettingRow(
                 title = "Diagnostics Console (${state.diagLogs.size})",

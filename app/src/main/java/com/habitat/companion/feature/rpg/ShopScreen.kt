@@ -108,14 +108,6 @@ fun ShopScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item(key = "shop_header", contentType = "header") { ShopHeader(state = state, showUtilityRow = false, syncDotColor = syncDotColor, viewModel = viewModel) }
-                    item(key = "shop_tip_banner", contentType = "tip") {
-                        com.habitat.companion.feature.settings.ContextTipBanner(
-                            tipId = com.habitat.companion.feature.settings.SettingHintCatalog.TIP_SHOP,
-                            showHintsAndTips = state.showHintsAndTips,
-                            dismissedTips = state.dismissedTips,
-                            onDismiss = { viewModel.dismissTip(it) },
-                        )
-                    }
                     if (state.previewStateMode == PreviewStateMode.INSUFFICIENT_GOLD || state.previewStateMode == PreviewStateMode.DAY1_EMPTY) {
                         item(key = "shop_edge_banner", contentType = "banner") { ShopEdgeBanner(state = state) }
                     }
@@ -159,14 +151,6 @@ fun ShopScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     item(key = "shop_header", contentType = "header") { ShopHeader(state = state, showUtilityRow = true, syncDotColor = syncDotColor, viewModel = viewModel) }
-                    item(key = "shop_tip_banner", contentType = "tip") {
-                        com.habitat.companion.feature.settings.ContextTipBanner(
-                            tipId = com.habitat.companion.feature.settings.SettingHintCatalog.TIP_SHOP,
-                            showHintsAndTips = state.showHintsAndTips,
-                            dismissedTips = state.dismissedTips,
-                            onDismiss = { viewModel.dismissTip(it) },
-                        )
-                    }
                     if (state.previewStateMode == PreviewStateMode.INSUFFICIENT_GOLD || state.previewStateMode == PreviewStateMode.DAY1_EMPTY) {
                         item(key = "shop_edge_banner", contentType = "banner") { ShopEdgeBanner(state = state) }
                     }

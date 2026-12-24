@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.habitat.companion.core.theme.DotMatrixPalettePreset
 import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTheme
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
@@ -49,83 +48,17 @@ import com.habitat.companion.feature.rpg.EngravingLod
 import com.habitat.companion.feature.rpg.StipplePointCloudCanvas
 import com.habitat.companion.ui.state.BossCatalog
 import com.habitat.companion.ui.state.BossPhase
+import com.habitat.companion.core.theme.DotMatrixPalettePreset
 import com.habitat.companion.ui.state.FocusArtworkId
 import com.habitat.companion.ui.state.PointCloudSlot
 
 /**
- * Artwork source for the shared `Home` / Live Preview [TimeBankHeroCard].
- * Completely decoupled from `Challenges & Bosses`: [ARCHIVAL_FOCUS] always renders
- * cleanly even when Boss mode is OFF.
- */
-enum class HomeCardArtSource(val label: String, val subtitle: String) {
-    ARCHIVAL_FOCUS("Archival Focus Art", "Calm engraving plates — works with Boss mode OFF"),
-    CURRENT_WEEK_BOSS("Current Week Boss", "Mirrors this week's rotating boss engraving"),
-    ;
-
-    companion object {
-        fun fromName(raw: String): HomeCardArtSource =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: ARCHIVAL_FOCUS
-    }
-}
-
-/** Resolved engraving target and fallback status for [TimeBankHeroCard]. */
-data class ResolvedHomeCardArt(
-    val effectiveSource: HomeCardArtSource,
-    val slotAssetKey: String,
-    val focusArtworkId: FocusArtworkId?,
-    val label: String,
-    val fellBackFromBoss: Boolean,
-)
-
-/**
- * Pure resolver guaranteeing `bumTimeShowArt` works 100% independently of Boss Mode.
- * If [requestedSource] is [HomeCardArtSource.CURRENT_WEEK_BOSS] while [challengesAndBossesEnabled]
- * is `false`, it gracefully falls back to the selected archival Focus engraving.
- */
-fun resolveHomeCardArtSlot(
-    requestedSource: String,
-    selectedFocusArtworkName: String,
-    challengesAndBossesEnabled: Boolean,
-    currentBossId: String?,
-): ResolvedHomeCardArt {
-    val focusPlates = FocusArtworkId.entries.filter { it != FocusArtworkId.FOLLOW_BOSS }
-    val selectedFocus = focusPlates.firstOrNull {
-        it.name.equals(selectedFocusArtworkName, ignoreCase = true) ||
-            it.id.equals(selectedFocusArtworkName, ignoreCase = true)
-    } ?: FocusArtworkId.ORBITAL_ASTROLABE
-
-    val source = HomeCardArtSource.fromName(requestedSource)
-    if (source == HomeCardArtSource.CURRENT_WEEK_BOSS && challengesAndBossesEnabled) {
-        val bossEntry = currentBossId?.let { BossCatalog.findById(it) }
-            ?: BossCatalog.entries.firstOrNull()
-        if (bossEntry != null) {
-            return ResolvedHomeCardArt(
-                effectiveSource = HomeCardArtSource.CURRENT_WEEK_BOSS,
-                slotAssetKey = bossEntry.id,
-                focusArtworkId = null,
-                label = bossEntry.standardTitle,
-                fellBackFromBoss = false,
-            )
-        }
-    }
-
-    return ResolvedHomeCardArt(
-        effectiveSource = HomeCardArtSource.ARCHIVAL_FOCUS,
-        slotAssetKey = selectedFocus.id,
-        focusArtworkId = selectedFocus,
-        label = selectedFocus.label,
-        fellBackFromBoss = source == HomeCardArtSource.CURRENT_WEEK_BOSS && !challengesAndBossesEnabled,
-    )
-}
-
-/**
  * Single-Source-of-Truth **Time Bank / Bum Time Hero Card** shared identically between
- * `Home` (`LockCommandScreen`) and `Settings → Appearance & Feel`'s pinned Live Preview so
+ * `Home` (`LockCommandScreen`) and `Settings → Customization`'s pinned Live Preview so
  * visual parity is mathematically guaranteed (zero preview drift possible).
  *
- * - `showArt = true` (`With Art`): renders a crisp polarity-aware engraving plate on the right
- *   half behind a smooth left-weighted legibility scrim so text stays sharp in both `PAPER` light
- *   and `Abyssal` dark — 100% independent of `Challenges & Bosses`.
+ * - `showArt = true` (`With Art`): blends a cached Phase 5B procedural engraving watermark harmoniously
+ *   behind bold typography with high contrast in both `PAPER` light and `Abyssal` dark.
  * - `showArt = false` (`Clean`): crisp Curbox-minimal hero with rolling tabular numerals and pool bar.
  */
 @Composable
@@ -139,7 +72,6 @@ fun TimeBankHeroCard(
     reduceMotion: Boolean,
     slotAssetKey: String = FocusArtworkId.ORBITAL_ASTROLABE.id,
     focusArtworkId: FocusArtworkId? = FocusArtworkId.ORBITAL_ASTROLABE,
-    artLabel: String? = null,
     onUseBumTime: (() -> Unit)? = null,
     onStartFocus: (() -> Unit)? = null,
     onOpenLedger: (() -> Unit)? = null,
@@ -155,7 +87,6 @@ fun TimeBankHeroCard(
     val totalPool = (bankedMinutes + piggyBankMinutes).coerceAtLeast(1)
     val todayFrac = (bankedMinutes.toFloat() / totalPool.toFloat()).coerceIn(0f, 1f)
     val statusText = if (isUnlocked) "UNLOCKED" else "LOCKED"
-    val bossEntry = BossCatalog.findById(slotAssetKey)
 
     Surface(
         shape = RoundedCornerShape(cornerDp),
@@ -170,12 +101,12 @@ fun TimeBankHeroCard(
             .testTag(if (compactPreview) "preview_time_bank_hero" else "home_time_bank_hero"),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Crisp polarity-aware engraving plate backdrop (left-scrim protects text contrast)
+            // Optional cached Phase 5B procedural engraving backdrop (zero occlusion, polarity-aware)
             if (showArt) {
                 val artSlot = PointCloudSlot(
                     assetKey = slotAssetKey,
-                    bossId = bossEntry?.bossId,
-                    focusArtworkId = if (bossEntry == null) {
+                    bossId = BossCatalog.findById(slotAssetKey)?.bossId,
+                    focusArtworkId = if (BossCatalog.findById(slotAssetKey) == null) {
                         focusArtworkId ?: FocusArtworkId.ORBITAL_ASTROLABE
                     } else {
                         null
@@ -184,7 +115,7 @@ fun TimeBankHeroCard(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .alpha(if (isDark) 0.62f else 0.50f),
+                        .alpha(if (isDark) 0.34f else 0.20f),
                 ) {
                     StipplePointCloudCanvas(
                         slot = artSlot,
@@ -204,9 +135,9 @@ fun TimeBankHeroCard(
                         .matchParentSize()
                         .background(
                             Brush.horizontalGradient(
-                                0f to scrimColor.copy(alpha = if (isDark) 0.86f else 0.84f),
-                                0.50f to scrimColor.copy(alpha = if (isDark) 0.52f else 0.50f),
-                                1f to scrimColor.copy(alpha = if (isDark) 0.10f else 0.08f),
+                                0f to scrimColor.copy(alpha = if (isDark) 0.90f else 0.94f),
+                                0.58f to scrimColor.copy(alpha = if (isDark) 0.58f else 0.68f),
+                                1f to scrimColor.copy(alpha = if (isDark) 0.24f else 0.34f),
                             ),
                         ),
                 )
@@ -317,13 +248,8 @@ fun TimeBankHeroCard(
                         trackColor = accent.copy(alpha = 0.16f),
                         strokeCap = StrokeCap.Round,
                     )
-                    val plateLabel = artLabel ?: bossEntry?.standardTitle ?: focusArtworkId?.shortLabel ?: "Archival"
                     Text(
-                        text = if (showArt) {
-                            "Today +${earnedTodayMinutes}m · $plateLabel"
-                        } else {
-                            "Today +${earnedTodayMinutes}m earned · Clean card"
-                        },
+                        text = "Today +${earnedTodayMinutes}m earned · ${if (showArt) "Engraving art" else "Clean card"}",
                         style = MaterialTheme.typography.labelSmall,
                         color = semantics.mutedCaption,
                         maxLines = 1,

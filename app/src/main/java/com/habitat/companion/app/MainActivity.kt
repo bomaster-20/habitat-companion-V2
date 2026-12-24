@@ -132,12 +132,9 @@ import com.habitat.companion.feature.settings.OnboardingPreviewOverlay
 import com.habitat.companion.feature.lockdown.QuickCommandPalette
 import com.habitat.companion.feature.lockdown.RewardBurstOverlay
 import com.habitat.companion.feature.lockdown.SessionReceiptDialog
-import com.habitat.companion.feature.settings.SettingsCategory
 import com.habitat.companion.feature.settings.SpotlightTourController
-import com.habitat.companion.feature.settings.WalkthroughStepDef
+import com.habitat.companion.feature.settings.WalkthroughStep
 import com.habitat.companion.feature.settings.WalkthroughTarget
-import com.habitat.companion.feature.settings.WalkthroughTourKind
-import com.habitat.companion.feature.settings.walkthroughTarget
 import com.habitat.companion.feature.tasks.AgendaScreen
 import com.habitat.companion.feature.rpg.AspectViewMode
 import com.habitat.companion.feature.rpg.BossCategoryTab
@@ -486,11 +483,6 @@ private fun HabitatAppShell(
         }
     }
     var settingsInnerTab by rememberSaveable { mutableStateOf(SettingsInnerTab.GENERAL) }
-    var activeTourKind by rememberSaveable { mutableStateOf(WalkthroughTourKind.QUICK_START) }
-    var requestedSettingsCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
-    var syncAppearancePrefsEnabled by remember {
-        mutableStateOf(appContainer.syncPrefsStore.getCategoryToggles().appearancePrefs)
-    }
     var bossCategoryTab by rememberSaveable { mutableStateOf(BossCategoryTab.ACTIVE) }
     var aspectViewMode by rememberSaveable { mutableStateOf(AspectViewMode.TREE) }
     var customHubSection by rememberSaveable { mutableStateOf(CustomizationHubSection.THEME) }
@@ -567,27 +559,101 @@ private fun HabitatAppShell(
         viewModel.setShowLedgerSheet(false)
     }
 
-    val navigateToWalkthroughStep: (WalkthroughStepDef) -> Unit = { step ->
+    val applyWalkthroughStep: (WalkthroughStep) -> Unit = { step ->
         closeWalkthroughTransientOverlays()
-        step.destinationSettingsCategory?.let { cat ->
-            requestedSettingsCategory = cat
-            settingsInnerTab = if (cat == SettingsCategory.APPEARANCE) {
-                SettingsInnerTab.CUSTOMIZATION
-            } else {
-                SettingsInnerTab.GENERAL
+        step.bossTab?.let { bossCategoryTab = it }
+        step.aspectMode?.let { aspectViewMode = it }
+        step.settingsTab?.let { settingsInnerTab = it }
+        step.customHubSection?.let { customHubSection = it }
+        when {
+            step.expandAtmosphericSection != null -> atmosphericExpanded = step.expandAtmosphericSection
+            savedAtmosphericExpanded != null -> atmosphericExpanded = savedAtmosphericExpanded ?: styleState.isAbyssal
+        }
+        when (step.routeTarget) {
+            WalkthroughTarget.FOCUS, WalkthroughTarget.READY -> jumpToTabInstant(HabitatTabId.FOCUS)
+            WalkthroughTarget.SHOP -> if (HabitatTabId.SHOP in activeTabs) jumpToTabInstant(HabitatTabId.SHOP)
+            WalkthroughTarget.PLUGINS -> if (HabitatTabId.PLUGINS in activeTabs) jumpToTabInstant(HabitatTabId.PLUGINS)
+            // Render hidden BOSS/TREE/LEDGER in-window below OnboardingPreviewOverlay — NEVER via ModalBottomSheet (Dialog window covers tour!)
+            WalkthroughTarget.BOSS -> {
+                if (HabitatTabId.BOSS in activeTabs) jumpToTabInstant(HabitatTabId.BOSS) else walkthroughPreviewTab = HabitatTabId.BOSS
+            }
+            WalkthroughTarget.TREE -> {
+                if (HabitatTabId.TREE in activeTabs) jumpToTabInstant(HabitatTabId.TREE) else walkthroughPreviewTab = HabitatTabId.TREE
+            }
+            WalkthroughTarget.LEDGER -> {
+                if (HabitatTabId.LEDGER in activeTabs) jumpToTabInstant(HabitatTabId.LEDGER) else walkthroughPreviewTab = HabitatTabId.LEDGER
+            }
+            WalkthroughTarget.SETTINGS -> {
+                settingsInnerTab = step.settingsTab ?: SettingsInnerTab.GENERAL
+                if (HabitatTabId.SETTINGS in activeTabs) jumpToTabInstant(HabitatTabId.SETTINGS)
+            }
+            WalkthroughTarget.CUSTOMIZATION -> {
+                settingsInnerTab = SettingsInnerTab.CUSTOMIZATION
+                if (HabitatTabId.SETTINGS in activeTabs) jumpToTabInstant(HabitatTabId.SETTINGS)
             }
         }
-        val dest = step.destinationTab
-        if (dest in activeTabs) {
-            jumpToTabInstant(dest)
-        }
-        shellScope.launch {
-            when (dest) {
-                HabitatTabId.FOCUS -> runCatching { homeListState.scrollToItem(0) }
-                HabitatTabId.SHOP -> runCatching { shopListState.scrollToItem(0) }
-                HabitatTabId.PLUGINS -> runCatching { pluginsListState.scrollToItem(0) }
-                HabitatTabId.SETTINGS -> runCatching { settingsListState.scrollToItem(0) }
+    }
+
+    val scrollToWalkthroughAnchor: suspend (WalkthroughTarget, String?) -> Unit = { route, anchor ->
+        when {
+            anchor == null || anchor == "TOP" -> when (route) {
+                WalkthroughTarget.FOCUS, WalkthroughTarget.READY -> homeListState.scrollToItem(0)
+                WalkthroughTarget.SHOP -> shopListState.scrollToItem(0)
+                WalkthroughTarget.PLUGINS -> pluginsListState.scrollToItem(0)
+                WalkthroughTarget.SETTINGS, WalkthroughTarget.CUSTOMIZATION -> settingsListState.scrollToItem(0)
                 else -> Unit
+            }
+            anchor == "home_boss_card" -> {
+                val hasEdgeBanner = state.previewStateMode == PreviewStateMode.DAY1_EMPTY ||
+                    state.connectionState != CurboxConnectionState.CONNECTED_V7 ||
+                    !state.shizukuGranted
+                val bossPromoted = when (state.homeSpotlightMode) {
+                    HomeSpotlightMode.BOSS_FIRST -> true
+                    HomeSpotlightMode.FOCUS_FIRST -> false
+                    HomeSpotlightMode.BALANCED -> {
+                        state.currentBossPhase == BossPhase.ENRAGED ||
+                            state.challengeModeActive ||
+                            state.highStakesEscrowArmed
+                    }
+                }
+                val baseIdx = if (bossPromoted) 1 else (if (state.showActiveSignals) 4 else 3)
+                val bossIdx = baseIdx + (if (hasEdgeBanner) 1 else 0)
+                runCatching { homeListState.scrollToItem(bossIdx) }
+                repeat(2) { withFrameNanos { } }
+                withTimeoutOrNull(450L) {
+                    runCatching { walkthroughRequesters[anchor]?.bringIntoView() }
+                }
+            }
+            route == WalkthroughTarget.SETTINGS -> {
+                val idx = when (anchor) {
+                    "settings_curbox_card" -> 1
+                    "settings_camera_row", "settings_calendar_card" -> 2
+                    "settings_backup_row" -> 3
+                    "settings_replay_walkthrough" -> 4
+                    "settings_diagnostics_row" -> 6
+                    else -> 0
+                }
+                runCatching { settingsListState.scrollToItem(idx) }
+                repeat(2) { withFrameNanos { } }
+                withTimeoutOrNull(450L) {
+                    runCatching { walkthroughRequesters[anchor]?.bringIntoView() }
+                }
+            }
+            route == WalkthroughTarget.CUSTOMIZATION -> {
+                val isTwoPanePreview = anchor == "settings_live_preview" && rootWindowSizeTier.value == WindowSizeTier.EXPANDED
+                if (!isTwoPanePreview) {
+                    val idx = if (anchor == "settings_live_preview") 0 else 1
+                    runCatching { settingsListState.scrollToItem(idx) }
+                    repeat(3) { withFrameNanos { } }
+                    withTimeoutOrNull(500L) {
+                        runCatching { walkthroughRequesters[anchor]?.bringIntoView() }
+                    }
+                }
+            }
+            else -> {
+                withTimeoutOrNull(450L) {
+                    runCatching { walkthroughRequesters[anchor]?.bringIntoView() }
+                }
             }
         }
     }
@@ -1000,23 +1066,6 @@ private fun HabitatAppShell(
                                         curboxExpectLocked = activeBumWindow == null,
                                         syncHealthOk = syncSnapshot.health == com.habitat.companion.core.sync.SyncHealthState.IDLE_SYNCED,
                                         ankiReady = ankiAccessState == com.habitat.companion.feature.anki.AnkiAccessState.CONNECTED,
-                                        syncAppearancePrefsEnabled = syncAppearancePrefsEnabled,
-                                        onToggleSyncAppearancePrefs = { enabled ->
-                                            syncAppearancePrefsEnabled = enabled
-                                            val cur = appContainer.syncPrefsStore.getCategoryToggles()
-                                            appContainer.syncPrefsStore.setCategoryToggles(cur.copy(appearancePrefs = enabled))
-                                        },
-                                        onLaunchTour = { kind ->
-                                            activeTourKind = kind
-                                            viewModel.setShowOnboardingPreview(true)
-                                        },
-                                        onApplyAppIcon = { variant ->
-                                            viewModel.setSelectedIconVariant(variant)
-                                            val res = appContainer.appearanceController.applyAppIcon(variant)
-                                            viewModel.emitSnackbar(res.message)
-                                        },
-                                        requestedCategory = requestedSettingsCategory,
-                                        onConsumeRequestedCategory = { requestedSettingsCategory = null },
                                         onSaveCurboxGroupMapping = { tier, gid ->
                                             val updated = syncGroupMap.withMapping(
                                                 tier,
@@ -1217,11 +1266,10 @@ private fun HabitatAppShell(
 
             if (state.showOnboardingPreview) {
                 OnboardingPreviewOverlay(
-                    tourKind = activeTourKind,
-                    bossesEnabled = styleState.challengesAndBossesEnabled,
-                    availableTabs = activeTabs.toSet(),
-                    reduceMotion = state.effectiveReduceMotion,
-                    onNavigateToStep = navigateToWalkthroughStep,
+                    state = state,
+                    viewModel = viewModel,
+                    onApplyStep = applyWalkthroughStep,
+                    onScrollToAnchor = scrollToWalkthroughAnchor,
                     onFinish = {
                         OnboardingPrefs.markCompleted(context)
                         closeWalkthroughTransientOverlays()

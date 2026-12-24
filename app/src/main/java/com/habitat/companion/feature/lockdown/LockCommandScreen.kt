@@ -69,11 +69,6 @@ import com.habitat.companion.ui.state.HabitatUiState
 import com.habitat.companion.ui.state.HabitatViewModel
 import com.habitat.companion.feature.tasks.UnifiedTaskStatus
 import com.habitat.companion.core.theme.HabitatTheme
-import com.habitat.companion.feature.settings.ContextTipBanner
-import com.habitat.companion.feature.settings.SettingHintCatalog
-import com.habitat.companion.feature.settings.SettingInfoButton
-import com.habitat.companion.feature.settings.WalkthroughTarget
-import com.habitat.companion.feature.settings.walkthroughTarget
 import kotlinx.coroutines.delay
 
 /**
@@ -139,32 +134,6 @@ fun LockCommandScreen(
 
         val heroCard: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ContextTipBanner(
-                    tipId = SettingHintCatalog.TIP_HOME,
-                    showHintsAndTips = state.showHintsAndTips,
-                    dismissedTips = state.dismissedTips,
-                    onDismiss = { viewModel.dismissTip(it) },
-                )
-                val resolvedArt = remember(
-                    state.bumTimeArtSource,
-                    state.bumTimeFocusArtworkId,
-                    challengesAndBossesEnabled,
-                    state.weeklyBoss.catalogId,
-                ) {
-                    resolveHomeCardArtSlot(
-                        requestedSource = state.bumTimeArtSource,
-                        selectedFocusArtworkName = state.bumTimeFocusArtworkId,
-                        challengesAndBossesEnabled = challengesAndBossesEnabled,
-                        currentBossId = state.weeklyBoss.catalogId,
-                    )
-                }
-                val isDarkHero = androidx.compose.foundation.isSystemInDarkTheme().let { sys ->
-                    when (state.polarity) {
-                        com.habitat.companion.core.theme.ThemePolarity.DARK -> true
-                        com.habitat.companion.core.theme.ThemePolarity.LIGHT -> false
-                        com.habitat.companion.core.theme.ThemePolarity.AUTO -> sys
-                    }
-                }
                 if (activeBumWindow == null && state.activeFocus == null) {
                     TimeBankHeroCard(
                         bankedMinutes = bankedMinutes,
@@ -172,15 +141,17 @@ fun LockCommandScreen(
                         earnedTodayMinutes = timeBankSummary?.earnedTodayMinutes ?: 0,
                         isUnlocked = false,
                         showArt = state.bumTimeShowArt,
-                        isDark = isDarkHero,
+                        isDark = androidx.compose.foundation.isSystemInDarkTheme().let { sys ->
+                            when (state.polarity) {
+                                com.habitat.companion.core.theme.ThemePolarity.DARK -> true
+                                com.habitat.companion.core.theme.ThemePolarity.LIGHT -> false
+                                com.habitat.companion.core.theme.ThemePolarity.AUTO -> sys
+                            }
+                        },
                         reduceMotion = state.effectiveReduceMotion,
-                        slotAssetKey = resolvedArt.slotAssetKey,
-                        focusArtworkId = resolvedArt.focusArtworkId,
-                        artLabel = resolvedArt.label,
                         onUseBumTime = { viewModel.spendBumTime(rules.quickDurations.firstOrNull() ?: 10) },
                         onStartFocus = { viewModel.startFocus() },
                         onOpenLedger = onOpenTimeBank,
-                        modifier = Modifier.walkthroughTarget(WalkthroughTarget.HOME_HERO, cornerRadius = 22.dp),
                     )
                 }
                 HeroLockBumCard(
@@ -460,9 +431,7 @@ private fun HeroLockBumCard(
                     )
 
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .walkthroughTarget(WalkthroughTarget.HOME_QUICK_ACTIONS, cornerRadius = 14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Button(
@@ -593,8 +562,64 @@ private fun HeroLockBumCard(
                     }
                 }
 
-                // STATE A — LOCKED (compact Quick Controls card; balance & art live in TimeBankHeroCard above)
+                // STATE A — LOCKED
                 else -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Lock, contentDescription = "Locked", tint = MaterialTheme.colorScheme.primary)
+                        }
+                        Column {
+                            Text(
+                                text = "Distractions Locked",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            )
+                            Text(
+                                text = "Study & verify to earn Bum Time",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = semantics.mutedCaption,
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        Column {
+                            Text(
+                                text = "BANKED BUM TIME",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = semantics.mutedCaption,
+                            )
+                            Text(
+                                text = "${bankedMinutes}m",
+                                style = MaterialTheme.typography.displayMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        TextButton(
+                            onClick = onOpenTimeBank,
+                            modifier = Modifier.height(48.dp),
+                        ) {
+                            Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Exchange")
+                        }
+                    }
+
                     if (timeBankSummary != null) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -602,7 +627,6 @@ private fun HeroLockBumCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(onClick = onOpenTimeBank)
-                                .walkthroughTarget(WalkthroughTarget.HOME_PIGGY_BANK, cornerRadius = 12.dp)
                                 .testTag("hero_time_bank_summary"),
                         ) {
                             Row(

@@ -383,8 +383,6 @@ data class SyncedAppearanceState(
     val challengesAndBossesEnabled: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val bumTimeShowArt: Boolean = true,
-    val bumTimeArtSource: String = "ARCHIVAL_FOCUS",
-    val bumTimeFocusArtworkId: String = "ORBITAL_ASTROLABE",
     val showBossCardOnHome: Boolean = false,
     val motionCalibration: String = "EXPRESSIVE",
     val bounceIntensity: Float = 0.72f,

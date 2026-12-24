@@ -466,8 +466,6 @@ data class HabitatUiState(
     val lastCreakPulse: CreakPulseEvent? = null,
     // Phase 6 expressive physics & truth-locked Home/Preview toggles
     val bumTimeShowArt: Boolean = true,
-    val bumTimeArtSource: String = "ARCHIVAL_FOCUS",
-    val bumTimeFocusArtworkId: String = FocusArtworkId.ORBITAL_ASTROLABE.name,
     val showBossCardOnHome: Boolean = false,
     val motionCalibration: String = "EXPRESSIVE",
     val bounceIntensity: Float = 0.72f,
@@ -476,9 +474,6 @@ data class HabitatUiState(
     val cornerRoundness: Float = 0.65f,
     val themeUndoStack: List<com.habitat.companion.core.theme.ThemeUndoSnapshot> = emptyList(),
     val themeLockPolarity: Boolean = false,
-    // Phase 7 local hints & context tips preferences
-    val showHintsAndTips: Boolean = true,
-    val dismissedTips: Set<String> = emptySet(),
 
     // Rites, Branch Resonance, Bestiary & Calendar (PREVIEW_ONLY mock snapshot)
     val activeRiteId: RiteId? = null,

@@ -179,13 +179,6 @@ fun QuestsHubScreen(
                     )
                 }
             }
-            com.habitat.companion.feature.settings.ContextTipBanner(
-                tipId = com.habitat.companion.feature.settings.SettingHintCatalog.TIP_TASKS,
-                showHintsAndTips = state.showHintsAndTips,
-                dismissedTips = state.dismissedTips,
-                onDismiss = { viewModel.dismissTip(it) },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

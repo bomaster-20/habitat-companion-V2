@@ -1,44 +1,44 @@
 package com.habitat.companion.ui.state
 
 import android.net.Uri
-import com.habitat.companion.core.camera.CameraProofSessionController
-import com.habitat.companion.core.camera.ProofFinalizeResult
-import com.habitat.companion.curbox.HabitatDiag
-import com.habitat.companion.data.AgendaRepository
-import com.habitat.companion.data.AppearanceStore
-import com.habitat.companion.data.GeminiProofVerifier
-import com.habitat.companion.data.GoogleTasksClient
-import com.habitat.companion.data.HabitatTasksDatabase
-import com.habitat.companion.data.applyTo
-import com.habitat.companion.data.toPersistedAppearance
-import com.habitat.companion.ui.state.controllers.AgendaController
-import com.habitat.companion.ui.state.controllers.AppearanceOnboardingController
-import com.habitat.companion.ui.state.controllers.ProgressionEconomyController
-import com.habitat.companion.ui.state.controllers.ProofVerificationController
-import com.habitat.companion.ui.state.controllers.SystemApiController
-import com.habitat.companion.ui.theme.AccentIntensity
-import com.habitat.companion.ui.theme.AppThemeRandomizer
-import com.habitat.companion.ui.theme.BossThemeProfiles
-import com.habitat.companion.ui.theme.CardOpacityPreset
-import com.habitat.companion.ui.theme.CustomHexPalette
-import com.habitat.companion.ui.theme.DensityPreset
-import com.habitat.companion.ui.theme.DockStyle
-import com.habitat.companion.ui.theme.DotMatrixIntensity
-import com.habitat.companion.ui.theme.DotMatrixPalettePreset
-import com.habitat.companion.ui.theme.DotMatrixPattern
-import com.habitat.companion.ui.theme.DotMatrixRipplePattern
-import com.habitat.companion.ui.theme.FocusLauncherMode
-import com.habitat.companion.ui.theme.FocusPhase
-import com.habitat.companion.ui.theme.HapticsLevel
-import com.habitat.companion.ui.theme.HeroTopStat
-import com.habitat.companion.ui.theme.MotionPreset
-import com.habitat.companion.ui.theme.PreviewViewport
-import com.habitat.companion.ui.theme.RandomizerLocks
-import com.habitat.companion.ui.theme.ShapeProfile
-import com.habitat.companion.ui.theme.SurfaceStyle
-import com.habitat.companion.ui.theme.ThemePolarity
-import com.habitat.companion.ui.theme.ThemePreset
-import com.habitat.companion.ui.theme.ThemeRollSnapshot
+import com.habitat.companion.feature.proofs.camera.CameraProofSessionController
+import com.habitat.companion.feature.proofs.camera.ProofFinalizeResult
+import com.habitat.companion.core.diag.HabitatDiag
+import com.habitat.companion.feature.tasks.AgendaRepository
+import com.habitat.companion.core.database.AppearanceStore
+import com.habitat.companion.feature.proofs.GeminiProofVerifier
+import com.habitat.companion.feature.tasks.GoogleTasksClient
+import com.habitat.companion.core.database.HabitatTasksDatabase
+import com.habitat.companion.core.database.applyTo
+import com.habitat.companion.core.database.toPersistedAppearance
+import com.habitat.companion.feature.tasks.AgendaController
+import com.habitat.companion.feature.settings.AppearanceOnboardingController
+import com.habitat.companion.feature.rpg.ProgressionEconomyController
+import com.habitat.companion.feature.proofs.ProofVerificationController
+import com.habitat.companion.feature.settings.SystemApiController
+import com.habitat.companion.core.theme.AccentIntensity
+import com.habitat.companion.core.theme.AppThemeRandomizer
+import com.habitat.companion.core.theme.BossThemeProfiles
+import com.habitat.companion.core.theme.CardOpacityPreset
+import com.habitat.companion.core.theme.CustomHexPalette
+import com.habitat.companion.core.theme.DensityPreset
+import com.habitat.companion.core.theme.DockStyle
+import com.habitat.companion.core.theme.DotMatrixIntensity
+import com.habitat.companion.core.theme.DotMatrixPalettePreset
+import com.habitat.companion.core.theme.DotMatrixPattern
+import com.habitat.companion.core.theme.DotMatrixRipplePattern
+import com.habitat.companion.core.theme.FocusLauncherMode
+import com.habitat.companion.core.theme.FocusPhase
+import com.habitat.companion.core.theme.HapticsLevel
+import com.habitat.companion.core.theme.HeroTopStat
+import com.habitat.companion.core.theme.MotionPreset
+import com.habitat.companion.core.theme.PreviewViewport
+import com.habitat.companion.core.theme.RandomizerLocks
+import com.habitat.companion.core.theme.ShapeProfile
+import com.habitat.companion.core.theme.SurfaceStyle
+import com.habitat.companion.core.theme.ThemePolarity
+import com.habitat.companion.core.theme.ThemePreset
+import com.habitat.companion.core.theme.ThemeRollSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,6 +58,34 @@ import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import com.habitat.companion.feature.tasks.calendar.evaluateCalendarAccessState
+import com.habitat.companion.feature.proofs.ProofGalleryItem
+import com.habitat.companion.feature.rpg.BossGenerator
+import com.habitat.companion.feature.rpg.RiteCatalog
+import com.habitat.companion.feature.rpg.RiteId
+import com.habitat.companion.feature.settings.AndroidAppIconSwitcher
+import com.habitat.companion.feature.settings.AppIconSwitcher
+import com.habitat.companion.feature.settings.IconApplyResult
+import com.habitat.companion.feature.tasks.AgendaFilterMode
+import com.habitat.companion.feature.tasks.AgendaViewMode
+import com.habitat.companion.feature.tasks.AndroidCalendarRepository
+import com.habitat.companion.feature.tasks.CalendarChannel
+import com.habitat.companion.feature.tasks.CalendarEventItem
+import com.habitat.companion.feature.tasks.CalendarLinkStatus
+import com.habitat.companion.feature.tasks.CalendarRepository
+import com.habitat.companion.feature.tasks.CalendarRole
+import com.habitat.companion.feature.tasks.CalendarSnapshot
+import com.habitat.companion.feature.tasks.CalendarWeekLoad
+import com.habitat.companion.feature.tasks.GoogleTasksConnectionStatus
+import com.habitat.companion.feature.tasks.GoogleTasksSyncState
+import com.habitat.companion.feature.tasks.NoOpCalendarRepository
+import com.habitat.companion.feature.tasks.PersistedCalendarPrefs
+import com.habitat.companion.feature.tasks.ProofTargetOption
+import com.habitat.companion.feature.tasks.ProofVerificationState
+import com.habitat.companion.feature.tasks.TaskFocusPreset
+import com.habitat.companion.feature.tasks.TaskItemSource
+import com.habitat.companion.feature.tasks.UnifiedTaskItem
+import com.habitat.companion.feature.tasks.UnifiedTaskStatus
 
 /** Transient UI feedback emitted after manual `.jsonl` export/import or sync transport operations. */
 data class SyncFileFeedback(
@@ -84,8 +112,8 @@ class HabitatViewModel(
     private val googleTasksClient: GoogleTasksClient? = null,
     private val agendaRepository: AgendaRepository? = null,
     private val geminiProofVerifier: GeminiProofVerifier? = null,
-    val ankiRepository: com.habitat.companion.core.anki.AnkiRepository? = null,
-    val timeBankStore: com.habitat.companion.core.lockdown.TimeBankStore? = null,
+    val ankiRepository: com.habitat.companion.feature.anki.AnkiRepository? = null,
+    val timeBankStore: com.habitat.companion.feature.lockdown.TimeBankStore? = null,
 ) {
     private val _uiState = MutableStateFlow(HabitatUiState())
     val uiState: StateFlow<HabitatUiState> = _uiState.asStateFlow()
@@ -141,7 +169,7 @@ class HabitatViewModel(
         googleTasksClient = googleTasksClient,
         agendaRepository = agendaRepository,
         calendarWriterProvider = {
-            (calendarRepository as? com.habitat.companion.core.calendar.SafeCalendarRepository)?.writer
+            (calendarRepository as? com.habitat.companion.feature.tasks.calendar.SafeCalendarRepository)?.writer
         },
         localDeviceIdProvider = { localDeviceIdProvider() },
     )
@@ -168,7 +196,9 @@ class HabitatViewModel(
 
     private var timerJob: Job? = null
     private var cooldownJob: Job? = null
+    private var dayPassCheckJob: Job? = null
     private val retryAllMutex = Mutex()
+    private val passPurchaseMutex = Mutex()
     private var normalSnapshot: HabitatUiState? = null
     private var nextEventIndex = 7
     private var nextLamport = 7L
@@ -190,6 +220,11 @@ class HabitatViewModel(
     fun applyAppIcon(variant: BrandIconVariant, applyOnBackground: Boolean = false): IconApplyResult {
         _uiState.update { it.copy(selectedIconVariant = variant) }
         return appearanceController.applyAppIcon(variant, applyOnBackground)
+    }
+
+    /** Applies a remote LWW appearance update received via Cross-Device Sync to live UI state. */
+    fun applyRemotePersistedAppearance(persisted: com.habitat.companion.core.database.PersistedAppearanceState) {
+        _uiState.update { current -> persisted.applyTo(current) }
     }
 
     /** Push real SQLite ledger stats & active passes into UI snapshot. */
@@ -267,13 +302,13 @@ class HabitatViewModel(
         }
     }
 
-    fun syncCalendarAccessState(accessState: com.habitat.companion.core.calendar.CalendarAccessState) {
+    fun syncCalendarAccessState(accessState: com.habitat.companion.feature.tasks.calendar.CalendarAccessState) {
         val writeGranted = agendaController.hasCalendarWritePermission()
         _uiState.update { current ->
             current.copy(
                 calendarAccessState = accessState,
                 calendarWriteAccessState = if (writeGranted) {
-                    com.habitat.companion.core.calendar.CalendarAccessState.GRANTED
+                    com.habitat.companion.feature.tasks.calendar.CalendarAccessState.GRANTED
                 } else {
                     current.calendarWriteAccessState
                 },
@@ -828,24 +863,32 @@ class HabitatViewModel(
             _uiState.update { it.copy(focusPillConfig = it.focusPillConfig.copy(face = face)) }
             return
         }
-        if (current.gold < face.costGold) {
+        if (face.costGold <= 0 || current.gold < face.costGold) {
             emitSnackbar("Need ${face.costGold}${unit(current)} for ${face.label}")
             return
         }
-        _uiState.update { state ->
-            val evt = newEvent(
-                type = "COSMETIC_FACE", title = "Unlocked ${face.label} Face",
-                origin = LedgerOrigin.USER, eventType = LedgerEventType.SHOP,
-                deltas = LedgerDeltas(gold = -face.costGold),
-            )
-            state.copy(
-                gold = state.gold - face.costGold,
-                unlockedFaces = state.unlockedFaces + face,
-                focusPillConfig = state.focusPillConfig.copy(face = face),
-                ledger = listOf(evt) + state.ledger,
-            )
+        if (!passPurchaseMutex.tryLock()) return
+        try {
+            var unlocked = false
+            _uiState.update { state ->
+                if (face in state.unlockedFaces || state.gold < face.costGold) return@update state
+                unlocked = true
+                val evt = newEvent(
+                    type = "COSMETIC_FACE", title = "Unlocked ${face.label} Face",
+                    origin = LedgerOrigin.USER, eventType = LedgerEventType.SHOP,
+                    deltas = LedgerDeltas(gold = -face.costGold),
+                )
+                state.copy(
+                    gold = state.gold - face.costGold,
+                    unlockedFaces = state.unlockedFaces + face,
+                    focusPillConfig = state.focusPillConfig.copy(face = face),
+                    ledger = listOf(evt) + state.ledger,
+                )
+            }
+            if (unlocked) emitSnackbar("Unlocked & equipped ${face.label}")
+        } finally {
+            passPurchaseMutex.unlock()
         }
-        emitSnackbar("Unlocked & equipped ${face.label}")
     }
 
     fun unlockOrEquipDotShape(shape: DotShape) {
@@ -854,24 +897,32 @@ class HabitatViewModel(
             _uiState.update { it.copy(focusPillConfig = it.focusPillConfig.copy(dotShape = shape)) }
             return
         }
-        if (current.gold < shape.costGold) {
+        if (shape.costGold <= 0 || current.gold < shape.costGold) {
             emitSnackbar("Need ${shape.costGold}${unit(current)} for ${shape.label} Dots")
             return
         }
-        _uiState.update { state ->
-            val evt = newEvent(
-                type = "COSMETIC_SHAPE", title = "Unlocked ${shape.label} Shape",
-                origin = LedgerOrigin.USER, eventType = LedgerEventType.SHOP,
-                deltas = LedgerDeltas(gold = -shape.costGold),
-            )
-            state.copy(
-                gold = state.gold - shape.costGold,
-                unlockedDotShapes = state.unlockedDotShapes + shape,
-                focusPillConfig = state.focusPillConfig.copy(dotShape = shape),
-                ledger = listOf(evt) + state.ledger,
-            )
+        if (!passPurchaseMutex.tryLock()) return
+        try {
+            var unlocked = false
+            _uiState.update { state ->
+                if (shape in state.unlockedDotShapes || state.gold < shape.costGold) return@update state
+                unlocked = true
+                val evt = newEvent(
+                    type = "COSMETIC_SHAPE", title = "Unlocked ${shape.label} Shape",
+                    origin = LedgerOrigin.USER, eventType = LedgerEventType.SHOP,
+                    deltas = LedgerDeltas(gold = -shape.costGold),
+                )
+                state.copy(
+                    gold = state.gold - shape.costGold,
+                    unlockedDotShapes = state.unlockedDotShapes + shape,
+                    focusPillConfig = state.focusPillConfig.copy(dotShape = shape),
+                    ledger = listOf(evt) + state.ledger,
+                )
+            }
+            if (unlocked) emitSnackbar("Unlocked & equipped ${shape.label} dots")
+        } finally {
+            passPurchaseMutex.unlock()
         }
-        emitSnackbar("Unlocked & equipped ${shape.label} dots")
     }
 
     fun unlockOrEquipPalette(palette: DotMatrixPalettePreset) {
@@ -886,25 +937,33 @@ class HabitatViewModel(
             emitSnackbar("Equipped ${palette.label}")
             return
         }
-        if (current.gold < palette.costGold) {
+        if (palette.costGold <= 0 || current.gold < palette.costGold) {
             emitSnackbar("Need ${palette.costGold}${unit(current)} for ${palette.label}")
             return
         }
-        _uiState.update { state ->
-            val evt = newEvent(
-                type = "COSMETIC_PALETTE", title = "Unlocked ${palette.label}",
-                origin = LedgerOrigin.USER, eventType = LedgerEventType.SHOP,
-                deltas = LedgerDeltas(gold = -palette.costGold),
-            )
-            state.copy(
-                gold = state.gold - palette.costGold,
-                unlockedPalettes = state.unlockedPalettes + palette,
-                equippedPalette = palette,
-                focusPillConfig = state.focusPillConfig.copy(palette = palette),
-                ledger = listOf(evt) + state.ledger,
-            )
+        if (!passPurchaseMutex.tryLock()) return
+        try {
+            var unlocked = false
+            _uiState.update { state ->
+                if (palette in state.unlockedPalettes || state.gold < palette.costGold) return@update state
+                unlocked = true
+                val evt = newEvent(
+                    type = "COSMETIC_PALETTE", title = "Unlocked ${palette.label}",
+                    origin = LedgerOrigin.USER, eventType = LedgerEventType.SHOP,
+                    deltas = LedgerDeltas(gold = -palette.costGold),
+                )
+                state.copy(
+                    gold = state.gold - palette.costGold,
+                    unlockedPalettes = state.unlockedPalettes + palette,
+                    equippedPalette = palette,
+                    focusPillConfig = state.focusPillConfig.copy(palette = palette),
+                    ledger = listOf(evt) + state.ledger,
+                )
+            }
+            if (unlocked) emitSnackbar("Unlocked & equipped ${palette.label}")
+        } finally {
+            passPurchaseMutex.unlock()
         }
-        emitSnackbar("Unlocked & equipped ${palette.label}")
     }
 
     fun unlockOrEquipRipple(pattern: DotMatrixRipplePattern) {
@@ -914,24 +973,32 @@ class HabitatViewModel(
             emitSnackbar("Equipped ${pattern.label}")
             return
         }
-        if (current.gold < pattern.costGold) {
+        if (pattern.costGold <= 0 || current.gold < pattern.costGold) {
             emitSnackbar("Need ${pattern.costGold}${unit(current)} for ${pattern.label}")
             return
         }
-        _uiState.update { state ->
-            val evt = newEvent(
-                type = "COSMETIC_RIPPLE", title = "Unlocked ${pattern.label}",
-                origin = LedgerOrigin.USER, eventType = LedgerEventType.SHOP,
-                deltas = LedgerDeltas(gold = -pattern.costGold),
-            )
-            state.copy(
-                gold = state.gold - pattern.costGold,
-                unlockedRipples = state.unlockedRipples + pattern,
-                equippedRipple = pattern,
-                ledger = listOf(evt) + state.ledger,
-            )
+        if (!passPurchaseMutex.tryLock()) return
+        try {
+            var unlocked = false
+            _uiState.update { state ->
+                if (pattern in state.unlockedRipples || state.gold < pattern.costGold) return@update state
+                unlocked = true
+                val evt = newEvent(
+                    type = "COSMETIC_RIPPLE", title = "Unlocked ${pattern.label}",
+                    origin = LedgerOrigin.USER, eventType = LedgerEventType.SHOP,
+                    deltas = LedgerDeltas(gold = -pattern.costGold),
+                )
+                state.copy(
+                    gold = state.gold - pattern.costGold,
+                    unlockedRipples = state.unlockedRipples + pattern,
+                    equippedRipple = pattern,
+                    ledger = listOf(evt) + state.ledger,
+                )
+            }
+            if (unlocked) emitSnackbar("Unlocked & equipped ${pattern.label}")
+        } finally {
+            passPurchaseMutex.unlock()
         }
-        emitSnackbar("Unlocked & equipped ${pattern.label}")
     }
 
     // --- Distraction Parking Lot ---
@@ -1089,14 +1156,59 @@ class HabitatViewModel(
     fun openPassConfirm(type: PassType) {
         val state = _uiState.value
         val cost = state.effectiveCostFor(type)
-        if (state.gold < cost) {
+        if (cost <= 0 || state.gold < cost) {
             emitSnackbar("Need ${cost}${unit(state)} for ${type.label} (you have ${state.gold}${unit(state)})")
             return
         }
         _uiState.update { it.copy(pendingPassSheet = type) }
+        if (type == PassType.DAY) {
+            refreshDayPassCrossCheck()
+        }
     }
 
-    fun dismissPassConfirm() { _uiState.update { it.copy(pendingPassSheet = null) } }
+    fun refreshDayPassCrossCheck() {
+        dayPassCheckJob?.cancel()
+        val nowMs = System.currentTimeMillis()
+        val current = _uiState.value
+        val calGate = com.habitat.companion.feature.lockdown.VacationPassCrossCheckEngine.evaluateCalendarGate(
+            calendarSnapshot = current.calendarSnapshot,
+            nowMs = nowMs,
+        )
+        val taskGate = com.habitat.companion.feature.lockdown.VacationPassCrossCheckEngine.evaluateTasksGate(
+            tasks = current.unifiedTasksSnapshot.items,
+            nowMs = nowMs,
+        )
+        _uiState.update {
+            it.copy(
+                dayPassCrossCheck = com.habitat.companion.feature.lockdown.VacationPassCheckResult(
+                    checkedAtMs = nowMs,
+                    isChecking = true,
+                    allowed = false,
+                    calendarGate = calGate,
+                    tasksGate = taskGate,
+                    geminiGate = com.habitat.companion.feature.lockdown.CrossCheckGateResult(
+                        name = "Gemini Risk",
+                        status = com.habitat.companion.feature.lockdown.CrossCheckGateStatus.CHECKING,
+                        detail = "Running live Gemini schedule risk check…",
+                    ),
+                    headline = "Checking Calendar, Tasks & Gemini risk…",
+                ),
+            )
+        }
+        dayPassCheckJob = viewModelScope.launch {
+            val result = com.habitat.companion.feature.lockdown.VacationPassCrossCheckEngine.verify(
+                state = _uiState.value,
+                verifier = geminiProofVerifier,
+                nowMs = System.currentTimeMillis(),
+            )
+            _uiState.update { it.copy(dayPassCrossCheck = result) }
+        }
+    }
+
+    fun dismissPassConfirm() {
+        dayPassCheckJob?.cancel()
+        _uiState.update { it.copy(pendingPassSheet = null) }
+    }
     fun clearSnackbar() { _uiState.update { it.copy(snackbar = null) } }
 
     fun emitSnackbar(text: String, actionLabel: String? = null, isUndoCancelFocus: Boolean = false) {
@@ -1498,22 +1610,21 @@ class HabitatViewModel(
             deltas = LedgerDeltas(minutes = minutes, gold = totalGoldEarned, xp = earnedXp, debtMinutes = -debtCleared, stakeGold = session.stake),
         )
         timeBankStore?.let { store ->
-            val earnedBum = com.habitat.companion.core.lockdown.TimeBankEngine.computeFocusEarnMinutes(
+            val earnedBum = com.habitat.companion.feature.lockdown.TimeBankEngine.computeFocusEarnMinutes(
                 focusDurationMinutes = minutes,
                 rules = store.rules.value,
             )
             if (earnedBum > 0) {
-                store.recordEvent(
-                    com.habitat.companion.core.lockdown.TimeBankEntry(
-                        eventId = "focus_${evt.id}",
-                        kind = com.habitat.companion.core.lockdown.TimeBankEventKind.FOCUS_EARNED,
-                        deltaMinutes = earnedBum,
-                        goldDelta = totalGoldEarned,
-                        xpDelta = earnedXp,
-                        label = "${minutes}m Focus complete",
-                        sourceRef = evt.id,
-                        timestampMs = System.currentTimeMillis(),
-                    ),
+                store.recordCappedEarnEvent(
+                    eventId = "focus_${evt.id}",
+                    kind = com.habitat.companion.feature.lockdown.TimeBankEventKind.FOCUS_EARNED,
+                    category = com.habitat.companion.feature.lockdown.EarnCategory.FOCUS,
+                    requestedMinutes = earnedBum,
+                    goldDelta = totalGoldEarned,
+                    xpDelta = earnedXp,
+                    label = "${minutes}m Focus complete",
+                    sourceRef = evt.id,
+                    timestampMs = System.currentTimeMillis(),
                 )
             }
         }
@@ -1767,9 +1878,9 @@ class HabitatViewModel(
             if (bonusMin > 0) {
                 val entry = BossCatalog.byIndex(current.bossSlotIndex)
                 store.recordEvent(
-                    com.habitat.companion.core.lockdown.TimeBankEntry(
+                    com.habitat.companion.feature.lockdown.TimeBankEntry(
                         eventId = "boss_${entry.id}_${System.currentTimeMillis() / 86_400_000L}",
-                        kind = com.habitat.companion.core.lockdown.TimeBankEventKind.BOSS_DEFEATED,
+                        kind = com.habitat.companion.feature.lockdown.TimeBankEventKind.BOSS_DEFEATED,
                         deltaMinutes = bonusMin,
                         goldDelta = boss.bonusChestGold,
                         xpDelta = (boss.maxHp * 0.22f).roundToInt().coerceAtLeast(100),
@@ -1790,23 +1901,33 @@ class HabitatViewModel(
 
     // --- Bum Time & AnkiDroid Lockdown Actions ---
 
-    fun spendBumTime(minutes: Int): Boolean {
+    fun spendBumTime(minutes: Int, usePiggyBank: Boolean = false): Boolean {
         val store = timeBankStore ?: return false
         val origin = localDeviceIdProvider().ifBlank { "local" }
-        val window = store.spendAndStartBumWindow(minutes = minutes, originDeviceId = origin)
+        val window = store.spendAndStartBumWindow(
+            minutes = minutes,
+            originDeviceId = origin,
+            usePiggyBank = usePiggyBank,
+        )
         if (window == null) {
-            emitSnackbar("Not enough Bum Time banked (need ${minutes}m).")
+            val msg = if (usePiggyBank) {
+                "Weekend Piggy Bank requires an active weekend day and >= ${minutes}m saved."
+            } else {
+                "Not enough Today Bum Time banked (need ${minutes}m)."
+            }
+            emitSnackbar(msg)
             return false
         }
+        val sourceName = if (usePiggyBank) "Weekend Piggy Bank" else "Bum Time"
         val evt = newEvent(
             type = "BUM_TIME_START",
-            title = "Unlocked ${minutes}m Bum Time",
+            title = "Unlocked ${minutes}m $sourceName",
             origin = LedgerOrigin.USER,
             eventType = LedgerEventType.SHOP,
             deltas = LedgerDeltas(minutes = -minutes),
         )
         _uiState.update { state -> state.copy(ledger = listOf(evt) + state.ledger) }
-        emitSnackbar("Unlocked ${minutes}m Bum Time. Auto re-locks when timer hits 0:00.")
+        emitSnackbar("Unlocked ${minutes}m $sourceName. Auto re-locks when timer hits 0:00.")
         return true
     }
 
@@ -1822,10 +1943,49 @@ class HabitatViewModel(
         return refunded
     }
 
+    /** Triggers the cooldown-gated 5m Emergency Override with immutable audit entry & penalty. */
+    fun triggerEmergencyOverride(): Boolean {
+        val store = timeBankStore ?: return false
+        val now = System.currentTimeMillis()
+        val rules = store.rules.value
+        val cooldownMs = com.habitat.companion.feature.lockdown.TimeBankEngine
+            .computeEmergencyOverrideCooldownRemainingMs(store.lastEmergencyOverrideAtMs.value, now, rules)
+        if (cooldownMs > 0L) {
+            val minsLeft = ((cooldownMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+            emitSnackbar("Emergency Override cooling down (${minsLeft}m left).")
+            return false
+        }
+        val origin = localDeviceIdProvider().ifBlank { "local" }
+        val window = store.startEmergencyOverride(nowMs = now, originDeviceId = origin) ?: return false
+        val goldPenalty = rules.emergencyOverridePenaltyGold.coerceAtLeast(0)
+        val evt = newEvent(
+            type = "EMERGENCY_OVERRIDE",
+            title = "Emergency Override (${window.grantedMinutes}m)",
+            origin = LedgerOrigin.USER,
+            eventType = LedgerEventType.SHOP,
+            note = "Penalty: -${rules.emergencyOverridePenaltyMinutes}m" +
+                if (goldPenalty > 0) ", -${goldPenalty}${unit()}" else "",
+            deltas = LedgerDeltas(gold = -goldPenalty, minutes = -rules.emergencyOverridePenaltyMinutes),
+        )
+        _uiState.update { state ->
+            state.copy(
+                gold = (state.gold - goldPenalty).coerceAtLeast(0),
+                ledger = listOf(evt) + state.ledger,
+            )
+        }
+        emitSnackbar("Emergency Override active (${window.grantedMinutes}m). Auto re-locks at 0:00.")
+        return true
+    }
+
+    /** Updates an item inside the persistent Curbox Essentials Allowlist checklist. */
+    fun toggleEssentialAllowlistItem(itemId: String, enabled: Boolean) {
+        timeBankStore?.toggleEssentialItem(itemId, enabled)
+    }
+
     fun exchangeGoldForBumTime(minutes: Int): Boolean {
         val store = timeBankStore ?: return false
         val current = _uiState.value
-        val cost = com.habitat.companion.core.lockdown.TimeBankEngine.computeGoldBumCost(
+        val cost = com.habitat.companion.feature.lockdown.TimeBankEngine.computeGoldBumCost(
             minutes = minutes,
             fatigueMultiplier = current.escalationMultiplierFor(PassType.HOUR),
             rules = store.rules.value,
@@ -1835,9 +1995,9 @@ class HabitatViewModel(
             return false
         }
         val now = System.currentTimeMillis()
-        val entry = com.habitat.companion.core.lockdown.TimeBankEntry(
+        val entry = com.habitat.companion.feature.lockdown.TimeBankEntry(
             eventId = "gold_bum_${now}_$minutes",
-            kind = com.habitat.companion.core.lockdown.TimeBankEventKind.SHOP_PURCHASED,
+            kind = com.habitat.companion.feature.lockdown.TimeBankEventKind.SHOP_PURCHASED,
             deltaMinutes = minutes,
             goldDelta = -cost,
             label = "Exchanged $cost${unit()} for ${minutes}m",
@@ -1866,16 +2026,16 @@ class HabitatViewModel(
         viewModelScope.launch { repo.refresh() }
     }
 
-    fun verifyAnkiAndClaim(onResult: ((com.habitat.companion.core.anki.AnkiVerificationSnapshot) -> Unit)? = null) {
+    fun verifyAnkiAndClaim(onResult: ((com.habitat.companion.feature.anki.AnkiVerificationSnapshot) -> Unit)? = null) {
         val repo = ankiRepository ?: return
         viewModelScope.launch {
             val snap = repo.verifyAndSnapshot()
             if (snap.verified) {
                 val store = timeBankStore
                 val appended = store?.recordEvent(
-                    com.habitat.companion.core.lockdown.TimeBankEntry(
+                    com.habitat.companion.feature.lockdown.TimeBankEntry(
                         eventId = snap.eventId,
-                        kind = com.habitat.companion.core.lockdown.TimeBankEventKind.ANKI_EARNED,
+                        kind = com.habitat.companion.feature.lockdown.TimeBankEventKind.ANKI_EARNED,
                         deltaMinutes = snap.earnedBumMinutes,
                         goldDelta = snap.earnedGold,
                         xpDelta = snap.earnedXp,
@@ -1915,6 +2075,125 @@ class HabitatViewModel(
         }
     }
 
+    /**
+     * Runs read-only two-stage AnkiDroid verification claiming Stage 1 (`anki_daily_<date>`, +15m)
+     * and Stage 2 (`anki_clear_<date>`, +10m extra) independently through the ANKI daily cap.
+     */
+    fun verifyAnkiTwoStageAndClaim(
+        onResult: ((com.habitat.companion.feature.anki.AnkiTwoStageSnapshot) -> Unit)? = null,
+    ) {
+        val repo = ankiRepository ?: return
+        val store = timeBankStore ?: return
+        viewModelScope.launch {
+            val snap = repo.verifyTwoStage()
+            var totalMinted = 0
+            var totalGold = 0
+            var totalXp = 0
+            var anyCapped = false
+            listOf(snap.stage1, snap.stage2).forEach { stage ->
+                if (!stage.met) return@forEach
+                val (appended, minted, capped) = store.recordCappedEarnEvent(
+                    eventId = stage.eventId,
+                    kind = com.habitat.companion.feature.lockdown.TimeBankEventKind.ANKI_EARNED,
+                    category = com.habitat.companion.feature.lockdown.EarnCategory.ANKI,
+                    requestedMinutes = stage.rewardMinutes,
+                    goldDelta = snap.goldPerStage,
+                    xpDelta = snap.xpPerStage,
+                    label = "${stage.title}: ${snap.trackedDeckNames.take(2).joinToString(", ")}",
+                    sourceRef = snap.logicalDayKey,
+                    timestampMs = snap.timestampMs,
+                )
+                if (appended) {
+                    totalMinted += minted
+                    totalGold += snap.goldPerStage
+                    totalXp += snap.xpPerStage
+                    if (capped) anyCapped = true
+                }
+            }
+            if (totalGold > 0 || totalXp > 0 || totalMinted > 0) {
+                _uiState.update { state ->
+                    val (lvl, xp, max) = applyXp(state.level, state.xp + totalXp, state.xpToNextLevel)
+                    val evt = newEvent(
+                        type = "ANKI_TWO_STAGE",
+                        title = "AnkiDroid Two-Stage Verified",
+                        origin = LedgerOrigin.USER,
+                        eventType = LedgerEventType.GOLD,
+                        note = "S1=${snap.stage1.met} S2=${snap.stage2.met} (+${totalMinted}m)",
+                        deltas = LedgerDeltas(gold = totalGold, xp = totalXp, minutes = totalMinted),
+                    )
+                    state.copy(
+                        gold = state.gold + totalGold,
+                        level = lvl,
+                        xp = xp,
+                        xpToNextLevel = max,
+                        skillPoints = state.skillPoints + (lvl - state.level).coerceAtLeast(0),
+                        ledger = listOf(evt) + state.ledger,
+                    )
+                }
+                val capNote = if (anyCapped) " (daily cap applied)" else ""
+                emitSnackbar("Anki claimed +${totalMinted}m · +$totalGold${unit()}$capNote")
+            } else if (snap.stage1.met || snap.stage2.met) {
+                emitSnackbar("Reached Anki stages were already claimed for ${snap.logicalDayKey}.")
+            } else {
+                emitSnackbar(snap.stage1.reason)
+            }
+            onResult?.invoke(snap)
+        }
+    }
+
+    /**
+     * Batch-commits reviewed Gemini Schedule Import rows as persisted `[CAT:...]`-tagged tasks
+     * (and optional CalendarContract writes when [writeToCalendar] is true and permitted).
+     */
+    fun commitImportedSchedule(
+        items: List<com.habitat.companion.feature.tasks.ImportedScheduleItem>,
+        writeToCalendar: Boolean,
+    ) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            var added = 0
+            val snap = _uiState.value.calendarSnapshot
+            val writableChannel = if (writeToCalendar && agendaController.hasCalendarWritePermission()) {
+                snap.channels.firstOrNull { it.stableKey == snap.defaultWriteCalendarKey && it.isWritable }
+                    ?: snap.channels.firstOrNull { it.enabled && it.isWritable }
+            } else {
+                null
+            }
+            for (item in items) {
+                val parsedDate = runCatching { java.time.LocalDate.parse(item.date) }.getOrNull()
+                val role = when (item.category) {
+                    com.habitat.companion.feature.tasks.ScheduleImportCategory.STUDY ->
+                        com.habitat.companion.feature.tasks.CalendarRole.DEEP_STUDY
+                    else -> com.habitat.companion.feature.tasks.CalendarRole.MANDATORY_CLASS
+                }
+                agendaController.createLocalOrRemoteTask(
+                    title = item.title.trim(),
+                    notes = com.habitat.companion.feature.tasks.ScheduleImportEngine.tagNotesWithCategory(
+                        item.notes,
+                        item.category,
+                    ),
+                    dueLabel = item.date,
+                    dueMs = null,
+                    dueDate = parsedDate,
+                    localTimeOfDay = item.startTime,
+                    durationMinutes = item.durationMinutes,
+                    role = role,
+                    proofRequired = false,
+                    includedInHabitat = true,
+                    pushToGoogle = false,
+                    targetListId = null,
+                    targetListTitle = null,
+                    showOnCalendar = writeToCalendar && writableChannel != null && parsedDate != null,
+                    targetCalendar = writableChannel,
+                    writeCalendarEnabled = writeToCalendar && writableChannel != null,
+                )
+                added++
+            }
+            refreshUnifiedTasks()
+            emitSnackbar("Imported $added schedule item(s) with Category Cap tags.")
+        }
+    }
+
     fun toggleRecoveryMode() {
         _uiState.update { state ->
             val next = !state.recoveryModeActive
@@ -1929,88 +2208,164 @@ class HabitatViewModel(
     fun buyBountyRerollScroll() = purchaseConsumable("bounty_reroll", "Bounty Reroll", 35)
 
     private fun purchaseConsumable(id: String, label: String, cost: Int) {
-        val current = _uiState.value
-        if (current.gold < cost) { emitSnackbar("Need ${cost}${unit(current)} for $label"); return }
-        _uiState.update { state ->
-            val evt = newEvent("SHOP_BUY", label, LedgerOrigin.USER, LedgerEventType.SHOP, deltas = LedgerDeltas(gold = -cost))
-            state.copy(gold = state.gold - cost, inventory = incrementInventory(state.inventory, id, label), ledger = listOf(evt) + state.ledger)
+        if (cost <= 0) return
+        if (!passPurchaseMutex.tryLock()) return
+        try {
+            val current = _uiState.value
+            if (current.gold < cost) { emitSnackbar("Need ${cost}${unit(current)} for $label"); return }
+            var purchased = false
+            _uiState.update { state ->
+                if (state.gold < cost) return@update state
+                purchased = true
+                val evt = newEvent("SHOP_BUY", label, LedgerOrigin.USER, LedgerEventType.SHOP, deltas = LedgerDeltas(gold = -cost))
+                state.copy(gold = state.gold - cost, inventory = incrementInventory(state.inventory, id, label), ledger = listOf(evt) + state.ledger)
+            }
+            if (purchased) {
+                emitSnackbar("Purchased $label (-${cost}${unit(current)})")
+            }
+        } finally {
+            passPurchaseMutex.unlock()
         }
-        emitSnackbar("Purchased $label (-${cost}${unit(current)})")
     }
 
     fun buyHpPotion() {
         val cost = 30
-        val current = _uiState.value
-        if (current.hp >= current.maxHp) { emitSnackbar("HP is already full"); return }
-        if (current.gold < cost) { emitSnackbar("Need ${cost}${unit(current)} for HP Potion"); return }
-        val restored = (current.maxHp - current.hp).coerceAtMost(50)
-        _uiState.update { state ->
-            val evt = newEvent("HP_POTION", "HP Potion", LedgerOrigin.USER, LedgerEventType.SHOP, deltas = LedgerDeltas(gold = -cost, hp = restored))
-            state.copy(gold = state.gold - cost, hp = (state.hp + restored).coerceAtMost(state.maxHp), ledger = listOf(evt) + state.ledger)
+        if (!passPurchaseMutex.tryLock()) return
+        try {
+            val current = _uiState.value
+            if (current.hp >= current.maxHp) { emitSnackbar("HP is already full"); return }
+            if (current.gold < cost) { emitSnackbar("Need ${cost}${unit(current)} for HP Potion"); return }
+            var restored = 0
+            _uiState.update { state ->
+                if (state.gold < cost || state.hp >= state.maxHp) return@update state
+                restored = (state.maxHp - state.hp).coerceAtMost(50)
+                val evt = newEvent("HP_POTION", "HP Potion", LedgerOrigin.USER, LedgerEventType.SHOP, deltas = LedgerDeltas(gold = -cost, hp = restored))
+                state.copy(gold = state.gold - cost, hp = (state.hp + restored).coerceAtMost(state.maxHp), ledger = listOf(evt) + state.ledger)
+            }
+            if (restored > 0) {
+                emitSnackbar("Restored +${restored} HP (-${cost}${unit(current)})")
+            }
+        } finally {
+            passPurchaseMutex.unlock()
         }
-        emitSnackbar("Restored +${restored} HP (-${cost}${unit(current)})")
     }
 
     fun buyCoinBoost(multiplier: Double, cost: Int) {
-        val current = _uiState.value
-        val curName = currencyName(current)
-        if (current.activeBoost != null) { emitSnackbar("A $curName Elixir is already active"); return }
-        if (current.gold < cost) { emitSnackbar("Need ${cost}${unit(current)} for Elixir"); return }
-        _uiState.update { state ->
-            val evt = newEvent("COIN_BOOST", "${if (multiplier == 2.0) "2.0×" else "1.5×"} $curName Elixir (2h)", LedgerOrigin.USER, LedgerEventType.SHOP, deltas = LedgerDeltas(gold = -cost))
-            state.copy(gold = state.gold - cost, activeBoost = CoinBoost(multiplier, 120), ledger = listOf(evt) + state.ledger)
+        if (cost <= 0) return
+        if (!passPurchaseMutex.tryLock()) return
+        try {
+            val current = _uiState.value
+            val curName = currencyName(current)
+            if (current.activeBoost != null) { emitSnackbar("A $curName Elixir is already active"); return }
+            if (current.gold < cost) { emitSnackbar("Need ${cost}${unit(current)} for Elixir"); return }
+            var activated = false
+            _uiState.update { state ->
+                if (state.activeBoost != null || state.gold < cost) return@update state
+                activated = true
+                val evt = newEvent("COIN_BOOST", "${if (multiplier == 2.0) "2.0×" else "1.5×"} $curName Elixir (2h)", LedgerOrigin.USER, LedgerEventType.SHOP, deltas = LedgerDeltas(gold = -cost))
+                state.copy(gold = state.gold - cost, activeBoost = CoinBoost(multiplier, 120), ledger = listOf(evt) + state.ledger)
+            }
+            if (activated) {
+                emitSnackbar("Activated $curName Elixir!")
+            }
+        } finally {
+            passPurchaseMutex.unlock()
         }
-        emitSnackbar("Activated $curName Elixir!")
     }
 
     fun buyPermanentUpgrade(upgradeId: String) {
-        val current = _uiState.value
-        val upgrade = current.permanentUpgrades.firstOrNull { it.id == upgradeId } ?: return
-        if (upgrade.maxed) { emitSnackbar("${upgrade.title} is maxed"); return }
-        if (current.gold < upgrade.nextCost) { emitSnackbar("Need ${upgrade.nextCost}${unit(current)} for ${upgrade.title}"); return }
-        val cost = upgrade.nextCost
-        _uiState.update { state ->
-            val evt = newEvent("UPGRADE_BUY", "${upgrade.title} Lv.${upgrade.level + 1}", LedgerOrigin.USER, LedgerEventType.SHOP, deltas = LedgerDeltas(gold = -cost))
-            state.copy(
-                gold = state.gold - cost,
-                permanentUpgrades = state.permanentUpgrades.map { if (it.id == upgradeId) it.copy(level = it.level + 1) else it },
-                ledger = listOf(evt) + state.ledger,
-            )
+        if (!passPurchaseMutex.tryLock()) return
+        try {
+            val current = _uiState.value
+            val upgrade = current.permanentUpgrades.firstOrNull { it.id == upgradeId } ?: return
+            if (upgrade.maxed) { emitSnackbar("${upgrade.title} is maxed"); return }
+            val cost = upgrade.nextCost
+            if (cost <= 0 || current.gold < cost) { emitSnackbar("Need ${cost}${unit(current)} for ${upgrade.title}"); return }
+            var upgraded = false
+            _uiState.update { state ->
+                val latest = state.permanentUpgrades.firstOrNull { it.id == upgradeId } ?: return@update state
+                val latestCost = latest.nextCost
+                if (latest.maxed || latestCost <= 0 || state.gold < latestCost) return@update state
+                upgraded = true
+                val evt = newEvent("UPGRADE_BUY", "${latest.title} Lv.${latest.level + 1}", LedgerOrigin.USER, LedgerEventType.SHOP, deltas = LedgerDeltas(gold = -latestCost))
+                state.copy(
+                    gold = state.gold - latestCost,
+                    permanentUpgrades = state.permanentUpgrades.map { if (it.id == upgradeId) it.copy(level = it.level + 1) else it },
+                    ledger = listOf(evt) + state.ledger,
+                )
+            }
+            if (upgraded) {
+                emitSnackbar("Upgraded ${upgrade.title}")
+            }
+        } finally {
+            passPurchaseMutex.unlock()
         }
-        emitSnackbar("Upgraded ${upgrade.title}")
     }
 
     fun confirmPassPurchase(type: PassType, selectedTargetIds: Set<String>, stopFocus: Boolean, reason: String) {
-        val current = _uiState.value
-        val effectiveStopFocus = stopFocus && current.activeFocus != null
-        if (selectedTargetIds.isEmpty() && !effectiveStopFocus) { emitSnackbar("Select at least one target or enable Stop Focus"); return }
-        val cost = current.effectiveCostFor(type)
-        if (current.gold < cost) { emitSnackbar("Insufficient ${currencyName(current)} (${current.gold}${unit(current)} / ${cost}${unit(current)})"); return }
-        if (effectiveStopFocus) stopTicker()
-        val untilLabel = if (type == PassType.DAY) current.resetHourLabel else "05:35"
-
-        _uiState.update { state ->
-            val updatedTargets = state.targets.map { target ->
-                if (target.id in selectedTargetIds && target.status != TargetStatus.OFF) {
-                    target.copy(status = TargetStatus.PAUSED, pausedByPass = type, heldByPasses = target.heldByPasses + type, pausedUntilLabel = untilLabel)
-                } else target
+        if (!passPurchaseMutex.tryLock()) return
+        try {
+            val current = _uiState.value
+            if (current.isPassPurchaseInFlight) return
+            val effectiveStopFocus = stopFocus && current.activeFocus != null
+            if (selectedTargetIds.isEmpty() && !effectiveStopFocus) {
+                emitSnackbar("Select at least one target or enable Stop Focus")
+                return
             }
-            val pausedCount = updatedTargets.count { it.status == TargetStatus.PAUSED }
-            val updatedPasses = if (type == PassType.DAY) listOf(ActivePass(PassType.DAY, pausedCount, untilLabel))
-            else state.activePasses.filterNot { it.type == PassType.HOUR } + ActivePass(PassType.HOUR, pausedCount, untilLabel)
+            val cost = current.effectiveCostFor(type)
+            if (cost <= 0 || current.gold < cost) {
+                emitSnackbar("Insufficient ${currencyName(current)} (${current.gold}${unit(current)} / ${cost}${unit(current)})")
+                return
+            }
+            if (type == PassType.DAY && !current.dayPassCrossCheck.allowed) {
+                emitSnackbar(current.dayPassCrossCheck.headline)
+                return
+            }
+            var committedCost = 0
+            var untilLabel = if (type == PassType.DAY) current.resetHourLabel else "05:35"
+            _uiState.update { state ->
+                val recheckedCost = state.effectiveCostFor(type)
+                if (recheckedCost <= 0 || state.gold < recheckedCost) return@update state
+                if (type == PassType.DAY && !state.dayPassCrossCheck.allowed) return@update state
+                committedCost = recheckedCost
+                val updatedTargets = state.targets.map { target ->
+                    if (target.id in selectedTargetIds && target.status != TargetStatus.OFF) {
+                        target.copy(status = TargetStatus.PAUSED, pausedByPass = type, heldByPasses = target.heldByPasses + type, pausedUntilLabel = untilLabel)
+                    } else target
+                }
+                val pausedCount = updatedTargets.count { it.status == TargetStatus.PAUSED }
+                val updatedPasses = if (type == PassType.DAY) listOf(ActivePass(PassType.DAY, pausedCount, untilLabel))
+                else state.activePasses.filterNot { it.type == PassType.HOUR } + ActivePass(PassType.HOUR, pausedCount, untilLabel)
 
-            val evt = newEvent(if (type == PassType.DAY) "DAY_PASS" else "HOUR_PASS", type.label, LedgerOrigin.USER, LedgerEventType.SHOP, reason.trim().ifBlank { "Paused ${selectedTargetIds.size} targets" }, LedgerDeltas(gold = -cost))
-            state.copy(
-                gold = state.gold - cost,
-                activeFocus = if (effectiveStopFocus) null else state.activeFocus,
-                focusState = if (effectiveStopFocus) FocusState.IDLE else state.focusState,
-                curboxFocusSyncActive = if (effectiveStopFocus) false else state.curboxFocusSyncActive,
-                dayPassUsesToday = if (type == PassType.DAY) state.dayPassUsesToday + 1 else state.dayPassUsesToday,
-                hourPassUsesToday = if (type == PassType.HOUR) state.hourPassUsesToday + 1 else state.hourPassUsesToday,
-                targets = updatedTargets, activePasses = updatedPasses, pendingPassSheet = null, ledger = listOf(evt) + state.ledger,
-            )
+                val evt = newEvent(
+                    if (type == PassType.DAY) "DAY_PASS" else "HOUR_PASS",
+                    type.label,
+                    LedgerOrigin.USER,
+                    LedgerEventType.SHOP,
+                    reason.trim().ifBlank { "Paused ${selectedTargetIds.size} targets" },
+                    LedgerDeltas(gold = -recheckedCost),
+                )
+                state.copy(
+                    gold = state.gold - recheckedCost,
+                    activeFocus = if (effectiveStopFocus) null else state.activeFocus,
+                    focusState = if (effectiveStopFocus) FocusState.IDLE else state.focusState,
+                    curboxFocusSyncActive = if (effectiveStopFocus) false else state.curboxFocusSyncActive,
+                    dayPassUsesToday = if (type == PassType.DAY) state.dayPassUsesToday + 1 else state.dayPassUsesToday,
+                    hourPassUsesToday = if (type == PassType.HOUR) state.hourPassUsesToday + 1 else state.hourPassUsesToday,
+                    targets = updatedTargets,
+                    activePasses = updatedPasses,
+                    pendingPassSheet = null,
+                    isPassPurchaseInFlight = false,
+                    ledger = listOf(evt) + state.ledger,
+                )
+            }
+            if (committedCost > 0) {
+                if (effectiveStopFocus) stopTicker()
+                emitSnackbar("${type.label} active until $untilLabel (-${committedCost}${unit(current)})")
+            }
+        } finally {
+            passPurchaseMutex.unlock()
         }
-        emitSnackbar("${type.label} active until $untilLabel (-${cost}${unit(current)})")
     }
 
     // --- Plugins & Proof Gates ---
@@ -2104,7 +2459,7 @@ class HabitatViewModel(
 
     fun setSyncTransportMode(mode: SyncTransportMode) {
         _uiState.update { state ->
-            state.copy(syncTransportMode = mode, syncUiState = if (mode == SyncTransportMode.LAN_PEER_PLANNED) SyncUiState.OFFLINE else SyncUiState.READY)
+            state.copy(syncTransportMode = mode, syncUiState = SyncUiState.READY)
         }
     }
 
@@ -2675,7 +3030,7 @@ class HabitatViewModel(
                     calendarAutoFocusEnabled = loaded.automation.autoArmUpNext,
                     calendarSnapshot = loaded,
                     calendarWriteAccessState = if (loaded.hasWritePermission) {
-                        com.habitat.companion.core.calendar.CalendarAccessState.GRANTED
+                        com.habitat.companion.feature.tasks.calendar.CalendarAccessState.GRANTED
                     } else {
                         state.calendarWriteAccessState
                     },
@@ -2694,9 +3049,9 @@ class HabitatViewModel(
         )
         val accessState = repo?.observerController?.accessState?.value
             ?: when {
-                granted -> com.habitat.companion.core.calendar.CalendarAccessState.GRANTED
-                shouldShowRationale -> com.habitat.companion.core.calendar.CalendarAccessState.NEEDS_PERMISSION
-                else -> com.habitat.companion.core.calendar.CalendarAccessState.PERMANENTLY_DENIED
+                granted -> com.habitat.companion.feature.tasks.calendar.CalendarAccessState.GRANTED
+                shouldShowRationale -> com.habitat.companion.feature.tasks.calendar.CalendarAccessState.NEEDS_PERMISSION
+                else -> com.habitat.companion.feature.tasks.calendar.CalendarAccessState.PERMANENTLY_DENIED
             }
         _uiState.update { state ->
             state.copy(
@@ -2706,7 +3061,7 @@ class HabitatViewModel(
                 } else {
                     state.calendarSnapshot.copy(
                         status = CalendarLinkStatus.PERMISSION_NEEDED,
-                        statusMessage = if (accessState == com.habitat.companion.core.calendar.CalendarAccessState.PERMANENTLY_DENIED) {
+                        statusMessage = if (accessState == com.habitat.companion.feature.tasks.calendar.CalendarAccessState.PERMANENTLY_DENIED) {
                             "Calendar permission permanently denied. Open App Settings to allow read-only access."
                         } else {
                             "Calendar permission denied. Grant access anytime to sync device calendars."
@@ -2720,7 +3075,7 @@ class HabitatViewModel(
             emitSnackbar("Calendar access granted · synced read-only")
         } else {
             emitSnackbar(
-                if (accessState == com.habitat.companion.core.calendar.CalendarAccessState.PERMANENTLY_DENIED) {
+                if (accessState == com.habitat.companion.feature.tasks.calendar.CalendarAccessState.PERMANENTLY_DENIED) {
                     "Calendar denied · open App Settings"
                 } else {
                     "Calendar permission denied"
@@ -2735,7 +3090,7 @@ class HabitatViewModel(
         writeGranted: Boolean,
         writeShouldShowRationale: Boolean,
     ) {
-        val writeState = com.habitat.companion.core.calendar.evaluateCalendarAccessState(
+        val writeState = evaluateCalendarAccessState(
             permissionGranted = writeGranted,
             hasRequestedBefore = true,
             shouldShowRationale = writeShouldShowRationale,
@@ -2809,7 +3164,7 @@ class HabitatViewModel(
         }
     }
 
-    fun setCalendarCompletionBehavior(behavior: com.habitat.companion.core.calendar.CalendarCompletionBehavior) {
+    fun setCalendarCompletionBehavior(behavior: com.habitat.companion.feature.tasks.calendar.CalendarCompletionBehavior) {
         var prefsToSave: PersistedCalendarPrefs? = null
         _uiState.update { state ->
             val nextSnap = state.calendarSnapshot.copy(completionBehavior = behavior)
@@ -3146,12 +3501,21 @@ class HabitatViewModel(
         taskTitle: String,
         challengePrompt: String,
         modelIdOverride: String? = null,
-    ): GeminiProofVerifier.Verdict = proofController.verifyProofImage(
-        imageFile = imageFile,
-        taskTitle = taskTitle,
-        challengePrompt = challengePrompt,
-        modelIdOverride = modelIdOverride,
-    )
+    ): GeminiProofVerifier.Verdict {
+        val requirePose = timeBankStore?.rules?.value?.requireProofPoseCheck ?: true
+        val effectivePrompt = if (requirePose) {
+            challengePrompt
+        } else {
+            "Confirm genuine study/work progress in frame (hand pose optional)."
+        }
+        return proofController.verifyProofImage(
+            imageFile = imageFile,
+            taskTitle = taskTitle,
+            challengePrompt = effectivePrompt,
+            modelIdOverride = modelIdOverride,
+            requireChallengePose = requirePose,
+        )
+    }
 
     fun savePendingAiProof(
         result: ProofCaptureResult,
@@ -3234,16 +3598,22 @@ class HabitatViewModel(
         verdict: GeminiProofVerifier.Verdict.Verified,
         autoClose: Boolean = true,
         onRewardResolved: ((String) -> Unit)? = null,
+        requestedBonusMinutesOverride: Int? = null,
+        categoryOverride: com.habitat.companion.feature.lockdown.EarnCategory? = null,
     ) {
         val snapshot = _uiState.value
         val resolvedId = targetId?.takeIf { it.isNotBlank() } ?: snapshot.cameraProofTargetId
             ?: "general_${result.sha256.take(16)}"
         val option = buildProofTargetOptions(snapshot).firstOrNull { it.id == resolvedId }
+        val matchedTask = snapshot.unifiedTasksSnapshot.items.firstOrNull { it.id == resolvedId }
+        val resolvedCategory = categoryOverride
+            ?: matchedTask?.earnCategory
+            ?: com.habitat.companion.feature.lockdown.EarnCategory.TASK
         viewModelScope.launch {
             val newlyClaimed = proofController.recordOutcome(
                 targetId = resolvedId,
-                targetKind = option?.kind ?: "GENERAL",
-                targetTitle = option?.title ?: "Photo Proof",
+                targetKind = option?.kind ?: if (categoryOverride != null) "END_OF_UNIT" else "GENERAL",
+                targetTitle = option?.title ?: matchedTask?.title ?: "Photo Proof",
                 filePath = result.filePath,
                 sha256 = result.sha256,
                 byteSize = result.byteSize,
@@ -3269,25 +3639,29 @@ class HabitatViewModel(
             if (newlyClaimed) {
                 val rewardGold = option?.rewardGold ?: 12
                 val rewardXp = option?.rewardXp ?: 25
-                val bonusBum = timeBankStore?.rules?.value?.aiProofBonusMinutes ?: 0
-                if (bonusBum > 0) {
-                    timeBankStore?.recordEvent(
-                        com.habitat.companion.core.lockdown.TimeBankEntry(
-                            eventId = "proof_${result.sha256.take(24)}",
-                            kind = com.habitat.companion.core.lockdown.TimeBankEventKind.AI_PROOF_EARNED,
-                            deltaMinutes = bonusBum,
-                            goldDelta = rewardGold,
-                            xpDelta = rewardXp,
-                            label = "AI Proof: ${option?.title ?: "Task"}",
-                            sourceRef = result.sha256,
-                            timestampMs = System.currentTimeMillis(),
-                        ),
+                val requestedBum = requestedBonusMinutesOverride
+                    ?: (timeBankStore?.rules?.value?.aiProofBonusMinutes ?: 0)
+                val earnRes = if (requestedBum > 0 && timeBankStore != null) {
+                    timeBankStore.recordCappedEarnEvent(
+                        eventId = "proof_${result.sha256.take(24)}",
+                        kind = com.habitat.companion.feature.lockdown.TimeBankEventKind.AI_PROOF_EARNED,
+                        category = resolvedCategory,
+                        requestedMinutes = requestedBum,
+                        goldDelta = rewardGold,
+                        xpDelta = rewardXp,
+                        label = "AI Proof: ${option?.title ?: matchedTask?.title ?: "Task"}",
+                        sourceRef = result.sha256,
+                        timestampMs = System.currentTimeMillis(),
                     )
-                }
-                val msg = if (bonusBum > 0) {
-                    "+${bonusBum}m Bum · +$rewardGold${unit()} · +$rewardXp XP!"
                 } else {
-                    "+$rewardGold${unit()} · +$rewardXp XP earned!"
+                    Triple(false, 0, false)
+                }
+                val mintedBum = earnRes.second
+                val capped = earnRes.third
+                val msg = when {
+                    mintedBum > 0 -> "+${mintedBum}m Bum · +$rewardGold${unit()} · +$rewardXp XP!"
+                    capped -> "Daily ${resolvedCategory.label} cap reached · +$rewardGold${unit()} · +$rewardXp XP!"
+                    else -> "+$rewardGold${unit()} · +$rewardXp XP earned!"
                 }
                 _uiState.update { state ->
                     val (lvl, xp, max) = applyXp(state.level, state.xp + rewardXp, state.xpToNextLevel)

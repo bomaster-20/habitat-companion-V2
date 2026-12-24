@@ -10,13 +10,13 @@ import android.os.Bundle
 import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.RemoteException
-import com.habitat.companion.curbox.CurboxActionResult
-import com.habitat.companion.curbox.CurboxCapabilityMatrix
-import com.habitat.companion.curbox.HabitatDiag
-import com.habitat.companion.data.sync.ActiveFocusSyncState
-import com.habitat.companion.data.sync.LocalCurboxGroupMap
-import com.habitat.companion.data.sync.SyncFocusState
-import com.habitat.companion.data.sync.SyncMergeEngine
+import com.habitat.companion.core.diag.HabitatDiag
+import com.habitat.companion.core.sync.ActiveFocusSyncState
+import com.habitat.companion.core.sync.LocalCurboxGroupMap
+import com.habitat.companion.core.sync.LockdownSyncState
+import com.habitat.companion.core.sync.SyncFocusState
+import com.habitat.companion.core.sync.SyncLockdownMode
+import com.habitat.companion.core.sync.SyncMergeEngine
 import com.habitat.companion.ui.state.CurboxPingResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -913,6 +913,48 @@ class CurboxClient(
         }
         if (target.keywordGroupId.isNotBlank()) {
             results.add(setKeywordGroupVerified(target.keywordGroupId, enable))
+        }
+        results
+    }
+
+    /**
+     * Reconciles local Curbox distraction groups against a wall-clock [LockdownSyncState].
+     * Uses Tier 1 / Tier 2 mappings when configured, falling back gracefully to a single mapped
+     * group if only one group exists on this device.
+     */
+    suspend fun applyLockdownState(
+        lockdown: LockdownSyncState,
+        localMap: LocalCurboxGroupMap,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<CurboxActionResult> = withContext(Dispatchers.IO) {
+        val targets = buildList {
+            localMap.resolveTierTargets(lockdown.activeTier)?.let { add(it) }
+            if (lockdown.mode == SyncLockdownMode.LOCKED || lockdown.isExpiredAt(nowMs)) {
+                addAll(localMap.allLockdownTargets())
+            }
+        }.distinct()
+        if (targets.isEmpty()) return@withContext emptyList()
+        val api = apiRef.get() ?: return@withContext listOf(CurboxActionResult.Unbound)
+        if (!runCatching { api.isGranted() }.getOrDefault(false)) {
+            return@withContext listOf(
+                CurboxActionResult.Rejected("LOCKDOWN_RECONCILE", CurboxContract.RESULT_DENIED, "Curbox permission needed"),
+            )
+        }
+        val shouldLock = !lockdown.isBumTimeActiveAt(nowMs)
+        val results = mutableListOf<CurboxActionResult>()
+        val seenBlock = mutableSetOf<String>()
+        val seenGray = mutableSetOf<String>()
+        val seenKeyword = mutableSetOf<String>()
+        for (target in targets) {
+            if (target.appBlockerGroupId.isNotBlank() && seenBlock.add(target.appBlockerGroupId)) {
+                results.add(setBlockGroupVerified(target.appBlockerGroupId, enable = shouldLock))
+            }
+            if (target.grayscaleGroupId.isNotBlank() && seenGray.add(target.grayscaleGroupId)) {
+                results.add(setGrayscaleGroupVerified(target.grayscaleGroupId, enable = shouldLock))
+            }
+            if (target.keywordGroupId.isNotBlank() && seenKeyword.add(target.keywordGroupId)) {
+                results.add(setKeywordGroupVerified(target.keywordGroupId, enable = shouldLock))
+            }
         }
         results
     }

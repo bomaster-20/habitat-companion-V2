@@ -21,8 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import com.habitat.companion.ui.theme.HabitatTheme
-import com.habitat.companion.ui.theme.MotionPreset
+import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.core.theme.MotionPreset
 
 @Composable
 fun EmptyStateCard(

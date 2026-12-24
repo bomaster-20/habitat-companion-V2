@@ -43,9 +43,9 @@ import com.habitat.companion.ui.state.BarStyle
 import com.habitat.companion.ui.state.HabitatTabId
 import com.habitat.companion.ui.state.NavPreset
 import com.habitat.companion.ui.state.NavigationConfig
-import com.habitat.companion.ui.theme.HabitatMono
-import com.habitat.companion.ui.theme.HabitatTheme
-import com.habitat.companion.ui.theme.copy
+import com.habitat.companion.core.theme.HabitatMono
+import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.core.theme.copy
 
 fun iconForTab(tabId: HabitatTabId): ImageVector = when (tabId) {
     HabitatTabId.FOCUS -> Icons.Rounded.CenterFocusStrong

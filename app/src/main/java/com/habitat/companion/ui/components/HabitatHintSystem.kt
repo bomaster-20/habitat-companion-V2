@@ -51,12 +51,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.habitat.companion.ui.state.HabitatHint
+import com.habitat.companion.feature.settings.HabitatHint
 import com.habitat.companion.ui.state.HabitatTabId
-import com.habitat.companion.ui.state.HintRegistry
-import com.habitat.companion.ui.theme.HabitatMono
-import com.habitat.companion.ui.theme.HabitatTextTokens
-import com.habitat.companion.ui.theme.HabitatTheme
+import com.habitat.companion.feature.settings.HintRegistry
+import com.habitat.companion.core.theme.HabitatMono
+import com.habitat.companion.core.theme.HabitatTextTokens
+import com.habitat.companion.core.theme.HabitatTheme
 
 /** Currently displayed contextual hint along with an optional live diagnostic value. */
 @Stable

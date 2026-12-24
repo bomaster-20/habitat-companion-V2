@@ -12,40 +12,25 @@ app/src/main/
 │   ├── ICurboxApi.aidl
 │   └── ICurboxListener.aidl
 ├── java/com/habitat/companion/
-│   ├── AppContainer.kt             # App-scoped DI container + PassTransactionEngine
-│   ├── MainActivity.kt             # Single Activity host, launchers, edge-to-edge Compose shell
+│   ├── app/                        # HabitatCompanionApp, MainActivity, AppContainer, PassTransactionEngine
 │   ├── core/
-│   │   ├── anki/                   # AnkiDroid FlashCardsContract read-only repository
-│   │   ├── calendar/               # SafeCalendarRepository, CalendarWriteEngine, observer controller
-│   │   ├── camera/                 # CameraX 1.7.0 viewfinder capture, session FSM, ProofFileStore
-│   │   ├── curbox/                 # CurboxClient, CurboxContract, FSM, CurboxUnlockConditionActivity
-│   │   ├── lockdown/               # TimeBankEngine (pure JVM) & TimeBankStore
-│   │   └── shizuku/                # Independent Shizuku API 13.1.5 manager & ShizukuUserService
-│   ├── curbox/                     # Capability matrix, alarms, expiry receiver, reconciler, SystemApiHub
-│   ├── data/
-│   │   ├── sync/                   # SyncModels, SyncMergeEngine, JsonlSyncCodec, Drive/SAF transports, coordinator
-│   │   ├── tasks/                  # SigningInfoHelper
-│   │   ├── AgendaRepository.kt
-│   │   ├── AppPreferences.kt       # DataStore preferences
-│   │   ├── AppearanceStore.kt
-│   │   ├── GeminiProofVerifier.kt  # BYOK Gemini REST verifier + Keystore encryption
-│   │   ├── GoogleTasksClient.kt    # Google Tasks API v1 + AuthorizationClient OAuth
-│   │   ├── HabitatStylePrefs.kt
-│   │   ├── HabitatTasksDatabase.kt # SQLite v4 (tasks, proofs, outbox, sync state)
-│   │   ├── LedgerDatabase.kt       # SQLite v2 (ledger_events, plugin_configs)
-│   │   └── ProofChallengeGenerator.kt
-│   ├── plugins/                    # ProofPlugin interface + CurboxUnlockProofPlugin
-│   ├── runtime/                    # FocusSessionForegroundService, coordinator, OEM battery helper, SyncWorker
+│   │   ├── curbox/                 # CurboxClient (applyLockdownState Tier 1/2 + fallback), FSM, CurboxUnlockConditionActivity (frozen FQCN), alarms, PassReconciler, SystemApiHub
+│   │   ├── database/               # LedgerDatabase (v2), HabitatTasksDatabase (v4), DataStore, AppearanceStore, StylePrefs, SyncedAppearanceMapper
+│   │   ├── diag/                   # HabitatDiag diagnostics logger
+│   │   ├── runtime/                # FocusSessionForegroundService, coordinator, OemBatteryHelper, SyncWorker
+│   │   ├── shizuku/                # Independent Shizuku API 13.1.5 manager & ShizukuUserService
+│   │   ├── sync/                   # SyncModels, 6-layer SyncMergeEngine, LanSyncEngine/Crypto, PairingKeyVault, Drive/SAF/.jsonl, coordinator
+│   │   └── theme/                  # ThemeSpec (8 presets), typography, motion physics, haptics, copy
+│   ├── feature/
+│   │   ├── anki/                   # AnkiContract, AnkiModels (two-stage evaluator), AnkiRepository (read-only FlashCardsContract)
+│   │   ├── lockdown/               # TimeBankEngine (rollover, Piggy Bank, caps), TimeBankStore, SettingsChangeDelayStore, LockdownPolicyCards, VacationPassCrossCheck, QuestsHub, LogHub
+│   │   ├── proofs/                 # CameraX 1.7.0, ProofFileStore, GeminiProofVerifier, EndOfUnitBlockStore, ProofPlugin, overlays, ProofGallerySheet
+│   │   ├── rpg/                    # BossScreen, SkillTreeScreen, ShopScreen, BossGenerator, 30 stipple art builders, audio
+│   │   ├── settings/               # SettingsScreen, CustomizationScreen, PluginsScreen, Sync/System sheets, AppIconSwitcher, hints
+│   │   └── tasks/                  # Calendar read/write/observer, GoogleTasksClient, AgendaRepository, AgendaScreen, UnifiedTaskModels ([CAT:...]), ScheduleImport / Sheet
 │   └── ui/
-│       ├── audio/                  # BossAudioEngine
-│       ├── camera/                 # CameraProofFullScreenOverlay & panels
-│       ├── components/             # Design tokens, nav chrome, button groups, hints, procedural dot art
-│       ├── lockdown/               # LockCommand, QuestsHub, BossHub, LogHub, TimeBankSheet
-│       ├── overlays/               # Desk clock, forfeit hold, command palette, receipts, onboarding tour
-│       ├── screens/                # Settings, Customization, Boss, SkillTree, Shop, Agenda, Ledger, Plugins
-│       ├── sheets/                 # Sync/backup, System API, proof gallery, pass confirm, camera proof
-│       ├── state/                  # HabitatViewModel, slice controllers, repositories, UI models
-│       └── theme/                  # M3 theme specs, typography, motion physics, haptics
+│       ├── components/             # Shared Compose widgets, HabitatTokens, navigation chrome, dot-matrix/pixel chrome
+│       └── state/                  # HabitatContracts, HabitatUiModels, HabitatViewModel, HabitatRepositories
 └── kotlin/com/habitat/companion/
     ├── ledger/                     # Pure-JVM LedgerModels, LedgerFolder, RpgEngine, PassTargets, DerivedUiState
     └── plugin/                     # Pure-JVM PluginContracts & PluginRegistry
@@ -58,11 +43,11 @@ app/src/main/
 ```mermaid
 flowchart TB
     subgraph UI["Jetpack Compose UI (ui/)"]
-        Screens["Lock / Quests / Boss / Log / Settings"]
+        Screens["Home / Tasks / Shop / More / Settings"]
         VM["HabitatViewModel + Slice Controllers"]
     end
 
-    subgraph Domain["Pure-JVM Core (kotlin/ + core/lockdown)"]
+    subgraph Domain["Pure-JVM Core (kotlin/ + feature/lockdown)"]
         Ledger["LedgerFolder + RpgEngine"]
         TB["TimeBankEngine"]
         SyncMerge["SyncMergeEngine"]
@@ -83,7 +68,7 @@ flowchart TB
         Cal["CalendarContract (RW)"]
         Gemini["Gemini REST API (BYOK)"]
         Tasks["Google Tasks API v1"]
-        SyncT["Drive appDataFolder / SAF / .jsonl"]
+        SyncT["LAN NsdManager / Drive appDataFolder / SAF / .jsonl"]
     end
 
     Screens <--> VM
@@ -140,8 +125,6 @@ UI adapts cleanly between handheld phones and tablets/foldables using container-
 
 ---
 
-## Planned Architecture Work (Roadmap)
+## Optional Future Scope
 
-- **Phase 1B / 2:** Further decomposition of large screens/controllers into smaller units; expanded automated focus rules.
-- **Phase 3:** Optional LAN / pairing-code encrypted sync transport (see [SYNC_AND_SECURITY.md](SYNC_AND_SECURITY.md)).
-- **Phase 4:** Standalone plugin module extraction if external companion APKs are introduced (see [PLUGIN_SDK.md](PLUGIN_SDK.md)).
+- Standalone `:core:plugin-api` / external companion APK loading only if external third-party plugin APKs are introduced later (see [PLUGIN_SDK.md](PLUGIN_SDK.md)).

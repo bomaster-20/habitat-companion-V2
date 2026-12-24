@@ -6,7 +6,7 @@ A self-hosted Android focus companion that turns verified study sessions, AnkiDr
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?logo=kotlin&logoColor=white)
 ![UI](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
 ![Cost](https://img.shields.io/badge/Cost-100%25%20Free%20%2F%20BYOK-0F9D58)
-![Tests](https://img.shields.io/badge/Unit%20Tests-148%2F148-success)
+![Tests](https://img.shields.io/badge/Unit%20Tests-181%2F181-success)
 
 ---
 
@@ -35,19 +35,19 @@ Real device screenshots can be dropped into `docs/assets/` using the filenames b
 
 ---
 
-## Features & Roadmap
+## Implemented Capabilities
 
-Only implemented and verified functionality appears under **Implemented Today**. Unbuilt items stay strictly under **Planned**.
+Every capability listed below is implemented and verified on disk across 28 test suites (**181/181** passing):
 
-| Capability | Implemented Today | Planned (Phases 1B–4) |
-| :--- | :--- | :--- |
-| **App Locking & Focus** | Curbox API v7 AIDL IPC bridge, `ICurboxListener` live push stream, two-phase `PassTransactionEngine` with rollback, `PassAlarmScheduler` + `PassExpiryReceiver` + `PassReconciler`, active focus foreground service | Expanded automated multi-device focus triggers and schedule-bound lock profiles *(Phase 1B / 2)* |
-| **Time Bank & RPG Economy** | Pure-JVM `TimeBankEngine` (`eventId`-deduplicated mint/spend/early re-lock refund), fatigue-adjusted Gold exchange, weekly Bosses, Skill Tree, Shop, append-only SQLite ledger (`habitat_companion_ledger.db`) | Expanded plugin SDK extraction and community earn/gate modules *(Phase 2)* |
-| **Verification & Anti-Cheat** | CameraX `1.7.0` (`PreviewView.COMPATIBLE`), atomic SHA-256 `proof_captures/proof_<sha256>.jpg`, EXIF rotation & mirror flip handling, Gemini BYOK verifier (`thinkingBudget: 0` / `MINIMAL`, prompt-injection guard, finger-count regex), fail-closed `CurboxUnlockConditionActivity` | On-device liveness heuristics and richer proof challenge packs *(Phase 2 / 4)* |
-| **Tasks, Calendar & Anki** | Android `CalendarContract` read/write (UTC-midnight `ALL_DAY=1` safe, permission-gated observer), Google Tasks OAuth (`tasks` scope, non-destructive disconnect), read-only AnkiDroid `FlashCardsContract` deck/card counts | Deeper two-way scheduling automations *(Phase 2)* |
-| **Cross-Device Sync** | `SyncMergeEngine` with Lamport LWW `(lamportClock, updatedAtMs, originDeviceId)`, Google Drive `appDataFolder`, SAF/Syncthing folder transport, manual `.jsonl` export/import, `WorkManager` periodic sync, per-device `LocalCurboxGroupMap` | Direct LAN / pairing-code encrypted vault sync without cloud storage *(Phase 3)* |
-| **Privileged API Bridge** | Independent Shizuku API `13.1.5` manager & `ShizukuUserService` (works with Shizuku and Sui) | Additional optional Shizuku-backed system automations *(Phase 4)* |
-| **Theming & Adaptive UI** | Material 3 dynamic/custom themes, dot-matrix procedural art, switchable adaptive launcher icons (9 variants), `COMPACT` vs `EXPANDED` phone/tablet layouts | Widget polish and expanded tablet split-view tuning *(Phase 1B / 4)* |
+| Capability | Verified Implementation |
+| :--- | :--- |
+| **App Locking & Focus** | Curbox API v7 AIDL IPC bridge, `ICurboxListener` live push stream, two-phase `PassTransactionEngine` with rollback, `CurboxClient.applyLockdownState()` (Tier 1 / Tier 2 with single-group fallback), `0:00` Bum Time / Emergency Override auto re-lock & `12:00 AM` rollover via `PassAlarmScheduler` + `PassExpiryReceiver` + `PassReconciler`, **Essentials Allowlist Checklist**, active focus foreground service, monotonic **`SettingsChangeDelayStore`** (`30s`–`24h`, `BOOT_COUNT` + elapsed-time reboot guard, "stricter now, looser later") |
+| **Time Bank & RPG Economy** | Pure-JVM `TimeBankEngine` (`eventId`-deduplicated mint/spend/bucket-aware early re-lock refund), `12:00 AM` sharp rollover (`Africa/Cairo`), **`WEEKEND_PIGGY_BANK`** (`Fri–Sat` Egypt default / delayed switch to `Sat–Sun`), **Daily Category Earn Caps** (`LAB` `30m`, `LECTURE` `20m`, `TASK` `40m`, `ANKI` `25m`) + post-merge `CAP_CLAMPED` / `OVERDRAFT_CLAMPED` enforcement, **`5m Emergency Override`**, **Vacation / Day-Pass 3-Gate Cross-Check** (Calendar + Tasks + live fail-closed Gemini Risk) with `Mutex` double-tap guard, Home **`Eat the Frog`** & **`Daily Boost`**, Shop, append-only SQLite ledger, opt-in **Challenges & Bosses** (hiding chrome preserves XP/level/skill tree/boss history) |
+| **Verification & Anti-Cheat** | CameraX `1.7.0` (`PreviewView.COMPATIBLE`), atomic SHA-256 `proof_captures/proof_<sha256>.jpg`, EXIF flips, Gemini BYOK verifier (`flash-lite`, `15s`/`60s`, `thinkingBudget: 0`, strict boolean `challenge_matched` & `task_matched`, `confidence >= 0.70`, zero Bum Time on `Rejected`/`Pending`/`Error`), untimed **`End-of-Unit Block`** (`WORK_SNAPSHOT` & `MCQ_SUMMARY`), persisted `TaskProofGate`, fail-closed `CurboxUnlockConditionActivity` |
+| **Tasks, Calendar & Anki** | Android `CalendarContract` read/write (UTC-midnight `ALL_DAY=1` safe), Google Tasks OAuth (`tasks` scope), read-only two-stage AnkiDroid (`anki_daily_` +`15m`, `anki_clear_` +`10m` extra, empty-deck guard, `rated:1` footnote), BYOK Gemini **Import Schedule** (pasted text or SAF image/PDF, `8 MB` cap, editable preview, `[CAT:...]` tagging, optional Calendar write), `Today | Upcoming | Anytime | Done | Anki` task tabs + Proof Gallery access |
+| **Cross-Device Sync & Security** | **6-layer `SyncMergeEngine`** (`eventId` dedupe, post-merge category cap + non-negative overdraft clamping, monotonic `AI_VERIFIED` & tombstones, wall-clock `LockdownSyncState` & Emergency Override cooldown propagation, `5m` clock-tamper/unlock-window clamping with inspectable **Conflict Audit Log**, secret stripping), **Layer 1 Instant LAN Sync** (`NsdManager` `_habitat-sync._tcp.` + AES-256-GCM frames & replay guard), **Pairing-Code Encrypted Gemini Key Vault** (`PBKDF2WithHmacSHA256 >= 100k`, `5m` TTL, `5`-attempt lockout, LAN or Drive `appDataFolder`), Google Drive `appDataFolder`, SAF/Syncthing, manual `.jsonl`, `WorkManager` (`pruneWork()` + `UPDATE`), per-device `LocalCurboxGroupMap` |
+| **Privileged API Bridge** | Independent Shizuku API `13.1.5` manager & `ShizukuUserService` (works with Shizuku and Sui) |
+| **Theming & Adaptive UI** | Curbox-serious **5-tab shell** (`Home | Tasks | Shop | More | Settings`) defaulting to `PAPER` / `LIGHT` / `NORMAL_SOFT` (no animated dot-matrix background, atmospheric dust gated strictly to opt-in **Abyssal Mode**), offscreen cached **`ImageBitmap` Boss stipple rendering** (`StippleCacheKey`), Material 3 dynamic/custom themes, **`SyncedAppearanceState`** cross-device theme LWW sync, 9 switchable adaptive launcher icons, `COMPACT` vs `EXPANDED` phone/tablet layouts, live category cap bars, Piggy Bank & Change Delay cards |
 
 ---
 
@@ -74,7 +74,7 @@ All versions below match `gradle/libs.versions.toml`, `gradle/wrapper/gradle-wra
 
 1. Install the APK (`com.habitat.companion.mcodot`) on your phone and/or tablet.
 2. Open **Curbox**, enable **Allow other apps** (API access), then open Habitat Companion → **Settings → System APIs** to approve the Curbox bridge.
-3. Map your device's **local Curbox group IDs** (`Social`, `Video`, `Games`, `Study Allowlist`) inside Sync/Lock settings — group IDs differ per install and are never overwritten by sync.
+3. Map your device's **local Curbox group IDs** (`Tier 1`, `Tier 2`, plus legacy `Social`, `Video`, `Games`, `Study Allowlist` with single-group fallback) inside Sync/Lock settings — group IDs differ per install and are never overwritten by sync. Review the **Essentials Allowlist Checklist** (utilities, Uber, banking, WhatsApp, Messenger, tablet/laptop Telegram).
 4. *(Optional)* Install and start **Shizuku** (or Sui), then authorize Habitat Companion in Shizuku.
 5. Grant **Calendar**, **AnkiDroid** (read-only database permission), and **Camera** permissions when prompted.
 6. *(Optional)* Add your own free **Gemini API key** in **Settings → AI Proof** (stored encrypted via Android Keystore, sent only via `x-goog-api-key` header).
@@ -84,7 +84,7 @@ All versions below match `gradle/libs.versions.toml`, `gradle/wrapper/gradle-wra
 
 ```bash
 # Requires JDK 21 (builds Java 17 bytecode) and Android SDK 36/37
-./gradlew :app:testDebugUnitTest      # Run all JVM unit tests (148 tests)
+./gradlew :app:testDebugUnitTest      # Run all JVM unit tests (181 tests)
 ./gradlew :app:assembleDebug          # Build debug APK
 ./gradlew :app:minifyReleaseWithR8    # Verify R8 shrinking & keep rules
 ```
@@ -113,26 +113,26 @@ Single-module Android project (`settings.gradle.kts` includes `:app`):
 │       │   │   ├── ICurboxApi.aidl
 │       │   │   └── ICurboxListener.aidl
 │       │   ├── java/com/habitat/companion/
-│       │   │   ├── AppContainer.kt
-│       │   │   ├── MainActivity.kt
-│       │   │   ├── core/          # anki, calendar, camera, curbox, lockdown, shizuku
-│       │   │   ├── curbox/        # alarms, capability matrix, diag, reconciler, SystemApiHub
-│       │   │   ├── data/          # SQLite DBs, DataStore, Gemini verifier, Tasks client, sync/
-│       │   │   ├── plugins/       # ProofPlugin + CurboxUnlockProofPlugin
-│       │   │   ├── runtime/       # Foreground service, coordinator, OEM battery helper, SyncWorker
-│       │   │   └── ui/            # audio, camera, components, lockdown, overlays, screens, sheets, state, theme
+│       │   │   ├── app/           # HabitatCompanionApp, MainActivity, AppContainer, PassTransactionEngine
+│       │   │   ├── core/          # curbox, database, diag, runtime, shizuku, sync, theme
+│       │   │   ├── feature/       # anki, lockdown, proofs, rpg, settings, tasks
+│       │   │   └── ui/            # components/ (shared widgets & nav chrome), state/ (ViewModel, contracts, HabitatRepositories)
 │       │   ├── kotlin/com/habitat/companion/
 │       │   │   ├── ledger/        # Pure-JVM ledger models, RpgEngine, PassTargets, DerivedUiState
-│       │   │   └── plugin/        # PluginContracts & PluginRegistry
-│       │   └── res/               # drawables, bundled fonts, adaptive icons, values, xml backup rules
+│       │   │   └── plugin/        # Pure-JVM PluginContracts & PluginRegistry
+│       │   └── res/               # drawables, bundled fonts (cinzel, jetbrains_mono), adaptive icons, values, xml backup rules
 │       └── test/kotlin/com/habitat/companion/
+│           ├── core/              # curbox, database, ledger, shizuku, sync
+│           └── feature/           # anki, lockdown, proofs, tasks
 ├── docs/
 │   ├── ARCHITECTURE.md
 │   ├── CHANGELOG.md
+│   ├── LOCKDOWN_AND_ECONOMY.md
 │   ├── PLUGIN_SDK.md
 │   ├── SETUP.md
 │   ├── SYNC_AND_SECURITY.md
 │   ├── TROUBLESHOOTING.md
+│   ├── UI_AND_THEMING.md
 │   ├── VERIFICATION.md
 │   └── assets/.gitkeep
 ├── gradle/libs.versions.toml
@@ -162,9 +162,11 @@ Read the full data-flow and threat model in [docs/SYNC_AND_SECURITY.md](docs/SYN
 
 | Document | Purpose |
 | :--- | :--- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Single-module layout, Mermaid data-flow, frozen contracts, dispatchers, adaptive layout |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Single-module `core/` + `feature/` layout, Mermaid data-flow, frozen contracts, dispatchers, adaptive layout |
+| [docs/LOCKDOWN_AND_ECONOMY.md](docs/LOCKDOWN_AND_ECONOMY.md) | `TimeBankEngine`, `LockdownState`, earn formulas, `TaskProofGate`, daily caps, Piggy Bank & Vacation Day-Pass rules |
+| [docs/UI_AND_THEMING.md](docs/UI_AND_THEMING.md) | 5-tab Curbox-serious shell, `ThemeRegistry` presets, cached Boss stipples, opt-in Abyssal/Bosses toggles, icons |
 | [docs/SETUP.md](docs/SETUP.md) | Signing keystore, Google Cloud OAuth, Curbox v7, Shizuku, Anki, Gemini BYOK, OEM battery guides |
-| [docs/SYNC_AND_SECURITY.md](docs/SYNC_AND_SECURITY.md) | `SyncMergeEngine`, transports, `.jsonl`, `WorkManager`, backup exclusions, Phase 3 LAN plan |
+| [docs/SYNC_AND_SECURITY.md](docs/SYNC_AND_SECURITY.md) | 6-layer `SyncMergeEngine`, Instant LAN sync, pairing key vault, Drive/SAF/`.jsonl`, backup exclusions |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | CameraX pipeline, SHA-256 atomic storage, EXIF flips, Gemini verifier, fail-closed unlock plugin, Anki |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Verified fixes for common Curbox, Calendar, OAuth, Gemini, APK, Anki, and OEM issues |
 | [docs/PLUGIN_SDK.md](docs/PLUGIN_SDK.md) | Current in-module plugin contracts (`PluginContracts.kt`, `ProofPlugin.kt`) |

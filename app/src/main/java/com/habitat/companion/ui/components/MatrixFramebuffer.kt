@@ -27,7 +27,7 @@ import com.habitat.companion.ui.state.DotShape
 import com.habitat.companion.ui.state.FocusGlyph
 import com.habitat.companion.ui.state.FocusState
 import com.habitat.companion.ui.state.MatrixFace
-import com.habitat.companion.ui.theme.DotMatrixPalettePreset
+import com.habitat.companion.core.theme.DotMatrixPalettePreset
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2

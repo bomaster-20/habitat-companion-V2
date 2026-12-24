@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Exclude Keystore-encrypted Gemini API key, OAuth token caches, and per-device sync UUID -->
+    <!-- Keystore-encrypted Gemini API key & model cache: Keystore keys cannot be restored across devices -->
     <exclude domain="sharedpref" path="habitat_gemini_prefs.xml" />
+    <!-- Google Tasks OAuth access token cache & cursors: re-authenticate freshly after restore -->
     <exclude domain="sharedpref" path="habitat_google_tasks_prefs.xml" />
+    <!-- Google Drive appDataFolder OAuth token cache: never persist tokens inside cloud backups -->
     <exclude domain="sharedpref" path="habitat_drive_auth_prefs.xml" />
+    <!-- Per-device sync UUID, Lamport clock, SAF URI, and local Curbox group map: cloning causes ID collisions -->
     <exclude domain="sharedpref" path="habitat_sync_prefs.xml" />
 </full-backup-content>

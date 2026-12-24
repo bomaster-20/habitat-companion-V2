@@ -10,12 +10,12 @@
 -keep class com.habitat.companion.core.shizuku.ShizukuUserService { <init>(...); }
 
 # Manifest entry points (instantiated by Android framework) & WorkManager worker constructor
--keep class com.habitat.companion.HabitatCompanionApp { <init>(); }
--keep class com.habitat.companion.MainActivity { <init>(); }
+-keep class com.habitat.companion.app.HabitatCompanionApp { <init>(); }
+-keep class com.habitat.companion.app.MainActivity { <init>(); }
 -keep class com.habitat.companion.core.curbox.CurboxUnlockConditionActivity { <init>(); }
--keep class com.habitat.companion.curbox.PassExpiryReceiver { <init>(); }
--keep class com.habitat.companion.runtime.FocusSessionForegroundService { <init>(); }
--keep class com.habitat.companion.runtime.SyncWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
+-keep class com.habitat.companion.core.curbox.PassExpiryReceiver { <init>(); }
+-keep class com.habitat.companion.core.runtime.FocusSessionForegroundService { <init>(); }
+-keep class com.habitat.companion.core.runtime.SyncWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
 
 # Kotlinx Serialization (narrow keep rules preserving Companion & generated $$serializer classes)
 -keepattributes *Annotation*, InnerClasses

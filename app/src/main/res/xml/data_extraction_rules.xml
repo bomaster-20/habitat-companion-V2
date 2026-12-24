@@ -1,17 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- Exclude Keystore-encrypted Gemini API key, OAuth token caches, and per-device sync UUID -->
+        <!-- Keystore-encrypted Gemini API key & model cache: Keystore keys are non-exportable -->
         <exclude domain="sharedpref" path="habitat_gemini_prefs.xml" />
+        <!-- Google Tasks OAuth access token cache & cursors: must not leak into cloud backup -->
         <exclude domain="sharedpref" path="habitat_google_tasks_prefs.xml" />
+        <!-- Google Drive appDataFolder OAuth token cache: must not leak into cloud backup -->
         <exclude domain="sharedpref" path="habitat_drive_auth_prefs.xml" />
+        <!-- Per-device sync UUID, Lamport clock, SAF URI, and local Curbox group map -->
         <exclude domain="sharedpref" path="habitat_sync_prefs.xml" />
     </cloud-backup>
     <device-transfer>
-        <!-- Keystore keys do not migrate across devices; never clone OAuth tokens or deviceId -->
+        <!-- Keystore ciphertexts cannot decrypt on a different physical device -->
         <exclude domain="sharedpref" path="habitat_gemini_prefs.xml" />
+        <!-- Require explicit Google sign-in per device instead of cloning OAuth tokens -->
         <exclude domain="sharedpref" path="habitat_google_tasks_prefs.xml" />
+        <!-- Require explicit Drive authorization per device instead of cloning OAuth tokens -->
         <exclude domain="sharedpref" path="habitat_drive_auth_prefs.xml" />
+        <!-- Prevent two devices from sharing identical device UUIDs or Curbox group ID mappings -->
         <exclude domain="sharedpref" path="habitat_sync_prefs.xml" />
     </device-transfer>
 </data-extraction-rules>

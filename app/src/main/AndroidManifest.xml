@@ -1,30 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Only allowed permission: recover timed pass re-enable alarms after reboot -->
+    <!-- Recover exact Time Bank / pass re-enable alarms after device reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Device calendar sync via CalendarContract (read + optional opt-in task/block write) -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
-    <!-- Slice 3C: optional local-only CameraX proof capture -->
+    <!-- Local-only CameraX proof capture (hardware optional so tablets without cameras install cleanly) -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
-    <!-- Google Tasks REST API v1 & Drive appDataFolder HTTPS sync (optional, only used when user connects Google account) -->
+    <!-- Optional HTTPS access for BYOK Gemini verification, Google Tasks API v1, and Drive appDataFolder sync -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Active Focus/Pass countdown notification & ongoing Foreground Service (non-blocking if denied) -->
+    <!-- Active Focus / Bum Time countdown notification and ongoing specialUse foreground service -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <!-- Read-only AnkiDroid deck & daily review verification via official FlashCardsContract (runtime gated) -->
+    <!-- Read-only AnkiDroid deck & card-count verification via official FlashCardsContract (never writes/deletes) -->
     <uses-permission android:name="com.ichi2.anki.permission.READ_WRITE_DATABASE" />
 
-    <!-- Package visibility for Curbox API & Shizuku (no QUERY_ALL_PACKAGES) -->
+    <!-- Least-privilege package visibility for Curbox API v7, Shizuku, and AnkiDroid (avoids QUERY_ALL_PACKAGES) -->
     <queries>
+        <!-- Curbox release & debug builds hosting AIDL IPC service -->
         <package android:name="neth.iecal.curbox" />
         <package android:name="neth.iecal.curbox.debug" />
+        <!-- Shizuku privileged API bridge (Sui integrates via the same API contract) -->
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- AnkiDroid FlashCardsContract provider -->
         <package android:name="com.ichi2.anki" />
+        <!-- Intent visibility for Curbox AIDL bind and permission approval dialogs -->
         <intent>
             <action android:name="neth.iecal.curbox.api.BIND" />
         </intent>
@@ -34,7 +38,7 @@
     </queries>
 
     <application
-        android:name=".HabitatCompanionApp"
+        android:name=".app.HabitatCompanionApp"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -44,14 +48,18 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.HabitatCompanion">
 
+        <!-- Main single-activity Compose host (launched via the enabled activity-alias below) -->
         <activity
-            android:name=".MainActivity"
+            android:name=".app.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/Theme.HabitatCompanion.Starting"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- 9 Switchable Adaptive App Icon Aliases (only LauncherHMatrix enabled by default) -->
+        <!--
+            9 switchable adaptive launcher icon aliases kept at exact com.habitat.companion.Launcher* FQCNs
+            so existing home-screen shortcuts stay stable. Only LauncherHMatrix is enabled by default.
+        -->
         <activity-alias
             android:name=".LauncherHMatrix"
             android:enabled="true"
@@ -59,7 +67,7 @@
             android:icon="@mipmap/ic_launcher_h_matrix"
             android:roundIcon="@mipmap/ic_launcher_h_matrix"
             android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".app.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -73,7 +81,7 @@
             android:icon="@mipmap/ic_launcher_chamber_spark"
             android:roundIcon="@mipmap/ic_launcher_chamber_spark"
             android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".app.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -87,7 +95,7 @@
             android:icon="@mipmap/ic_launcher_hourglass_dots"
             android:roundIcon="@mipmap/ic_launcher_hourglass_dots"
             android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".app.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -101,7 +109,7 @@
             android:icon="@mipmap/ic_launcher_eclipse_ring"
             android:roundIcon="@mipmap/ic_launcher_eclipse_ring"
             android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".app.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -115,7 +123,7 @@
             android:icon="@mipmap/ic_launcher_void_eye"
             android:roundIcon="@mipmap/ic_launcher_void_eye"
             android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".app.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -129,7 +137,7 @@
             android:icon="@mipmap/ic_launcher_abyssal_spire"
             android:roundIcon="@mipmap/ic_launcher_abyssal_spire"
             android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".app.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -143,7 +151,7 @@
             android:icon="@mipmap/ic_launcher_stipple_orbit"
             android:roundIcon="@mipmap/ic_launcher_stipple_orbit"
             android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".app.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -157,7 +165,7 @@
             android:icon="@mipmap/ic_launcher_crowned_node"
             android:roundIcon="@mipmap/ic_launcher_crowned_node"
             android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".app.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -171,15 +179,16 @@
             android:icon="@mipmap/ic_launcher_seraph_sigil"
             android:roundIcon="@mipmap/ic_launcher_seraph_sigil"
             android:label="@string/app_name"
-            android:targetActivity=".MainActivity">
+            android:targetActivity=".app.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
 
+        <!-- Non-exported alarm & system-event receiver reconciling expired Bum Time / pass unlocks -->
         <receiver
-            android:name=".curbox.PassExpiryReceiver"
+            android:name=".core.curbox.PassExpiryReceiver"
             android:enabled="true"
             android:exported="false">
             <intent-filter>
@@ -190,8 +199,9 @@
             </intent-filter>
         </receiver>
 
+        <!-- specialUse FGS keeps active focus timers and Curbox lock enforcement alive in background -->
         <service
-            android:name=".runtime.FocusSessionForegroundService"
+            android:name=".core.runtime.FocusSessionForegroundService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -200,7 +210,7 @@
                 android:value="active_focus_countdown_and_curbox_lock_enforcement" />
         </service>
 
-        <!-- Official Shizuku-API 13.1.5 provider (supports Shizuku & Sui) -->
+        <!-- Official Shizuku API 13.1.5 Binder provider (supports Shizuku & Sui); permission-gated by Android -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
@@ -209,7 +219,10 @@
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
-        <!-- Optional Curbox Unlock Requirement Plugin Activity (per CURBOX_API.md) -->
+        <!--
+            Exported Curbox Unlock Requirement Plugin Activity (frozen FQCN contract).
+            Fail-closed: validates callingPackage, action, condition_id, and request_id before running AI proof.
+        -->
         <activity
             android:name=".core.curbox.CurboxUnlockConditionActivity"
             android:exported="true"

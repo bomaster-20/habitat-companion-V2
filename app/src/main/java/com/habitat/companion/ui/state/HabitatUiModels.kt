@@ -1,29 +1,29 @@
 package com.habitat.companion.ui.state
 
 import androidx.compose.runtime.Immutable
-import com.habitat.companion.ui.theme.AccentIntensity
-import com.habitat.companion.ui.theme.AppThemeRandomizer
-import com.habitat.companion.ui.theme.BossThemeProfiles
-import com.habitat.companion.ui.theme.CardOpacityPreset
-import com.habitat.companion.ui.theme.CustomHexPalette
-import com.habitat.companion.ui.theme.DensityPreset
-import com.habitat.companion.ui.theme.DockStyle
-import com.habitat.companion.ui.theme.DotMatrixIntensity
-import com.habitat.companion.ui.theme.DotMatrixPalettePreset
-import com.habitat.companion.ui.theme.DotMatrixPattern
-import com.habitat.companion.ui.theme.DotMatrixRipplePattern
-import com.habitat.companion.ui.theme.FocusLauncherMode
-import com.habitat.companion.ui.theme.FocusPhase
-import com.habitat.companion.ui.theme.HapticsLevel
-import com.habitat.companion.ui.theme.HeroTopStat
-import com.habitat.companion.ui.theme.MotionPreset
-import com.habitat.companion.ui.theme.PreviewViewport
-import com.habitat.companion.ui.theme.RandomizerLocks
-import com.habitat.companion.ui.theme.ShapeProfile
-import com.habitat.companion.ui.theme.SurfaceStyle
-import com.habitat.companion.ui.theme.ThemePolarity
-import com.habitat.companion.ui.theme.ThemePreset
-import com.habitat.companion.ui.theme.ThemeRollSnapshot
+import com.habitat.companion.core.theme.AccentIntensity
+import com.habitat.companion.core.theme.AppThemeRandomizer
+import com.habitat.companion.core.theme.BossThemeProfiles
+import com.habitat.companion.core.theme.CardOpacityPreset
+import com.habitat.companion.core.theme.CustomHexPalette
+import com.habitat.companion.core.theme.DensityPreset
+import com.habitat.companion.core.theme.DockStyle
+import com.habitat.companion.core.theme.DotMatrixIntensity
+import com.habitat.companion.core.theme.DotMatrixPalettePreset
+import com.habitat.companion.core.theme.DotMatrixPattern
+import com.habitat.companion.core.theme.DotMatrixRipplePattern
+import com.habitat.companion.core.theme.FocusLauncherMode
+import com.habitat.companion.core.theme.FocusPhase
+import com.habitat.companion.core.theme.HapticsLevel
+import com.habitat.companion.core.theme.HeroTopStat
+import com.habitat.companion.core.theme.MotionPreset
+import com.habitat.companion.core.theme.PreviewViewport
+import com.habitat.companion.core.theme.RandomizerLocks
+import com.habitat.companion.core.theme.ShapeProfile
+import com.habitat.companion.core.theme.SurfaceStyle
+import com.habitat.companion.core.theme.ThemePolarity
+import com.habitat.companion.core.theme.ThemePreset
+import com.habitat.companion.core.theme.ThemeRollSnapshot
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +37,14 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import com.habitat.companion.feature.rpg.BossGenerator
+import com.habitat.companion.feature.rpg.GeneratedEncounter
+import com.habitat.companion.feature.rpg.RiteCatalog
+import com.habitat.companion.feature.rpg.RiteId
+import com.habitat.companion.feature.tasks.CalendarSnapshot
+import com.habitat.companion.feature.tasks.CalendarWeekLoad
+import com.habitat.companion.feature.tasks.NoOpCalendarRepository
+import com.habitat.companion.feature.tasks.UnifiedTasksSnapshot
 
 // --- Core Focus & Domain Enums (Tab IDs live in HabitatContracts.kt as HabitatTabId) ---
 
@@ -128,7 +136,7 @@ enum class SyncUiState(val label: String) {
 enum class SyncTransportMode(val label: String, val subtitle: String) {
     MANUAL_FILE("Manual File", "Export / Import signed .jsonl snapshot"),
     WATCHED_FOLDER_SYNCTHING("Syncthing Folder", "Watch shared folder for peer deltas"),
-    LAN_PEER_PLANNED("LAN Peer (Stub)", "Direct Wi-Fi sync · upcoming transport"),
+    LAN_PEER_PLANNED("LAN Peer", "Instant encrypted Wi-Fi sync (NsdManager + AES-GCM)"),
 }
 
 enum class PluginStatus(val label: String) {
@@ -594,9 +602,9 @@ data class HabitatUiState(
     val shizukuState: CurboxShizukuState = CurboxShizukuState.UNKNOWN_OFFLINE,
     val shizukuSnapshot: com.habitat.companion.core.shizuku.ShizukuSnapshot = com.habitat.companion.core.shizuku.ShizukuSnapshot(),
     val shizukuAppInstalled: Boolean = false,
-    val calendarAccessState: com.habitat.companion.core.calendar.CalendarAccessState = com.habitat.companion.core.calendar.CalendarAccessState.NEEDS_PERMISSION,
-    val calendarWriteAccessState: com.habitat.companion.core.calendar.CalendarAccessState = com.habitat.companion.core.calendar.CalendarAccessState.NEEDS_PERMISSION,
-    val agendaEntries: List<com.habitat.companion.data.AgendaEntry> = emptyList(),
+    val calendarAccessState: com.habitat.companion.feature.tasks.calendar.CalendarAccessState = com.habitat.companion.feature.tasks.calendar.CalendarAccessState.NEEDS_PERMISSION,
+    val calendarWriteAccessState: com.habitat.companion.feature.tasks.calendar.CalendarAccessState = com.habitat.companion.feature.tasks.calendar.CalendarAccessState.NEEDS_PERMISSION,
+    val agendaEntries: List<com.habitat.companion.feature.tasks.AgendaEntry> = emptyList(),
     val lastCurboxPing: CurboxPingResult? = null,
     val activeCurboxProfile: CurboxProfile = CurboxProfile.STUDY,
     val breakGlassCooldownSec: Int = 0,
@@ -625,6 +633,9 @@ data class HabitatUiState(
 
     // Sheets, overlays & snackbar
     val pendingPassSheet: PassType? = null,
+    val dayPassCrossCheck: com.habitat.companion.feature.lockdown.VacationPassCheckResult =
+        com.habitat.companion.feature.lockdown.VacationPassCheckResult(),
+    val isPassPurchaseInFlight: Boolean = false,
     val showAppearanceSheet: Boolean = false,
     val showLedgerSheet: Boolean = false,
     val showTaskGateSheet: Boolean = false,

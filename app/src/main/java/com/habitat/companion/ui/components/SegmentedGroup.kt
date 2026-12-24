@@ -24,10 +24,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.habitat.companion.ui.theme.HabitatCorners
-import com.habitat.companion.ui.theme.HabitatMotion
-import com.habitat.companion.ui.theme.HabitatTextTokens
-import com.habitat.companion.ui.theme.HabitatTheme
+import com.habitat.companion.core.theme.HabitatCorners
+import com.habitat.companion.core.theme.HabitatMotion
+import com.habitat.companion.core.theme.HabitatTextTokens
+import com.habitat.companion.core.theme.HabitatTheme
 
 /**
  * Connected tonal list geometry (Metrolist / Curbox M3 Expressive signature).

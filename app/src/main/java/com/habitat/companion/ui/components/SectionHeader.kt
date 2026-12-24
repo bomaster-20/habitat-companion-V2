@@ -15,7 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.habitat.companion.ui.theme.HabitatTheme
+import com.habitat.companion.core.theme.HabitatTheme
 
 @Composable
 fun SectionHeader(

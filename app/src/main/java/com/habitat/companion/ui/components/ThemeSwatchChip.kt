@@ -26,10 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.habitat.companion.ui.theme.HabitatMotion
-import com.habitat.companion.ui.theme.HabitatTheme
-import com.habitat.companion.ui.theme.ThemePreset
-import com.habitat.companion.ui.theme.resolveThemePalette
+import com.habitat.companion.core.theme.HabitatMotion
+import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.core.theme.ThemePreset
+import com.habitat.companion.core.theme.resolveThemePalette
 
 /**
  * Theme preset chip driven strictly from resolveThemePalette().

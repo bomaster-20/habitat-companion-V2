@@ -71,3 +71,80 @@ Verified fixes for issues encountered during real-device setup and testing.
 
 - **Cause:** Samsung One UI or Honor MagicOS battery optimization killed the background process or deferred exact alarms.
 - **Fix:** Set **Battery → Unrestricted** (Samsung) or **App launch → Manual** with all three toggles ON (Honor), exclude **Habitat Companion** and **Curbox** from sleeping apps, and verify **Alarms & reminders** permission is enabled. See [docs/SETUP.md](SETUP.md) Section 9.
+
+---
+
+## `5m Emergency Override` button is disabled or shows cooldown
+
+- **Cause:** An Emergency Override was already triggered within the configured cooldown window (`emergencyOverrideCooldownMinutes`, default `120 min`), including synced `EMERGENCY_OVERRIDE` events from a paired device.
+- **Fix:** Wait until the displayed cooldown expires. Early re-locking an Emergency Override window intentionally grants `0` minutes refunded and preserves the immutable `EMERGENCY_OVERRIDE` audit record.
+
+---
+
+## Proof verification returns retryable error (`challenge_matched` / `task_matched`)
+
+- **Cause:** The model omitted or returned a non-boolean value for either mandatory anti-cheat field (`challenge_matched` hand pose or `task_matched` workspace/task content). Habitat Companion fails closed rather than falling back to `verified` so zero Bum Time can be minted on an incomplete verdict.
+- **Fix:** Retry the verification from **Log Hub → Proofs**, confirm you are using a Gemini Flash model (`thinkingBudget: 0` / `MINIMAL`), and ensure both your hand pose and study material are clearly framed in good lighting.
+
+---
+
+## Bum Time / Emergency Override hits `0:00` while screen is off
+
+- **Fix:** Confirm **Alarms & reminders** permission (`SCHEDULE_EXACT_ALARM`) and OEM background exemptions are active. `PassReconciler` reconciles `TimeBankStore.activeBumWindow` independently of `OwnedPass` grants on exact alarm, `BOOT_COMPLETED`, app update, time/timezone change, and foreground resume.
+
+---
+
+## Weekend Piggy Bank is locked on weekdays
+
+- **Cause:** Unused positive `TODAY` minutes sweep into `WEEKEND_PIGGY_BANK` at midnight (`12:00 AM` default), and spending from the Piggy Bank is gated to your configured `WeekendPreset` (`FRI_SAT` Fri–Sat by default, or `SAT_SUN`).
+- **Fix:** Earn `TODAY` minutes for weekday breaks, or wait until your weekend window opens. Switching `WeekendPreset` from `FRI_SAT` to another preset counts as a looser rule change and is held behind `SettingsChangeDelay`.
+
+---
+
+## Rule or cap edit stays pending (`SettingsChangeDelay`) or pauses across reboot
+
+- **Cause:** Weakening lockdown rules (raising daily caps, cutting override penalty/cooldown, changing `WeekendPreset`, raising payout rates, or disabling pose check) requires waiting out the configured monotonic cooldown (`SystemClock.elapsedRealtime()`). If the device reboots while a delayed change is queued, monotonic elapsed time resets, so the store conservatively resets the timer or requires re-applying on resume.
+- **Fix:** Leave the pending change queued until the countdown hits `Ready`, then tap **Apply**. Stricter edits (e.g., lowering caps or raising penalties) apply immediately and cancel looser pending changes for the same rule key.
+
+---
+
+## Daily category cap reached (`0m` Bum Time minted while XP records)
+
+- **Cause:** Each earn category (`[CAT:LAB]`, `[CAT:LECTURE]`, `[CAT:TASK]`, `Anki`, `Focus`, `Boss`) enforces a daily cap in `TimeBankRules`.
+- **Fix:** This is intentional anti-binge behavior — task completion and RPG XP still record normally, while Bum Time minting is clamped (`0m`) for that category until the `12:00 AM` logical-day rollover. Earn from another category or adjust caps via Settings (subject to Change Delay if increased).
+
+---
+
+## AnkiDroid daily progress resets at `4:00 AM` while Habitat rolls over at `12:00 AM`
+
+- **Cause:** Habitat rolls over logical days at `rolloverHour = 0` (`12:00 AM`), whereas AnkiDroid defaults to starting its study day at `4:00 AM`.
+- **Fix:** Between `12:00 AM` and `3:59 AM`, AnkiDroid still groups new reviews under the prior Anki day. Either align AnkiDroid's *New day starts at* preference or complete late-night reviews before `12:00 AM`.
+
+---
+
+## Gemini Schedule Import rejects file (`> 8 MB`) or fails schema validation
+
+- **Cause:** `ScheduleImportEngine` caps input images/PDFs at `8 MB` (`schedule_import_tmp/` is cleaned up automatically), blocks empty/non-JSON responses, and rejects items without valid `yyyy-MM-dd` dates or allowed categories.
+- **Fix:** Crop screenshots or split large syllabus PDFs under `8 MB`, confirm a valid Gemini Flash model + BYOK key in **Settings → AI Proof**, and retry from **Quests → Import**.
+
+---
+
+## Instant LAN Sync shows `ISOLATED_OR_UNAVAILABLE` on campus/public Wi-Fi
+
+- **Cause:** Many university, dorm, and cafe routers block peer-to-peer mDNS/TCP traffic between clients on the same SSID (AP/client isolation), raising `ConnectException` / `SocketTimeoutException` / `NoRouteToHostException`.
+- **Fix:** `LanSyncEngine` degrades gracefully without crashing — simply switch to or leave **Google Drive (`appDataFolder`)** active on cellular or home Wi-Fi, and use **Pairing Key Vault via Drive** instead of local LAN when client isolation is enabled.
+
+---
+
+## Pairing Key Vault locked out or expired
+
+- **Cause:** Encrypted pairing blobs (`vault_<id>.enc.json`) expire strictly after **5 minutes** (`PairingKeyVault.VAULT_TTL_MS`) and permanently invalidate the active session after **5 failed code attempts**.
+- **Fix:** Generate a fresh one-time pairing code on the sender device and verify characters (`PAIRING_ALPHABET` already excludes ambiguous `0`, `O`, `1`, `I`, `l`).
+
+---
+
+## Sync shows `CAP_CLAMPED` or `CLOCK_SKEW_CLAMPED` in Conflict Audit Log
+
+- **Cause:** Two devices earned offline inside the same daily category exceeding the configured daily cap (so `planPostMergeCapClamping()` inserted an idempotent `-Xm` `CAP_CLAMPED` offset), or an incoming envelope carried a future timestamp `> 5m` / oversized unlock duration.
+- **Fix:** Inspect the transparent **Conflict Audit Log** inside **Settings → Sync & Backup** to verify which device and category triggered the clamp. Everything converges deterministically across both devices.
+

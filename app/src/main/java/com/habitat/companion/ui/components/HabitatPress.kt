@@ -49,10 +49,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.habitat.companion.ui.state.CornerStyle
-import com.habitat.companion.ui.theme.HabitatMotion
-import com.habitat.companion.ui.theme.HabitatTheme
-import com.habitat.companion.ui.theme.MotionPreset
-import com.habitat.companion.ui.theme.performHabitatHaptic
+import com.habitat.companion.core.theme.HabitatMotion
+import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.core.theme.MotionPreset
+import com.habitat.companion.core.theme.performHabitatHaptic
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

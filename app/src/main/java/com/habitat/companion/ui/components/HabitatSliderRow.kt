@@ -17,10 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.habitat.companion.ui.theme.HabitatCorners
-import com.habitat.companion.ui.theme.HabitatTextTokens
-import com.habitat.companion.ui.theme.HabitatTheme
-import com.habitat.companion.ui.theme.RollingTabularText
+import com.habitat.companion.core.theme.HabitatCorners
+import com.habitat.companion.core.theme.HabitatTextTokens
+import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.core.theme.RollingTabularText
 
 /**
  * Isolated Material 3 slider wrapper with rolling tabular value badge.

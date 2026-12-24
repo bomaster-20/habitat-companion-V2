@@ -3,7 +3,7 @@ package com.habitat.companion.core.shizuku
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import com.habitat.companion.curbox.HabitatDiag
+import com.habitat.companion.core.diag.HabitatDiag
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

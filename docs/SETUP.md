@@ -63,7 +63,8 @@ Required **only** if you want Google Tasks sync and/or Google Drive `appDataFold
 3. Open Habitat Companion → **Settings → System APIs**, select your Curbox package if multiple are installed, and tap **Approve / Connect**.
    - Permission approval launches `ACTION_REQUEST_PERMISSION` **without** `FLAG_ACTIVITY_NEW_TASK` so Curbox verifies `callingPackage` and returns the result reliably.
 4. *(Optional)* In Curbox, add **Habitat Companion** as an Unlock Requirement Plugin (`CurboxUnlockConditionActivity`) to gate group unlocks behind live camera AI proof.
-5. **Map local Curbox group IDs:** Open Sync/Lock settings on **each** device and map logical tiers (`Social`, `Video`, `Games`, `Study Allowlist`) to that device's own Curbox group IDs (Focus / App Blocker / Grayscale / Keyword targets). Because IDs differ per install, sync never overwrites your local map.
+5. **Map local Curbox group IDs:** Open Sync/Lock settings on **each** device and map logical tiers (**`Tier 1`**, **`Tier 2`**, plus legacy `Social`, `Video`, `Games`, `Study Allowlist`) to that device's own Curbox group IDs (Focus / App Blocker / Grayscale / Keyword targets). If a device only defines one group, `resolveTierTargets()` falls back cleanly to that group. Because IDs differ per install, sync never overwrites your local map.
+6. **Review Essentials Allowlist:** Confirm critical apps (utilities, Uber, banking, WhatsApp, Messenger, tablet/laptop Telegram) stay excluded from Curbox distraction groups using the **Essentials Allowlist Checklist**.
 
 ---
 
@@ -90,6 +91,7 @@ Shizuku API `13.1.5` is tracked completely independently of Curbox (works with b
 1. Install **AnkiDroid** and ensure your collection is synced (see the sync-freshness note in [VERIFICATION.md](VERIFICATION.md)).
 2. Open Habitat Companion → **Quests → Anki** (or Settings) and grant the AnkiDroid database permission (`com.ichi2.anki.permission.READ_WRITE_DATABASE`).
 3. **Read-only guarantee:** Habitat Companion only reads deck metadata and card counts via `FlashCardsContract` — it never modifies, suspends, or deletes Anki cards.
+4. **Rollover note (`4:00 AM` vs `12:00 AM`):** Habitat rolls over `TODAY` → `WEEKEND_PIGGY_BANK` at **`12:00 AM`** (`rolloverHour = 0`), while AnkiDroid's default *New day starts at* setting is **`4:00 AM`**. Between `12:00 AM` and `3:59 AM`, AnkiDroid may still count reviews in the previous Anki day until `4:00 AM`; set AnkiDroid's rollover to match or keep that 4-hour offset in mind.
 
 ---
 
@@ -99,6 +101,7 @@ Shizuku API `13.1.5` is tracked completely independently of Curbox (works with b
 2. Open Habitat Companion → **Settings → AI Proof**, paste the key, and tap **Test & Save**.
 3. Your key is encrypted with AES-256-GCM using Android Keystore (`habitat_gemini_prefs.xml`), excluded from cloud backups, and sent strictly via the `x-goog-api-key` HTTP header.
 4. Habitat Companion discovers available models automatically and caches the list for 24 hours.
+5. Once saved, you can also import screenshots or PDFs (`<= 8 MB`) of course schedules from **Quests → Import** (`ScheduleImportSheet`), review/edit every parsed date and `[CAT:*]` category tag, and batch-create tasks + optional calendar events.
 
 ---
 
@@ -115,3 +118,14 @@ Aggressive OEM task killers can delay `PassExpiryReceiver` exact alarms and peri
 1. **Settings → Apps → Apps → Habitat Companion → Power usage details → App launch**: switch **Manage automatically** **OFF**, then enable **Auto-launch**, **Secondary launch**, and **Run in background**.
 2. **Settings → Battery → More battery settings → Stay connected when device sleeps** (recommended for reliable cross-device sync).
 3. Open **Recent apps** and swipe down / lock **Habitat Companion** and **Curbox** so clearing recents does not kill active focus sessions.
+
+---
+
+## 10. Instant LAN Sync & One-Time Pairing-Code Key Vault
+
+To pair your Phone and Tablet and share your BYOK Gemini key + LAN encryption key with zero plaintext storage:
+
+1. Connect both devices to the same Wi-Fi network (note: campus/public Wi-Fi with AP client isolation will automatically report `ISOLATED_OR_UNAVAILABLE` — use **Drive `appDataFolder`** in that case).
+2. On the source device (with your Gemini key already saved), open **Settings → Sync & Backup → Pairing Key Vault** and tap **Generate Code**.
+3. On the second device, open **Pairing Key Vault**, enter the 8-character code (expires in **5 minutes**; locks after **5 failed attempts**), and confirm to import both the Gemini key into Android Keystore and the paired 256-bit LAN key into backup-excluded `habitat_sync_prefs.xml`.
+4. Tap **LAN Peers → Sync Now** to push encrypted AES-256-GCM frames (`_habitat-sync._tcp.`) directly over local Wi-Fi, or toggle **Theme & Appearance** sync to keep visual presets matching across devices.

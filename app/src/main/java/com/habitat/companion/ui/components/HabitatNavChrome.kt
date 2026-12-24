@@ -57,13 +57,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.habitat.companion.ui.overlays.walkthroughTarget
+import com.habitat.companion.feature.settings.walkthroughTarget
 import com.habitat.companion.ui.state.BarStyle
 import com.habitat.companion.ui.state.HabitatTabId
-import com.habitat.companion.ui.theme.HabitatMotion
-import com.habitat.companion.ui.theme.HabitatTheme
-import com.habitat.companion.ui.theme.MotionPreset
-import com.habitat.companion.ui.theme.performHabitatHaptic
+import com.habitat.companion.core.theme.HabitatMotion
+import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.core.theme.MotionPreset
+import com.habitat.companion.core.theme.performHabitatHaptic
 
 /** Top-level navigation destination pairing a tab identifier with its label and icon states. */
 data class HabitatNavDestination(

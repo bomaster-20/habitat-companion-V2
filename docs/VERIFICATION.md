@@ -31,12 +31,24 @@ Habitat Companion verifies study completions and Curbox unlock conditions throug
   - **Gemini 2.5 Flash** models: sets `thinkingBudget: 0` so verification returns promptly instead of timing out on default dynamic thinking budgets.
   - **Pro / older / unknown** models: omits `thinkingConfig` entirely to avoid HTTP `400` errors.
 - **Model-aware `mediaResolution`:** For Gemini 2.5/3, requests `MEDIA_RESOLUTION_HIGH` when counting raised fingers and `MEDIA_RESOLUTION_MEDIUM` otherwise.
-- **Strict JSON output & confidence threshold:** Uses structured `responseSchema`, `MIN_CONFIDENCE = 0.70f`, and a system guard treating all text inside the photo and task title as untrusted data (prompt-injection defense).
+- **Strict JSON output, mandatory dual check & confidence threshold:** Uses structured `responseSchema`, `MIN_CONFIDENCE = 0.70f`, and a system guard treating all text inside the photo and task title as untrusted data (prompt-injection defense). Both `challenge_matched` (hand pose, controlled by `TimeBankRules.requireProofPoseCheck = true` behind Change Delay) and `task_matched` (workspace/task content) are **strictly required boolean fields** — missing or non-boolean fields fail closed as `Verdict.RetryableError` with no fallback to `verified`, and zero Bum Time is ever minted for `Rejected`, `Pending`, or `Error` outcomes. Optional `questions_answered` and `score_text` fields extract MCQ summary progress cleanly without relaxing the boolean gate.
 - **Finger-count parsing (`FINGER_COUNT_REGEX`):** Matches `1..5` fingers across stacked adjectives (`(?:(?:raised|index)\s+)*`) so phrasing like `"1 raised index finger"` or `"(2 fingers)"` is parsed reliably.
 
 ---
 
-## 3. Fail-Closed Curbox Unlock Plugin (`CurboxUnlockConditionActivity`)
+## 3. Continuous **End-of-Unit Block** Proofs (`EndOfUnitBlockStore`)
+
+Designed for continuous lecture watching or tablet study (e.g., Notein + MCQ banks) with zero forced Pomodoro breaks:
+
+- **Zero pre-minting:** Starting a block creates durable local state (`habitat_end_of_unit_prefs`) with an optional Start baseline photo reference and mints **`0` Bum Time** until the mandatory End snapshot passes **`AI_VERIFIED`**.
+- **Modes:**
+  - `WORK_SNAPSHOT` — verifies completed notes/lecture slide + hand pose.
+  - `MCQ_SUMMARY` — verifies completed quiz/MCQ score summary + hand pose and extracts optional `questions_answered` and `score_text`.
+- **Category Cap routing:** Passing verification mints minutes into the block's configured `EarnCategory` (`LECTURE`, `LAB`, or `TASK`) via `recordCappedEarnEvent()`.
+
+---
+
+## 4. Fail-Closed Curbox Unlock Plugin (`CurboxUnlockConditionActivity`)
 
 When Curbox invokes Habitat Companion as an Unlock Requirement Plugin:
 
@@ -52,16 +64,28 @@ When Curbox invokes Habitat Companion as an Unlock Requirement Plugin:
 
 ---
 
-## 4. AnkiDroid Verification (`AnkiRepository`)
+## 5. AnkiDroid Two-Stage Verification (`AnkiRepository`)
 
 - **API:** Queries AnkiDroid's `FlashCardsContract` ContentProvider using `com.ichi2.anki.permission.READ_WRITE_DATABASE`.
 - **Read-only guarantee:** Habitat Companion **never** writes, suspends, adds, or deletes Anki cards.
-- **Count format:** Reads `deck_count` JSONArray `[learn, review, new]` per deck.
-- **Anti-cheat empty-deck check:** Empty decks (zero non-suspended cards) cannot spoof a `CLEAR_DECKS` completion.
-- **Sync-freshness caveat:** `FlashCardsContract` reflects the **local** AnkiDroid database on that device. If you review cards on your phone or desktop, run **Sync** inside AnkiDroid on the target device before refreshing counts in Habitat Companion.
+- **Two-Stage Payouts (`AnkiVerifierEngine.evaluateTwoStage`):**
+  - **Stage 1 (`anki_daily_<yyyy-MM-dd>`):** Daily target met (`reviewedToday >= dailyTarget`) → **`+15m`** default (`bumMinutesPerDailyTarget`).
+  - **Stage 2 (`anki_clear_<yyyy-MM-dd>`):** All due cards cleared (`0 due` across tracked decks) → **`+10m` extra** default (`bumMinutesPerStage2Clear`).
+- **Anti-cheat & accuracy rules:**
+  - **Empty-deck guard:** Decks with `0` non-suspended cards cannot spoof Stage 1 or Stage 2 completion.
+  - **`rated:1` footnote:** `reviewedToday` reflects AnkiDroid's `rated:1` **unique notes** reviewed in the current logical Anki day (`4:00 AM` rollover), not raw `revlog` press counts.
+  - **Sync-freshness & rollover note:** `FlashCardsContract` reads the **local** AnkiDroid DB (sync AnkiDroid first if reviewed on another device). Habitat resets at `12:00 AM` while AnkiDroid resets at `4:00 AM`; see [LOCKDOWN_AND_ECONOMY.md](LOCKDOWN_AND_ECONOMY.md).
 
 ---
 
-## Planned Verification Improvements (Roadmap)
+## 6. BYOK Gemini Schedule Import (`ScheduleImportEngine` & `ScheduleImportSheet`)
 
-- **Phase 2 / 4:** Expanded challenge prompt variety and optional on-device pre-checks prior to Gemini API upload.
+- **Zero-permission input:** Paste timetable text or pick an image/PDF via `ActivityResultContracts.OpenDocument` (no broad storage permission needed), capped strictly at **`8 MB`** (`MAX_IMPORT_BYTES`) with temp files in `cacheDir/schedule_import_tmp/` deleted deterministically in `finally`.
+- **Strict schema & review gate:** Reuses `GeminiProofVerifier.generateRawContent()` (`x-goog-api-key`, `15s` connect / `60s` read), rejects invalid categories, malformed dates, or non-positive durations, and always shows an **editable preview checklist** before saving.
+- **Persistence:** Selected items save as `[CAT:LAB]` / `[CAT:LECTURE]` / `[CAT:EXAM]` / `[CAT:STUDY]`-tagged `UnifiedTaskItem` rows (plus optional `CalendarContract.Events` write when permitted).
+
+---
+
+## 7. Day-Pass Gemini Risk Verification (`VacationPassCrossCheckEngine`)
+
+Before purchasing `PassType.DAY` in `ShopScreen`, `VacationPassCrossCheckEngine.verify()` combines local Calendar + Tasks checks with a live `GeminiProofVerifier.generateRawContent()` schedule risk audit expecting `{"safe_to_grant": boolean, "risk_level": ..., "reason": ...}`. Any missing API key, offline state, HTTP failure, or malformed response fails closed (`BLOCKED`).

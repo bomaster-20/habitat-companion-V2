@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.habitat.companion.ui.theme.HabitatTheme
+import com.habitat.companion.core.theme.HabitatTheme
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin

@@ -7,9 +7,9 @@ Habitat Companion is a local-first, BYOK Android app with no developer-operated 
 - `habitat_gemini_prefs.xml` (AES-256-GCM Keystore-encrypted Gemini API key & model cache)
 - `habitat_google_tasks_prefs.xml` (Google Tasks OAuth state & access token cache)
 - `habitat_drive_auth_prefs.xml` (Google Drive `appDataFolder` OAuth state & token cache)
-- `habitat_sync_prefs.xml` (device UUID, sync metadata, local Curbox group map, SAF URI)
+- `habitat_sync_prefs.xml` (device UUID, sync metadata, local Curbox group map, SAF URI, paired LAN peer keys, and conflict audit log)
 
-See [docs/SYNC_AND_SECURITY.md](docs/SYNC_AND_SECURITY.md) for the complete storage table and anti-cheat boundary notes (including the fail-closed `CurboxUnlockConditionActivity` contract).
+See [docs/SYNC_AND_SECURITY.md](docs/SYNC_AND_SECURITY.md) for the complete storage table and anti-cheat boundary notes (including the fail-closed `CurboxUnlockConditionActivity` contract, strict mandatory boolean `challenge_matched` & `task_matched` proof verification with zero Bum Time on `Rejected`/`Pending`/`Error`, immutable `EMERGENCY_OVERRIDE` audit entries retained across history pruning, `ScheduleImportEngine` `8 MB` size limit + `cacheDir/schedule_import_tmp/` cleanup + prompt-injection guard, monotonic `SystemClock.elapsedRealtime()` + `BOOT_COUNT` `SettingsChangeDelay` gating, `PairingKeyVault` `PBKDF2WithHmacSHA256 >= 100k` / `5m` TTL / `5`-attempt lockout key transfer, and AES-256-GCM `LanSyncCrypto` replay/skew defense).
 
 ## Reporting a Vulnerability
 

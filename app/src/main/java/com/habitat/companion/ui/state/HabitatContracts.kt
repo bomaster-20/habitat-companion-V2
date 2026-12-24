@@ -1,16 +1,16 @@
 package com.habitat.companion.ui.state
 
 import androidx.compose.runtime.Immutable
-import com.habitat.companion.ui.theme.AccentIntensity
-import com.habitat.companion.ui.theme.DensityPreset
-import com.habitat.companion.ui.theme.DotMatrixIntensity
-import com.habitat.companion.ui.theme.DotMatrixPalettePreset
-import com.habitat.companion.ui.theme.DotMatrixPattern
-import com.habitat.companion.ui.theme.MotionPreset
-import com.habitat.companion.ui.theme.ShapeProfile
-import com.habitat.companion.ui.theme.SurfaceStyle
-import com.habitat.companion.ui.theme.ThemePolarity
-import com.habitat.companion.ui.theme.ThemePreset
+import com.habitat.companion.core.theme.AccentIntensity
+import com.habitat.companion.core.theme.DensityPreset
+import com.habitat.companion.core.theme.DotMatrixIntensity
+import com.habitat.companion.core.theme.DotMatrixPalettePreset
+import com.habitat.companion.core.theme.DotMatrixPattern
+import com.habitat.companion.core.theme.MotionPreset
+import com.habitat.companion.core.theme.ShapeProfile
+import com.habitat.companion.core.theme.SurfaceStyle
+import com.habitat.companion.core.theme.ThemePolarity
+import com.habitat.companion.core.theme.ThemePreset
 import kotlin.math.roundToInt
 
 /**
@@ -101,12 +101,12 @@ enum class HabitatTabId(
     val defaultLabel: String,
     val isPinned: Boolean = false,
 ) {
-    FOCUS("Focus", isPinned = true),
+    FOCUS("Home", isPinned = true),
     SHOP("Shop"),
-    PLUGINS("Plugins"),
+    PLUGINS("Tasks"),
     BOSS("Boss"),
-    TREE("Tree"),
-    LEDGER("Ledger"),
+    TREE("Skills"),
+    LEDGER("More"),
     SETTINGS("Settings", isPinned = true),
 }
 
@@ -126,7 +126,7 @@ enum class NavPreset(
     ),
     BALANCED(
         label = "Balanced",
-        tabs = listOf(HabitatTabId.FOCUS, HabitatTabId.SHOP, HabitatTabId.PLUGINS, HabitatTabId.SETTINGS),
+        tabs = listOf(HabitatTabId.FOCUS, HabitatTabId.PLUGINS, HabitatTabId.SHOP, HabitatTabId.LEDGER, HabitatTabId.SETTINGS),
     ),
     FULL_RPG(
         label = "Full RPG",

@@ -46,10 +46,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.habitat.companion.data.LocalHabitatStyle
-import com.habitat.companion.ui.theme.HabitatMono
-import com.habitat.companion.ui.theme.HabitatTextTokens
-import com.habitat.companion.ui.theme.HabitatTheme
+import com.habitat.companion.core.database.LocalHabitatStyle
+import com.habitat.companion.core.theme.HabitatMono
+import com.habitat.companion.core.theme.HabitatTextTokens
+import com.habitat.companion.core.theme.HabitatTheme
 
 /**
  * Shared responsive design tokens & structural building blocks for Habitat Companion.

@@ -2,7 +2,7 @@
 
 > **Module Layout Note:** Habitat Companion is currently a **single-module** Android project (`:app`). The plugin contracts live in-module rather than in separate Gradle subprojects:
 > - Pure-JVM contracts & registry: `app/src/main/kotlin/com/habitat/companion/plugin/PluginContracts.kt`
-> - Camera/Curbox proof plugin contract: `app/src/main/java/com/habitat/companion/plugins/ProofPlugin.kt`
+> - Camera/Curbox proof plugin contract: `app/src/main/java/com/habitat/companion/feature/proofs/ProofPlugin.kt`
 >
 > Extracting standalone `:core:plugin-api` / external companion APK loading is **Planned (Phase 2 / 4)** and not yet built.
 
@@ -15,7 +15,7 @@ The in-module plugin architecture defines three pure-Kotlin extension points plu
 1. **`EarnProvider`** — Sources of Gold/XP/HP rewards (`app/src/main/kotlin/com/habitat/companion/plugin/PluginContracts.kt`).
 2. **`UnlockGate`** — Custom friction or checks before spending/unlocking (`PluginContracts.kt`).
 3. **`RuleTrigger`** — Automated schedule/calendar-driven rules (`PluginContracts.kt`).
-4. **`ProofPlugin`** — Live proof verification boundary used by `CurboxUnlockProofPlugin` (`app/src/main/java/com/habitat/companion/plugins/ProofPlugin.kt`).
+4. **`ProofPlugin`** — Live proof verification boundary used by `CurboxUnlockProofPlugin` (`app/src/main/java/com/habitat/companion/feature/proofs/ProofPlugin.kt`).
 
 Contracts are plain Kotlin interfaces — no reflection, Hilt, or KSP annotation processing. Plugin metadata and enable/config flags are persisted via `PluginRegistry` and SQLite (`plugin_configs` in `habitat_companion_ledger.db`).
 

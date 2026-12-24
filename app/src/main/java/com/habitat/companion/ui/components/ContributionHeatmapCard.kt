@@ -37,11 +37,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.habitat.companion.ui.state.FrameConfig
 import com.habitat.companion.ui.state.HeatmapDayCell
-import com.habitat.companion.ui.theme.DotMatrixPalettePreset
-import com.habitat.companion.ui.theme.HabitatMono
-import com.habitat.companion.ui.theme.HabitatTextTokens
-import com.habitat.companion.ui.theme.HabitatTheme
-import com.habitat.companion.ui.theme.copy
+import com.habitat.companion.core.theme.DotMatrixPalettePreset
+import com.habitat.companion.core.theme.HabitatMono
+import com.habitat.companion.core.theme.HabitatTextTokens
+import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.core.theme.copy
 
 /**
  * Reusable GitHub-style pixel contribution heatmap matching the active FrameConfig & LED palette.

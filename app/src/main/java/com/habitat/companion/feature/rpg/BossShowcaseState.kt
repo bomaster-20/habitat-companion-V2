@@ -93,4 +93,48 @@ object BossShowcaseState {
     /** Returns the neighbor indices (`prev`, `next`) prefetched in `FULL_SCREEN` mode. */
     fun neighborIndices(currentIndex: Int, total: Int = TOTAL_WEEKS): Pair<Int, Int> =
         stepWeekIndex(currentIndex, -1, total) to stepWeekIndex(currentIndex, +1, total)
+
+    /**
+     * Resolves a strictly self-consistent header state for the Boss screen so `headerLabel`,
+     * `isCurrentWeekSelected`, and `displayedEntry` can NEVER contradict each other (fixes Bug B).
+     * Clamps ISO Week 53 overtime (`currentIsoWeekIndex >= 51` or `isOvertime == true`) cleanly to
+     * `w52_year_sovereign` (index 51) with `" · Year-End Overtime"`.
+     */
+    fun resolveBossWeekHeader(
+        currentIsoWeekIndex: Int,
+        isOvertime: Boolean,
+        selectedSlotIndex: Int,
+    ): BossWeekHeaderState {
+        val clampedCurrent = currentIsoWeekIndex.coerceIn(0, TOTAL_WEEKS - 1)
+        val effectiveCurrent = if (isOvertime) TOTAL_WEEKS - 1 else clampedCurrent
+        val clampedSelected = selectedSlotIndex.coerceIn(0, TOTAL_WEEKS - 1)
+        val isCurrentSelected = clampedSelected == effectiveCurrent
+        val displayedEntry = BossCatalog.byIndex(clampedSelected)
+        val currentEntry = BossCatalog.byIndex(effectiveCurrent)
+        val overtimeSuffix = if (isOvertime) " · Year-End Overtime" else ""
+        val headerLabel = if (isCurrentSelected) {
+            "ISO Week ${displayedEntry.weekNumber}/$TOTAL_WEEKS$overtimeSuffix · ${displayedEntry.family.label}"
+        } else {
+            "Viewing W${displayedEntry.weekNumber}/$TOTAL_WEEKS · Live W${currentEntry.weekNumber}/$TOTAL_WEEKS$overtimeSuffix"
+        }
+        return BossWeekHeaderState(
+            effectiveCurrentIndex = effectiveCurrent,
+            displayedIndex = clampedSelected,
+            displayedEntry = displayedEntry,
+            isCurrentWeekSelected = isCurrentSelected,
+            isOvertime = isOvertime,
+            headerLabel = headerLabel,
+        )
+    }
 }
+
+/** Pure-JVM consistent snapshot for the Boss screen header and active card. */
+data class BossWeekHeaderState(
+    val effectiveCurrentIndex: Int,
+    val displayedIndex: Int,
+    val displayedEntry: BossCatalogEntry,
+    val isCurrentWeekSelected: Boolean,
+    val isOvertime: Boolean,
+    val headerLabel: String,
+)
+

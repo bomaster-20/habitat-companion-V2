@@ -206,6 +206,7 @@ object EngravingBitmapCache {
             it.lru.clear()
             it.bitmaps.clear()
         }
+        BossRigLayerCache.clearAll()
     }
 
     fun snapshotCounts(): EngravingCacheStats = synchronized(lock) {

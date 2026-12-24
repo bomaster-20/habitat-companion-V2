@@ -30,7 +30,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Upgrade
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import com.habitat.companion.ui.components.HabitatProgressBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -311,17 +311,10 @@ private fun FatigueHeatBanner(state: HabitatUiState) {
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
-        val frameConfig = LocalFrameConfig.current
-        val barShape = frameConfig.shapeFor(isCompact = true)
-        LinearProgressIndicator(
-            progress = { heatFrac },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(barShape),
+        HabitatProgressBar(
+            progress = heatFrac,
             color = heatColor,
             trackColor = semantics.cardHighest,
-            strokeCap = if (frameConfig.cornerStyle == CornerStyle.SOFT_ROUNDED) StrokeCap.Round else StrokeCap.Butt,
         )
     }
 }

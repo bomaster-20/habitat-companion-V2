@@ -1324,6 +1324,7 @@ fun HabitatCompanionTheme(
     appearanceConfig: com.habitat.companion.ui.state.AppearanceConfig = com.habitat.companion.ui.state.AppearanceConfig(),
     customPalette: CustomHexPalette? = null,
     motionTuning: HabitatMotionTuning = HabitatMotionTuning(),
+    typographyOverride: androidx.compose.material3.Typography? = null,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -1442,8 +1443,15 @@ fun HabitatCompanionTheme(
         LocalHabitatMotionTuning provides motionTuning,
     ) {
         MaterialTheme(
-            colorScheme = finalResolved.colorScheme,
-            typography = HabitatTypography,
+            colorScheme = if (effectiveAmoled) {
+                finalResolved.colorScheme.copy(
+                    background = Color.Black,
+                    surface = Color.Black,
+                )
+            } else {
+                finalResolved.colorScheme
+            },
+            typography = typographyOverride ?: HabitatTypography,
             shapes = HabitatShapes,
             content = content,
         )

@@ -84,9 +84,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.runtime.mutableLongStateOf
 import com.habitat.companion.core.theme.HabitatHaptics
 import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.ui.components.BurstKind
+import com.habitat.companion.ui.components.ConnectedGroupAction
+import com.habitat.companion.ui.components.HabitatConnectedButtonGroup
+import com.habitat.companion.ui.components.HabitatProgressBar
 import com.habitat.companion.ui.components.HabitatTokens
 import com.habitat.companion.ui.components.StatusBadge
 import com.habitat.companion.ui.state.BossCatalog
@@ -123,6 +129,7 @@ fun BossWindowCard(
     onPrimaryAction: (() -> Unit)?,
     primaryActionLabel: String?,
     modifier: Modifier = Modifier,
+    onStepBoss: ((Int) -> Unit)? = null,
 ) {
     val semantics = HabitatTheme.colors
     val feel = HabitatTheme.feel
@@ -130,6 +137,7 @@ fun BossWindowCard(
     val haptics = LocalHapticFeedback.current
     val accent = bossEntryAccent(entry, isDark)
     val plateBg = if (isDark) ShowcaseObsidianBg else ShowcasePaperBg
+    var rigActionKey by remember { mutableLongStateOf(0L) }
     val phase = when {
         isDefeated -> BossPhase.SLAIN
         isCurrentWeek -> state.currentBossPhase
@@ -166,30 +174,31 @@ fun BossWindowCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Archival engraving frame (`THUMB` LOD, tap expands to HALF_SCREEN)
+            // Archival articulated 1:1 engraving frame (fixes Bug C vertical squash!)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(4f / 3f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .widthIn(max = 380.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(plateBg)
                     .testTag("boss_window_art"),
+                contentAlignment = Alignment.Center,
             ) {
-                StipplePointCloudCanvas(
+                BossRigRenderer(
                     slot = entry.slot,
-                    palette = state.equippedPalette,
-                    progress = hpFrac,
-                    brokenSeals = if (isCurrentWeek) state.bossSeals.count { it.broken } else 0,
-                    bossPhase = phase,
                     isDark = isDark,
                     accentColor = accent,
                     backgroundColor = plateBg,
-                    highContrast = state.accessibility.highContrast,
                     reduceMotion = state.effectiveReduceMotion,
-                    breathingEnabled = state.breathingEnabled && isCurrentWeek,
-                    lod = EngravingLod.THUMB,
+                    artAnimationsEnabled = state.artAnimationsEnabled && state.breathingEnabled,
+                    idleAmplitude = state.bossIdleAmplitude,
+                    hitReactionIntensity = state.bossHitReactionIntensity,
                     lockedSilhouette = lockedSilhouette,
-                    onTapPulse = {
+                    actionTriggerKey = rigActionKey,
+                    actionBurstKind = BurstKind.BOSS_IMPACT,
+                    onTapRig = {
                         HabitatHaptics.tick(haptics, strong = false, reduceMotion = state.effectiveReduceMotion)
                         onExpandHalf()
                     },
@@ -330,12 +339,39 @@ fun BossWindowCard(
                         color = semantics.mutedCaption,
                     )
                 }
-                LinearProgressIndicator(
-                    progress = { hpFrac },
-                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+                HabitatProgressBar(
+                    progress = hpFrac,
                     color = if (phase == BossPhase.ENRAGED) semantics.danger else if (isDefeated) semantics.positive else accent,
                     trackColor = accent.copy(alpha = 0.16f),
-                    strokeCap = StrokeCap.Round,
+                )
+            }
+
+            // Metrolist connected morphing Prev | Poke/Strike | Next group
+            if (onStepBoss != null) {
+                HabitatConnectedButtonGroup(
+                    accentColor = accent,
+                    actions = listOf(
+                        ConnectedGroupAction(
+                            label = "Prev",
+                            icon = Icons.Rounded.ChevronLeft,
+                            testTag = "boss_window_prev",
+                            onClick = { onStepBoss(-1) },
+                        ),
+                        ConnectedGroupAction(
+                            label = if (isDefeated) "Inspect" else "Poke",
+                            icon = Icons.Rounded.Bolt,
+                            isPrimary = true,
+                            testTag = "boss_window_poke",
+                            burstKind = BurstKind.BOSS_IMPACT,
+                            onClick = { rigActionKey++ },
+                        ),
+                        ConnectedGroupAction(
+                            label = "Next",
+                            icon = Icons.Rounded.ChevronRight,
+                            testTag = "boss_window_next",
+                            onClick = { onStepBoss(+1) },
+                        ),
+                    ),
                 )
             }
 
@@ -467,24 +503,24 @@ fun BossHalfScreenShowcase(
                             modifier = Modifier
                                 .weight(0.55f)
                                 .fillMaxHeight()
-                                .background(plateBg),
+                                .background(plateBg)
+                                .padding(16.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            StipplePointCloudCanvas(
+                            BossRigRenderer(
                                 slot = entry.slot,
-                                palette = state.equippedPalette,
-                                progress = hpFrac,
-                                brokenSeals = if (isCurrentWeek) state.bossSeals.count { it.broken } else 0,
-                                bossPhase = phase,
                                 isDark = isDark,
                                 accentColor = accent,
                                 backgroundColor = plateBg,
-                                highContrast = state.accessibility.highContrast,
                                 reduceMotion = state.effectiveReduceMotion,
-                                breathingEnabled = state.breathingEnabled,
-                                lod = EngravingLod.HALF_SCREEN,
+                                artAnimationsEnabled = state.artAnimationsEnabled && state.breathingEnabled,
+                                idleAmplitude = state.bossIdleAmplitude,
+                                hitReactionIntensity = state.bossHitReactionIntensity,
                                 lockedSilhouette = lockedSilhouette,
-                                onTapPulse = onOpenFullScreen,
-                                modifier = Modifier.fillMaxSize(),
+                                onTapRig = onOpenFullScreen,
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .aspectRatio(1f, matchHeightConstraintsFirst = true),
                             )
                         }
                         Box(
@@ -527,25 +563,22 @@ fun BossHalfScreenShowcase(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(1.15f)
+                            .aspectRatio(1f)
                             .clip(RoundedCornerShape(16.dp))
                             .background(plateBg),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        StipplePointCloudCanvas(
+                        BossRigRenderer(
                             slot = entry.slot,
-                            palette = state.equippedPalette,
-                            progress = hpFrac,
-                            brokenSeals = if (isCurrentWeek) state.bossSeals.count { it.broken } else 0,
-                            bossPhase = phase,
                             isDark = isDark,
                             accentColor = accent,
                             backgroundColor = plateBg,
-                            highContrast = state.accessibility.highContrast,
                             reduceMotion = state.effectiveReduceMotion,
-                            breathingEnabled = state.breathingEnabled,
-                            lod = EngravingLod.HALF_SCREEN,
+                            artAnimationsEnabled = state.artAnimationsEnabled && state.breathingEnabled,
+                            idleAmplitude = state.bossIdleAmplitude,
+                            hitReactionIntensity = state.bossHitReactionIntensity,
                             lockedSilhouette = lockedSilhouette,
-                            onTapPulse = onOpenFullScreen,
+                            onTapRig = onOpenFullScreen,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -817,26 +850,27 @@ fun BossFullScreenShowcase(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                StipplePointCloudCanvas(
-                    slot = entry.slot,
-                    palette = state.equippedPalette,
-                    progress = if (isCurrentWeek) state.weeklyBoss.hpFraction else if (isDefeated) 0f else 1f,
-                    brokenSeals = if (isCurrentWeek) state.bossSeals.count { it.broken } else 0,
-                    bossPhase = when {
-                        isDefeated -> BossPhase.SLAIN
-                        isCurrentWeek -> state.currentBossPhase
-                        else -> BossPhase.DORMANT
-                    },
-                    isDark = isDark,
-                    accentColor = accent,
-                    backgroundColor = plateBg,
-                    highContrast = state.accessibility.highContrast,
-                    reduceMotion = state.effectiveReduceMotion,
-                    breathingEnabled = state.breathingEnabled && isCurrentWeek,
-                    lod = EngravingLod.FULL_SCREEN,
-                    lockedSilhouette = lockedSilhouette,
-                    modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
-                )
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val stageSide = minOf(maxWidth, maxHeight)
+                    BossRigRenderer(
+                        slot = entry.slot,
+                        isDark = isDark,
+                        accentColor = accent,
+                        backgroundColor = plateBg,
+                        reduceMotion = state.effectiveReduceMotion,
+                        artAnimationsEnabled = state.artAnimationsEnabled && state.breathingEnabled,
+                        idleAmplitude = state.bossIdleAmplitude,
+                        hitReactionIntensity = state.bossHitReactionIntensity,
+                        lockedSilhouette = lockedSilhouette,
+                        modifier = Modifier.size(stageSide).aspectRatio(1f),
+                    )
+                }
             }
 
             // Minimal toggleable HUD

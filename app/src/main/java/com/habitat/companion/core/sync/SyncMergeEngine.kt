@@ -49,11 +49,14 @@ object SyncMergeEngine {
         "vault",
         "curbox_map",
         "local_curbox",
+        "local_curbox_group",
         "group_map",
         "app_blocker_group",
         "focus_group",
-        "tier_1",
-        "tier_2",
+        "curbox_tier_1",
+        "curbox_tier_2",
+        "tier_1_mapping",
+        "tier_2_mapping",
     )
 
     private const val SOURCE_GOOGLE_TASK = "GOOGLE_TASK"

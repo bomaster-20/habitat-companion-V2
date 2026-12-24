@@ -32,6 +32,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,9 +64,28 @@ import androidx.compose.ui.unit.dp
 import com.habitat.companion.feature.settings.walkthroughTarget
 import com.habitat.companion.ui.state.BarStyle
 import com.habitat.companion.ui.state.HabitatTabId
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatMotion
 import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.core.theme.LocalHabitatMotionTuning
 import com.habitat.companion.core.theme.MotionPreset
+import com.habitat.companion.core.theme.NavigationChromeStyle
+import com.habitat.companion.core.theme.burstKinematicsFor
+import com.habitat.companion.core.theme.cookieScallopShape
 import com.habitat.companion.core.theme.performHabitatHaptic
 
 /** Top-level navigation destination pairing a tab identifier with its label and icon states. */
@@ -85,6 +108,7 @@ fun HabitatBottomDock(
     modifier: Modifier = Modifier,
     showLabels: Boolean = true,
     barStyle: BarStyle = BarStyle.COMPACT_PILL,
+    navigationChromeStyle: NavigationChromeStyle = NavigationChromeStyle.FLOATING_PILL,
     onOpenCommandPalette: (() -> Unit)? = null,
 ) {
     val semantics = HabitatTheme.colors
@@ -92,11 +116,15 @@ fun HabitatBottomDock(
     val visual = HabitatTheme.visual
     val frameCfg = LocalFrameConfig.current
     val rippleController = LocalDotMatrixController.current
+    val burstController = LocalBurstController.current
+    val tuning = LocalHabitatMotionTuning.current
 
-    val isMonolithDock = visual.usesRazorNavRule || barStyle == BarStyle.STANDARD_M3
-    val isPixelFramed = !visual.usesRazorNavRule && barStyle == BarStyle.PIXEL_FRAMED
+    val useFloatingPill = navigationChromeStyle == NavigationChromeStyle.FLOATING_PILL && !visual.usesRazorNavRule
+    val isMonolithDock = visual.usesRazorNavRule || (!useFloatingPill && barStyle == BarStyle.STANDARD_M3)
+    val isPixelFramed = !visual.usesRazorNavRule && barStyle == BarStyle.PIXEL_FRAMED && !useFloatingPill
 
     val dockShape = when {
+        useFloatingPill -> CircleShape
         visual.usesRazorNavRule -> RoundedCornerShape(0.dp)
         barStyle == BarStyle.STANDARD_M3 -> RoundedCornerShape(0.dp)
         barStyle == BarStyle.PIXEL_FRAMED -> frameCfg.shapeFor(isHero = false, isCompact = true)
@@ -105,14 +133,22 @@ fun HabitatBottomDock(
 
     val dockBg = if (visual.usesRazorNavRule) {
         semantics.cardSolid.copy(alpha = 0.96f)
+    } else if (semantics.canvas == Color.Black) {
+        Color(0xFF0A0C10).copy(alpha = 0.95f)
     } else {
-        semantics.cardElevated.copy(alpha = if (feel.isAmoled) 0.94f else 0.95f)
+        semantics.cardElevated.copy(alpha = if (feel.isAmoled) 0.94f else 0.96f)
     }
     val dockBorderColor = if (visual.usesRazorNavRule) {
         visual.engravedBorderColor
+    } else if (useFloatingPill) {
+        semantics.subtleBorder
     } else {
         frameCfg.resolveBorderColor(MaterialTheme.colorScheme.onSurface, feel.isDark)
     }
+
+    // In FLOATING_PILL mode, detach Settings into its own crisp circular quick button (Metrolist chrome!)
+    val settingsDest = if (useFloatingPill) destinations.firstOrNull { it.id == HabitatTabId.SETTINGS } else null
+    val primaryDestinations = if (settingsDest != null) destinations.filter { it.id != HabitatTabId.SETTINGS } else destinations
 
     Box(
         modifier = modifier
@@ -126,65 +162,266 @@ fun HabitatBottomDock(
                 } else {
                     Modifier
                         .navigationBarsPadding()
-                        .padding(horizontal = if (!showLabels) 28.dp else 14.dp, vertical = 10.dp)
+                        .padding(horizontal = if (!showLabels && settingsDest == null) 28.dp else 14.dp, vertical = 10.dp)
                 },
             ),
         contentAlignment = Alignment.Center,
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = if (showLabels) 64.dp else 54.dp)
+                    .clip(dockShape)
+                    .background(if (isMonolithDock) Color.Transparent else dockBg, dockShape)
+                    .then(
+                        when {
+                            isPixelFramed -> Modifier.pixelBorder(
+                                shape = dockShape,
+                                color = dockBorderColor,
+                                widthDp = frameCfg.borderWidthDp.coerceAtLeast(1f).dp,
+                            )
+                            !isMonolithDock -> Modifier.border(
+                                BorderStroke(
+                                    if (semantics.borderWidth > 0.dp) semantics.borderWidth else 0.75.dp,
+                                    dockBorderColor,
+                                ),
+                                dockShape,
+                            )
+                            else -> Modifier
+                        },
+                    )
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                primaryDestinations.forEach { dest ->
+                    NavChromeItem(
+                        destination = dest,
+                        selected = dest.id == selectedTabId,
+                        showLabel = showLabels,
+                        barStyle = barStyle,
+                        onClick = { itemCenter ->
+                            rippleController.triggerAtRoot(
+                                offset = itemCenter,
+                                strength = 0.95f,
+                                tint = if (visual.usesRazorNavRule) visual.crimsonGlowColor else null,
+                            )
+                            if (dest.id != selectedTabId) {
+                                burstController.fire(
+                                    rootPosition = itemCenter,
+                                    color = if (visual.usesRazorNavRule) visual.crimsonGlowColor else Color.Unspecified,
+                                    kind = BurstKind.BLOOM_PULSE,
+                                    mode = tuning.particleBurstMode,
+                                    kinematics = burstKinematicsFor(tuning.paletteStyleMode),
+                                    reduceMotion = tuning.reduceMotion,
+                                )
+                            }
+                            onSelect(dest.id)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .let { m ->
+                                val wt = when (dest.id) {
+                                    HabitatTabId.PLUGINS -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_TASKS
+                                    HabitatTabId.SHOP -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SHOP
+                                    HabitatTabId.LEDGER -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_MORE
+                                    HabitatTabId.SETTINGS -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SETTINGS
+                                    else -> null
+                                }
+                                if (wt != null) m.walkthroughTarget(wt, cornerRadius = 18.dp, padding = 4.dp) else m
+                            }
+                            .testTag("nav_tab_${dest.id.name.lowercase()}"),
+                    )
+                }
+            }
+
+            // Detached circular Settings quick button (FLOATING_PILL mode)
+            if (settingsDest != null) {
+                val isSelected = selectedTabId == HabitatTabId.SETTINGS
+                val boundsHolder = remember { NavItemBoundsHolder() }
+                val primaryColor = MaterialTheme.colorScheme.primary
+                Surface(
+                    shape = CircleShape,
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else dockBg,
+                    border = BorderStroke(
+                        width = if (isSelected) 1.25.dp else 0.75.dp,
+                        color = if (isSelected) primaryColor.copy(alpha = 0.6f) else dockBorderColor,
+                    ),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .size(if (showLabels) 60.dp else 54.dp)
+                        .onGloballyPositioned { coords ->
+                            boundsHolder.origin = coords.positionInRoot()
+                            boundsHolder.size = coords.size
+                        }
+                        .clip(CircleShape)
+                        .clickable {
+                            val center = Offset(
+                                boundsHolder.origin.x + boundsHolder.size.width * 0.5f,
+                                boundsHolder.origin.y + boundsHolder.size.height * 0.5f,
+                            )
+                            burstController.fire(
+                                rootPosition = center,
+                                color = primaryColor,
+                                kind = BurstKind.BLOOM_PULSE,
+                                mode = tuning.particleBurstMode,
+                                kinematics = burstKinematicsFor(tuning.paletteStyleMode),
+                                reduceMotion = tuning.reduceMotion,
+                            )
+                            onSelect(HabitatTabId.SETTINGS)
+                        }
+                        .walkthroughTarget(
+                            com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SETTINGS,
+                            cornerRadius = 30.dp,
+                            padding = 4.dp,
+                        )
+                        .testTag("nav_tab_settings"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isSelected) settingsDest.selectedIcon else settingsDest.unselectedIcon,
+                            contentDescription = settingsDest.label,
+                            tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else semantics.mutedCaption,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Optional Metrolist-style **Floating Live-Focus Pill** hovering above the bottom dock whenever
+ * a focus sprint is active. Features a rotating `cookieScallopShape` emblem + circular progress
+ * arc + leaf-isolated `MM:SS` countdown + Pause/Resume + Stop buttons. Hidden when idle.
+ */
+@Composable
+fun FloatingLiveFocusBar(
+    title: String,
+    remainingSeconds: Int,
+    progress: Float,
+    paused: Boolean,
+    onTapOpen: () -> Unit,
+    onTogglePause: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val semantics = HabitatTheme.colors
+    val tuning = LocalHabitatMotionTuning.current
+    val primary = MaterialTheme.colorScheme.primary
+    val shouldSpin = !paused && !tuning.reduceMotion
+
+    val rotationDeg = if (shouldSpin) {
+        val inf = rememberInfiniteTransition(label = "live_focus_spin")
+        val deg by inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Restart),
+            label = "spin_deg",
+        )
+        deg
+    } else {
+        0f
+    }
+
+    val mm = (remainingSeconds.coerceAtLeast(0)) / 60
+    val ss = (remainingSeconds.coerceAtLeast(0)) % 60
+    val countdownText = remember(mm, ss) { "%02d:%02d".format(mm, ss) }
+    val clampedProgress = progress.coerceIn(0f, 1f)
+
+    Surface(
+        shape = CircleShape,
+        color = if (semantics.canvas == Color.Black) Color(0xFF101318).copy(alpha = 0.96f) else semantics.cardElevated.copy(alpha = 0.97f),
+        border = BorderStroke(1.dp, primary.copy(alpha = 0.45f)),
+        shadowElevation = 6.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onTapOpen)
+            .testTag("floating_live_focus_bar"),
+    ) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (showLabels) 66.dp else 56.dp)
-                .clip(dockShape)
-                .background(if (isMonolithDock) Color.Transparent else dockBg, dockShape)
-                .then(
-                    when {
-                        isPixelFramed -> Modifier.pixelBorder(
-                            shape = dockShape,
-                            color = dockBorderColor,
-                            widthDp = frameCfg.borderWidthDp.coerceAtLeast(1f).dp,
-                        )
-                        !isMonolithDock -> Modifier.border(
-                            BorderStroke(
-                                if (semantics.borderWidth > 0.dp) semantics.borderWidth else 0.75.dp,
-                                semantics.subtleBorder,
-                            ),
-                            dockShape,
-                        )
-                        else -> Modifier
-                    },
-                )
-                .padding(horizontal = 6.dp),
+                .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            destinations.forEach { dest ->
-                NavChromeItem(
-                    destination = dest,
-                    selected = dest.id == selectedTabId,
-                    showLabel = showLabels,
-                    barStyle = barStyle,
-                    onClick = { itemCenter ->
-                        rippleController.triggerAtRoot(
-                            offset = itemCenter,
-                            strength = 0.95f,
-                            tint = if (visual.usesRazorNavRule) visual.crimsonGlowColor else null,
-                        )
-                        onSelect(dest.id)
-                    },
+            // Rotating scalloped emblem + circular progress arc
+            Box(
+                modifier = Modifier.size(40.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .let { m ->
-                            val wt = when (dest.id) {
-                                HabitatTabId.PLUGINS -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_TASKS
-                                HabitatTabId.SHOP -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SHOP
-                                HabitatTabId.LEDGER -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_MORE
-                                HabitatTabId.SETTINGS -> com.habitat.companion.feature.settings.WalkthroughTarget.NAV_TAB_SETTINGS
-                                else -> null
-                            }
-                            if (wt != null) m.walkthroughTarget(wt, cornerRadius = 18.dp, padding = 4.dp) else m
-                        }
-                        .testTag("nav_tab_${dest.id.name.lowercase()}"),
+                        .size(26.dp)
+                        .graphicsLayer { rotationZ = rotationDeg }
+                        .clip(cookieScallopShape(lobes = 10, depth = 0.09f))
+                        .background(primary.copy(alpha = if (paused) 0.30f else 0.92f)),
+                )
+                Canvas(modifier = Modifier.size(38.dp)) {
+                    val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                    drawArc(
+                        color = primary.copy(alpha = 0.22f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = stroke,
+                    )
+                    drawArc(
+                        color = primary,
+                        startAngle = -90f,
+                        sweepAngle = 360f * clampedProgress,
+                        useCenter = false,
+                        style = stroke,
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title.ifBlank { "Focus Sprint" },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = if (paused) "$countdownText · Paused" else "$countdownText remaining",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = HabitatMono,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = if (paused) semantics.warning else primary,
+                    maxLines = 1,
+                )
+            }
+
+            IconButton(
+                onClick = onTogglePause,
+                modifier = Modifier.testTag("floating_focus_pause_button"),
+            ) {
+                Icon(
+                    imageVector = if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                    contentDescription = if (paused) "Resume focus" else "Pause focus",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            IconButton(
+                onClick = onStop,
+                modifier = Modifier.testTag("floating_focus_stop_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Stop,
+                    contentDescription = "Stop focus",
+                    tint = semantics.danger,
                 )
             }
         }

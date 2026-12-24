@@ -4,6 +4,25 @@ All notable changes to Habitat Companion are documented in this file. Format fol
 
 ---
 
+## [Unreleased] — Phase 8: Whole-App In-Place Overhaul, Living Articulated Boss Rigs, Metrolist Expressive Kit, Particle Bursts & ProfileInstaller 120Hz Polish
+
+### Fixed
+- **Bug A — Duplicate Home Hero Card (`LockCommandScreen.kt`, `TimeBankHeroCard.kt`):** Eliminated stacked duplicate idle hero cards by rendering strictly ONE unified `TimeBankHeroCard` when idle (`activeBumWindow == null && state.activeFocus == null`) and reserving `HeroLockBumCard` for active sessions/focus.
+- **Bug B — Boss ISO-Week & Overtime Header Consistency (`BossShowcaseState.kt`, `BossScreen.kt`):** Added pure-JVM `resolveBossWeekHeader(...)` clamping ISO Week 53 overtime cleanly onto `w52_year_sovereign` (index `51`) with `" · Year-End Overtime"` and aligning `bossSlotIndex` and `isCurrentWeek` dynamically.
+- **Bug C — Engraving Aspect-Ratio Squash (`BossRigRenderer.kt`, `StipplePointCloudCanvas.kt`, `BossShowcaseViews.kt`):** Added `computeSquareFitPlacement()` and locked `Modifier.aspectRatio(1f)` across `WINDOW`, `HALF_SCREEN`, and `FULL_SCREEN` stages.
+- **Bug D — Scoped Per-Device Curbox Sync Tokens (`core/sync/SyncMergeEngine.kt`):** Replaced broad `tier_1`/`tier_2` substring blocks with explicit Curbox-scoped keys (`curbox_tier_1`, `curbox_tier_2`, `local_curbox_group`, `tier_1_mapping`, `tier_2_mapping`) while allowing non-Curbox keys (e.g., `reward_tier_1_bonus`).
+
+### Added & Changed
+- **Unified Expressive Kit & Bounded Particle Bursts (`ui/components/HabitatExpressiveKit.kt`, `core/theme/HabitatShapes.kt`, `core/theme/HabitatMotion.kt`):** Added `BurstParticlePool` (`MAX_PARTICLES = 24`), `HabitatBurstOverlay`, `HabitatGroupedCard`, `HabitatExpressiveSwitch`, `HabitatConnectedButtonGroup`, `HabitatMorphPrimaryButton`, `HabitatProgressBar` (`Standard | Wavy`), labeled & compact `HabitatDottedSlider` (`2–8dp`), `CurboxTickRuler`, `cookieScallopShape()`, and `teleportMorphTransition(...)`.
+- **5-Layer GPU-Animated Boss Rig Renderer (`feature/rpg/BossRigRenderer.kt`, `EngravingBitmapCache.kt`):** Replaced stretched static renders with lifecycle-paused 5-layer articulated calligraphic rigs across all 52 bosses (`8` archetypes) and 11 archival Focus plates with LRU-12 caching evicted cleanly alongside `EngravingBitmapCache.clearAllLocked()`.
+- **Deep Customization Studio & Per-Device Display (`feature/settings/AppearanceFeelStudio.kt`, `core/theme/CustomFontVault.kt`, `core/database/SyncedAppearanceMapper.kt`, `MainActivity.kt`):** Rebuilt `Appearance & Feel` with 6 sub-pages (Theme & `#HEX` Colors + AMOLED, Typography & SAF `.ttf`/`.otf` `CustomFontVault`, Layout/Floating-Pill Chrome/Artwork, Motion/Particles/Boss Physics, Per-Device Display & Smoothness `120Hz`/density/landscape, and Modes & 3×3 Icons). Strictly preserves per-device display/font settings across sync.
+- **Navigation Chrome & Live Focus Bar (`ui/components/HabitatNavChrome.kt`, `LogHubScreen.kt`, `SettingsScreen.kt`):** Added `NavigationChromeStyle.FLOATING_PILL` (capsule dock + detached circular Settings button) and `FloatingLiveFocusBar` (rotating cookie emblem + progress arc + Pause/Stop). Added `androidx.profileinstaller:1.4.1` for AOT/baseline-profile 120Hz smoothness.
+
+### Verification
+- **Tests & Metrics (`Phase8UnifiedOverhaulTest.kt`):** Added 8 new tests bringing total to **`217/217` passing** across **33** suites (`0` failures/errors/skipped); debug APK **`31,175,680` B**; release R8 `classes.dex` **`6,764,848` B** (`DEX_COUNT=1`, `missing_rules.txt` absent); release unsigned APK **`4,469,237` B** (with `baselineProfiles`).
+
+---
+
 ## [Unreleased] — Phase 7: Master-Detail Settings, Appearance & Feel Studio, Independent Bum Time Art, Inline Hints & Walkthrough Engine
 
 ### Fixed

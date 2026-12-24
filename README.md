@@ -6,7 +6,7 @@ A self-hosted Android focus companion that turns verified study sessions, AnkiDr
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?logo=kotlin&logoColor=white)
 ![UI](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
 ![Cost](https://img.shields.io/badge/Cost-100%25%20Free%20%2F%20BYOK-0F9D58)
-![Tests](https://img.shields.io/badge/Unit%20Tests-209%2F209-success)
+![Tests](https://img.shields.io/badge/Unit%20Tests-217%2F217-success)
 
 ---
 
@@ -37,7 +37,7 @@ Real device screenshots can be dropped into `docs/assets/` using the filenames b
 
 ## Implemented Capabilities
 
-Every capability listed below is implemented and verified on disk across 32 test suites (**209/209** passing):
+Every capability listed below is implemented and verified on disk across 33 test suites (**217/217** passing):
 
 | Capability | Verified Implementation |
 | :--- | :--- |
@@ -84,7 +84,7 @@ All versions below match `gradle/libs.versions.toml`, `gradle/wrapper/gradle-wra
 
 ```bash
 # Requires JDK 21 (builds Java 17 bytecode) and Android SDK 36/37
-./gradlew :app:testDebugUnitTest      # Run all JVM unit tests (209 tests)
+./gradlew :app:testDebugUnitTest      # Run all JVM unit tests (217 tests)
 ./gradlew :app:assembleDebug          # Build debug APK
 ./gradlew :app:minifyReleaseWithR8    # Verify R8 shrinking & keep rules
 ```

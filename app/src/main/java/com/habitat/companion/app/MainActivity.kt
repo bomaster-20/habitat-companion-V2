@@ -175,15 +175,28 @@ import com.habitat.companion.ui.state.HabitatViewModel
 import com.habitat.companion.ui.state.HomeSpotlightMode
 import com.habitat.companion.ui.state.NavBarPosition
 import com.habitat.companion.ui.state.PreviewStateMode
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.habitat.companion.core.theme.CustomFontVault
 import com.habitat.companion.core.theme.HabitatCompanionTheme
 import com.habitat.companion.core.theme.HabitatHaptics
 import com.habitat.companion.core.theme.HabitatMotion
 import com.habitat.companion.core.theme.HabitatTheme
 import com.habitat.companion.core.theme.LocalHabitatHapticsEnabled
+import com.habitat.companion.core.theme.NavigationChromeStyle
+import com.habitat.companion.core.theme.PreferredRefreshRate
+import com.habitat.companion.core.theme.ThemeDisplayMode
 import com.habitat.companion.core.theme.ThemePolarity
+import com.habitat.companion.core.theme.TypographyPairing
 import com.habitat.companion.core.theme.WindowSizeTier
+import com.habitat.companion.core.theme.clampDisplayDensityScale
 import com.habitat.companion.core.theme.copy
+import com.habitat.companion.core.theme.habitatTypographyFor
 import com.habitat.companion.core.theme.resolveWindowSizeTier
+import com.habitat.companion.ui.components.FloatingLiveFocusBar
+import com.habitat.companion.ui.components.HabitatBurstController
+import com.habitat.companion.ui.components.HabitatBurstOverlay
+import com.habitat.companion.ui.components.LocalBurstController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -213,11 +226,20 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
-            val effectiveDark = when (state.polarity) {
+            val displayMode = remember(state.themeDisplayMode) {
+                ThemeDisplayMode.fromName(state.themeDisplayMode)
+            }
+            val effectivePolarity = when (displayMode) {
+                ThemeDisplayMode.AUTO -> ThemePolarity.AUTO
+                ThemeDisplayMode.PAPER_LIGHT -> ThemePolarity.LIGHT
+                ThemeDisplayMode.DARK_SLATE, ThemeDisplayMode.PURE_BLACK_AMOLED -> ThemePolarity.DARK
+            }
+            val effectiveDark = when (effectivePolarity) {
                 ThemePolarity.AUTO -> systemDark
                 ThemePolarity.DARK -> true
                 ThemePolarity.LIGHT -> false
             }
+            val effectiveAmoled = effectiveDark && (state.amoledInk || displayMode == ThemeDisplayMode.PURE_BLACK_AMOLED)
 
             val view = LocalView.current
             if (!view.isInEditMode) {
@@ -228,26 +250,71 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightNavigationBars = !effectiveDark
                     }
                 }
+                LaunchedEffect(state.preferredRefreshRate) {
+                    val activity = view.context as? Activity ?: return@LaunchedEffect
+                    val targetHz = when (PreferredRefreshRate.fromName(state.preferredRefreshRate)) {
+                        PreferredRefreshRate.SYSTEM -> 0f
+                        PreferredRefreshRate.HZ_60 -> 60f
+                        PreferredRefreshRate.HZ_90 -> 90f
+                        PreferredRefreshRate.HZ_120 -> 120f
+                    }
+                    runCatching {
+                        val lp = activity.window.attributes
+                        val display = view.display
+                        if (targetHz <= 0f || display == null) {
+                            lp.preferredDisplayModeId = 0
+                            lp.preferredRefreshRate = 0f
+                        } else {
+                            val matching = display.supportedModes
+                                .filter { it.physicalWidth == display.mode.physicalWidth && it.physicalHeight == display.mode.physicalHeight }
+                                .minByOrNull { kotlin.math.abs(it.refreshRate - targetHz) }
+                            if (matching != null) {
+                                lp.preferredDisplayModeId = matching.modeId
+                                lp.preferredRefreshRate = matching.refreshRate
+                            } else {
+                                lp.preferredRefreshRate = targetHz
+                            }
+                        }
+                        activity.window.attributes = lp
+                    }
+                }
             }
 
-            HabitatCompanionTheme(
-                preset = state.themePreset,
-                tone = state.themeTone,
-                polarity = state.polarity,
-                amoledEnabled = state.amoledInk,
-                motionPreset = state.motionPreset,
-                buttonJiggleTiltEnabled = state.buttonJiggleTiltEnabled,
-                shapeProfile = state.shapeProfile,
-                surfaceStyle = state.surfaceStyle,
-                accentIntensity = state.accentIntensity,
-                hapticsLevel = state.hapticsLevel,
-                densityPreset = state.densityPreset,
-                cardOpacity = state.cardOpacityOverride,
-                appearanceConfig = state.appearanceConfig,
-                customPalette = state.customPalette,
-                motionTuning = state.motionTuning,
-            ) {
-                HabitatAppShell(state = state, viewModel = viewModel)
+            val typographyOverride = remember(state.typographyPairing, state.customFontPath) {
+                val pairing = TypographyPairing.fromName(state.typographyPairing)
+                val (displayFam, bodyFam) = CustomFontVault.resolvePairing(pairing, state.customFontPath)
+                habitatTypographyFor(displayFam, bodyFam)
+            }
+            val baseDensity = LocalDensity.current
+            val scaledDensity = remember(baseDensity, state.displayDensityScale) {
+                val scale = clampDisplayDensityScale(state.displayDensityScale)
+                Density(
+                    density = baseDensity.density * scale,
+                    fontScale = baseDensity.fontScale * scale.coerceIn(0.9f, 1.1f),
+                )
+            }
+
+            CompositionLocalProvider(LocalDensity provides scaledDensity) {
+                HabitatCompanionTheme(
+                    preset = state.themePreset,
+                    tone = state.themeTone,
+                    polarity = effectivePolarity,
+                    amoledEnabled = effectiveAmoled,
+                    motionPreset = state.motionPreset,
+                    buttonJiggleTiltEnabled = state.buttonJiggleTiltEnabled,
+                    shapeProfile = state.shapeProfile,
+                    surfaceStyle = state.surfaceStyle,
+                    accentIntensity = state.accentIntensity,
+                    hapticsLevel = state.hapticsLevel,
+                    densityPreset = state.densityPreset,
+                    cardOpacity = state.cardOpacityOverride,
+                    appearanceConfig = state.appearanceConfig,
+                    customPalette = state.customPalette,
+                    motionTuning = state.motionTuning,
+                    typographyOverride = typographyOverride,
+                ) {
+                    HabitatAppShell(state = state, viewModel = viewModel)
+                }
             }
         }
     }
@@ -321,6 +388,7 @@ private fun HabitatAppShell(
     var walkthroughPreviewTab by remember { mutableStateOf<HabitatTabId?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val dotController = remember { DotMatrixController() }
+    val burstController = remember { HabitatBurstController() }
     val anchorRegistry = remember { DotMatrixAnchorRegistry() }
     val hintController = remember { HintController() }
 
@@ -645,6 +713,7 @@ private fun HabitatAppShell(
 
     CompositionLocalProvider(
         LocalDotMatrixController provides dotController,
+        LocalBurstController provides burstController,
         LocalDotMatrixAnchorRegistry provides anchorRegistry,
         LocalFrameConfig provides effectiveFrameConfig,
         LocalHintController provides hintController,
@@ -1128,8 +1197,30 @@ private fun HabitatAppShell(
                     }
                 }
 
+                // Floating Live-Focus Bar (shown only while a sprint is active on non-Home tabs)
+                val activeFocus = state.activeFocus
+                if (state.floatingLiveFocusBarEnabled && activeFocus != null && activeTabId != HabitatTabId.FOCUS) {
+                    FloatingLiveFocusBar(
+                        title = activeFocus.loadoutLabel,
+                        remainingSeconds = activeFocus.remainingSeconds,
+                        progress = activeFocus.progress,
+                        paused = activeFocus.paused,
+                        onTapOpen = { jumpToTab(HabitatTabId.FOCUS) },
+                        onTogglePause = { viewModel.togglePauseFocus() },
+                        onStop = { viewModel.setShowForfeitDialog(true) },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .widthIn(max = 520.dp)
+                            .navigationBarsPadding()
+                            .padding(bottom = if (showRail || dockOnTop) 18.dp else 94.dp),
+                    )
+                }
+
                 // Bottom or Top floating dock strictly for Compact screens (<600dp)
                 if (!showRail) {
+                    val chromeStyle = remember(state.navigationChromeStyle) {
+                        NavigationChromeStyle.fromName(state.navigationChromeStyle)
+                    }
                     HabitatBottomDock(
                         destinations = navDestinations,
                         selectedTabId = activeTabId,
@@ -1137,6 +1228,7 @@ private fun HabitatAppShell(
                         onOpenCommandPalette = { viewModel.setShowCommandPalette(true) },
                         showLabels = navConfig.showTabLabels,
                         barStyle = navConfig.compactBarStyle,
+                        navigationChromeStyle = chromeStyle,
                         modifier = Modifier.align(if (dockOnTop) Alignment.TopCenter else Alignment.BottomCenter),
                     )
                 }
@@ -1162,6 +1254,12 @@ private fun HabitatAppShell(
                         actionColor = MaterialTheme.colorScheme.primary,
                     )
                 }
+
+                // Bounded <=24 GPU particle burst overlay above chrome (zero recomposition per frame)
+                HabitatBurstOverlay(
+                    controller = burstController,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
 
             // Inspect Mode slim top banner (only shown when ? mode is active)

@@ -92,14 +92,15 @@ Before purchasing `PassType.DAY` in `ShopScreen`, `VacationPassCrossCheckEngine.
 
 ---
 
-## 8. Verified Phase 7 Build & Test Metrics
+## 8. Verified Phase 8 Build & Test Metrics
 
-| Metric | Phase 6 | Phase 7 |
+| Metric | Phase 7 | Phase 8 |
 | :--- | :--- | :--- |
-| JVM unit tests (`TEST-*.xml`) | `204/204` (`31` suites) | **`209/209`** (`32` suites, `0` failed/errors/skipped) |
-| Debug APK (`app-debug.apk`) | `32,504,946` B | **`33,357,174` B** |
-| Release R8 `classes.dex` | `6,754,720` B (`DEX_COUNT=1`) | **`6,581,788` B** (`DEX_COUNT=1`, `-172,932` B) |
-| Release unsigned APK | `4,469,237` B | **`4,403,701` B** (`-65,536` B) |
+| JVM unit tests (`TEST-*.xml`) | `209/209` (`32` suites) | **`217/217`** (`33` suites, `0` failed/errors/skipped) |
+| Debug APK (`app-debug.apk`) | `33,357,174` B | **`31,175,680` B** (`-2,181,494` B) |
+| Release R8 `classes.dex` | `6,581,788` B (`DEX_COUNT=1`) | **`6,764,848` B** (`DEX_COUNT=1`) |
+| Release unsigned APK | `4,403,701` B | **`4,469,237` B** (includes `ProfileInstaller 1.4.1` & baseline profile) |
 | `missing_rules.txt` | Absent | **Absent** |
-| Static hygiene (`!!`, `TODO(`, `NotImplementedError`, empty `catch {}`, secrets) | Clean | **0 hits** |
+| Merged release manifest contracts | `targetSdk=36`, 9 aliases (`ENABLED_COUNT=1`) | **Verified** (`targetSdk=36`, 9 aliases, `ENABLED_COUNT=1` `LauncherHMatrix`, `CurboxUnlockConditionActivity`, `ShizukuProvider`, `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`) |
+| Static hygiene (`!!`, `TODO(`, `NotImplementedError`, empty `catch {}`, stale files) | Clean | **0 hits** |
 

@@ -107,9 +107,12 @@ fun BossScreen(
     val bossListState = rememberLazyListState()
 
     val currentIsoWeekIndex = remember { BossCatalog.currentIsoWeekIndex("Africa/Cairo") }
+    val isOvertime = remember { BossCatalog.isIsoWeek53Overtime("Africa/Cairo") }
+    val effectiveCurrentWeekIndex = if (isOvertime) BossShowcaseState.TOTAL_WEEKS - 1 else currentIsoWeekIndex
+    var hasUserSteppedSlot by rememberSaveable { mutableStateOf(false) }
     var showcaseMode by rememberSaveable { mutableStateOf(BossShowcaseMode.WINDOW) }
     var priorShowcaseMode by rememberSaveable { mutableStateOf(BossShowcaseMode.WINDOW) }
-    var showcaseEntryIndex by rememberSaveable { mutableIntStateOf(state.bossSlotIndex) }
+    var showcaseEntryIndex by rememberSaveable { mutableIntStateOf(effectiveCurrentWeekIndex) }
     var codexFilter by rememberSaveable {
         mutableStateOf(
             when (selectedCategory) {
@@ -121,17 +124,35 @@ fun BossScreen(
     }
     var selectedQuarter by rememberSaveable { mutableStateOf<Int?>(null) }
 
+    // Align bossSlotIndex with the live ISO week once on initial load so Week 1 never appears on Week 52.
+    LaunchedEffect(effectiveCurrentWeekIndex) {
+        if (!hasUserSteppedSlot && state.bossSlotIndex != effectiveCurrentWeekIndex) {
+            viewModel.selectBoss(effectiveCurrentWeekIndex)
+        }
+    }
+
     LaunchedEffect(selectedCategory) {
         if (selectedCategory != null) {
             codexFilter = when (selectedCategory) {
-                BossCategoryTab.ACTIVE -> BossCodexFilter.CURRENT
+                BossCategoryTab.ACTIVE -> {
+                    hasUserSteppedSlot = false
+                    viewModel.selectBoss(effectiveCurrentWeekIndex)
+                    BossCodexFilter.CURRENT
+                }
                 BossCategoryTab.SLAIN -> BossCodexFilter.DEFEATED
                 BossCategoryTab.UPCOMING -> BossCodexFilter.UPCOMING
             }
         }
     }
 
-    val activeEntry = BossCatalog.byIndex(state.bossSlotIndex)
+    val weekHeader = remember(effectiveCurrentWeekIndex, isOvertime, state.bossSlotIndex) {
+        BossShowcaseState.resolveBossWeekHeader(
+            currentIsoWeekIndex = effectiveCurrentWeekIndex,
+            isOvertime = isOvertime,
+            selectedSlotIndex = state.bossSlotIndex,
+        )
+    }
+    val activeEntry = weekHeader.displayedEntry
     val activeDefeated = activeEntry.id in state.defeatedBossIds
     val legacyDefeatIds = remember(state.defeatedBossIds) {
         LegacyBossArchive.filterLegacyDefeats(state.defeatedBossIds)
@@ -219,13 +240,8 @@ fun BossScreen(
                             ),
                             color = MaterialTheme.colorScheme.primary,
                         )
-                        val isOvertime = remember { BossCatalog.isIsoWeek53Overtime("Africa/Cairo") }
                         Text(
-                            text = buildString {
-                                append("ISO Week ${currentIsoWeekIndex + 1}/52")
-                                if (isOvertime) append(" · Year-End Overtime")
-                                append(" · ${BossCatalog.byIndex(currentIsoWeekIndex).family.label}")
-                            },
+                            text = weekHeader.headerLabel,
                             style = MaterialTheme.typography.bodySmall,
                             color = semantics.mutedCaption,
                             maxLines = 1,
@@ -244,9 +260,12 @@ fun BossScreen(
                                 )
                             }
                         }
-                        if (state.bossSlotIndex != currentIsoWeekIndex) {
+                        if (!weekHeader.isCurrentWeekSelected) {
                             OutlinedButton(
-                                onClick = { viewModel.selectBoss(currentIsoWeekIndex) },
+                                onClick = {
+                                    hasUserSteppedSlot = false
+                                    viewModel.selectBoss(weekHeader.effectiveCurrentIndex)
+                                },
                                 modifier = Modifier.height(48.dp),
                                 shape = RoundedCornerShape(HabitatTokens.pillCorner),
                             ) {
@@ -262,18 +281,22 @@ fun BossScreen(
                 BossWindowCard(
                     entry = activeEntry,
                     state = state,
-                    isCurrentWeek = true,
+                    isCurrentWeek = weekHeader.isCurrentWeekSelected,
                     isDefeated = activeDefeated,
-                    lockedSilhouette = false,
+                    lockedSilhouette = BossShowcaseState.isUpcomingLocked(activeEntry, weekHeader.effectiveCurrentIndex, state.defeatedBossIds),
                     onExpandHalf = { openHalf(activeEntry.index) },
                     onExpandFull = { openFull(activeEntry.index) },
+                    onStepBoss = { delta ->
+                        hasUserSteppedSlot = true
+                        viewModel.selectBoss(BossShowcaseState.stepWeekIndex(activeEntry.index, delta))
+                    },
                     onOpenAspectBranch = onOpenAspectBranch,
-                    onPrimaryAction = if (activeDefeated && !state.weeklyBoss.chestClaimed) {
+                    onPrimaryAction = if (weekHeader.isCurrentWeekSelected && activeDefeated && !state.weeklyBoss.chestClaimed) {
                         { viewModel.claimBossChest() }
                     } else {
                         null
                     },
-                    primaryActionLabel = if (activeDefeated && !state.weeklyBoss.chestClaimed) "Claim Chest" else null,
+                    primaryActionLabel = if (weekHeader.isCurrentWeekSelected && activeDefeated && !state.weeklyBoss.chestClaimed) "Claim Chest" else null,
                     modifier = Modifier.dotMatrixAnchorPx(HabitatTabId.BOSS, anchorRegistry, cornerPx),
                 )
             }
@@ -386,7 +409,10 @@ fun BossScreen(
                         lockedSilhouette = locked,
                         onOpenHalf = { openHalf(entry.index) },
                         onOpenFull = { openFull(entry.index) },
-                        onPreviewActive = { viewModel.selectBoss(entry.index) },
+                        onPreviewActive = {
+                            hasUserSteppedSlot = true
+                            viewModel.selectBoss(entry.index)
+                        },
                     )
                 }
             }
@@ -583,17 +609,13 @@ private fun BossCodexRow(
                     .clip(RoundedCornerShape(10.dp))
                     .background(plateBg),
             ) {
-                StipplePointCloudCanvas(
+                BossRigRenderer(
                     slot = entry.slot,
-                    palette = state.equippedPalette,
-                    progress = if (isDefeated) 0f else 1f,
-                    bossPhase = if (isDefeated) BossPhase.SLAIN else BossPhase.DORMANT,
                     isDark = isDark,
                     accentColor = accent,
                     backgroundColor = plateBg,
-                    highContrast = state.accessibility.highContrast,
                     reduceMotion = state.effectiveReduceMotion,
-                    lod = EngravingLod.THUMB,
+                    artAnimationsEnabled = false,
                     lockedSilhouette = lockedSilhouette,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -738,10 +760,18 @@ fun BossEncounterBody(
     onOpenAspectBranch: (String) -> Unit = {},
 ) {
     val currentIsoWeekIndex = remember { BossCatalog.currentIsoWeekIndex("Africa/Cairo") }
+    val isOvertime = remember { BossCatalog.isIsoWeek53Overtime("Africa/Cairo") }
+    val weekHeader = remember(currentIsoWeekIndex, isOvertime, state.bossSlotIndex) {
+        BossShowcaseState.resolveBossWeekHeader(
+            currentIsoWeekIndex = currentIsoWeekIndex,
+            isOvertime = isOvertime,
+            selectedSlotIndex = state.bossSlotIndex,
+        )
+    }
     var showcaseMode by rememberSaveable { mutableStateOf(BossShowcaseMode.WINDOW) }
     var priorShowcaseMode by rememberSaveable { mutableStateOf(BossShowcaseMode.WINDOW) }
-    var showcaseEntryIndex by rememberSaveable { mutableIntStateOf(state.bossSlotIndex) }
-    val activeEntry = BossCatalog.byIndex(state.bossSlotIndex)
+    var showcaseEntryIndex by rememberSaveable { mutableIntStateOf(weekHeader.displayedIndex) }
+    val activeEntry = weekHeader.displayedEntry
 
     Column(
         modifier = chamberModifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -750,9 +780,9 @@ fun BossEncounterBody(
         BossWindowCard(
             entry = activeEntry,
             state = state,
-            isCurrentWeek = true,
+            isCurrentWeek = weekHeader.isCurrentWeekSelected,
             isDefeated = activeEntry.id in state.defeatedBossIds,
-            lockedSilhouette = false,
+            lockedSilhouette = BossShowcaseState.isUpcomingLocked(activeEntry, weekHeader.effectiveCurrentIndex, state.defeatedBossIds),
             onExpandHalf = {
                 priorShowcaseMode = BossShowcaseMode.WINDOW
                 showcaseEntryIndex = activeEntry.index
@@ -763,13 +793,16 @@ fun BossEncounterBody(
                 showcaseEntryIndex = activeEntry.index
                 showcaseMode = BossShowcaseMode.FULL_SCREEN
             },
+            onStepBoss = { delta ->
+                viewModel.selectBoss(BossShowcaseState.stepWeekIndex(activeEntry.index, delta))
+            },
             onOpenAspectBranch = onOpenAspectBranch,
-            onPrimaryAction = if (activeEntry.id in state.defeatedBossIds && !state.weeklyBoss.chestClaimed) {
+            onPrimaryAction = if (weekHeader.isCurrentWeekSelected && activeEntry.id in state.defeatedBossIds && !state.weeklyBoss.chestClaimed) {
                 { viewModel.claimBossChest() }
             } else {
                 null
             },
-            primaryActionLabel = if (activeEntry.id in state.defeatedBossIds && !state.weeklyBoss.chestClaimed) "Claim Chest" else null,
+            primaryActionLabel = if (weekHeader.isCurrentWeekSelected && activeEntry.id in state.defeatedBossIds && !state.weeklyBoss.chestClaimed) "Claim Chest" else null,
         )
         BossDifficultyAndSealsCard(
             state = state,

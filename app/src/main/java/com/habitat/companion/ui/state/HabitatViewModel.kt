@@ -1213,6 +1213,194 @@ class HabitatViewModel(
         _uiState.update { it.copy(cornerRoundness = value.coerceIn(0f, 1f)) }
     }
 
+    // --- Phase 8 Deep Customization, Chrome, Physics & Per-Device Display ---
+
+    fun setThemeDisplayMode(mode: com.habitat.companion.core.theme.ThemeDisplayMode) {
+        _uiState.update { state ->
+            when (mode) {
+                com.habitat.companion.core.theme.ThemeDisplayMode.AUTO ->
+                    state.copy(themeDisplayMode = mode.name, polarity = ThemePolarity.AUTO, amoledInk = false)
+                com.habitat.companion.core.theme.ThemeDisplayMode.PAPER_LIGHT ->
+                    state.copy(themeDisplayMode = mode.name, polarity = ThemePolarity.LIGHT, amoledInk = false)
+                com.habitat.companion.core.theme.ThemeDisplayMode.DARK_SLATE ->
+                    state.copy(themeDisplayMode = mode.name, polarity = ThemePolarity.DARK, amoledInk = false)
+                com.habitat.companion.core.theme.ThemeDisplayMode.PURE_BLACK_AMOLED ->
+                    state.copy(themeDisplayMode = mode.name, polarity = ThemePolarity.DARK, amoledInk = true)
+            }
+        }
+    }
+
+    fun setPaletteStyleMode(mode: com.habitat.companion.core.theme.PaletteStyleMode) {
+        _uiState.update { it.copy(paletteStyleMode = mode.name) }
+    }
+
+    fun setColorsFromArtwork(enabled: Boolean) {
+        _uiState.update { it.copy(colorsFromArtwork = enabled) }
+    }
+
+    fun setMaterialYouEnabled(enabled: Boolean) {
+        _uiState.update { state ->
+            state.copy(
+                materialYouEnabled = enabled,
+                themePreset = if (enabled) ThemePreset.WALLPAPER else state.themePreset,
+            )
+        }
+    }
+
+    fun setSeedHexOverride(rawHex: String?) {
+        val cleaned = rawHex?.trim()?.removePrefix("#")?.uppercase()
+        if (cleaned.isNullOrEmpty()) {
+            _uiState.update { it.copy(seedHexOverride = null) }
+            return
+        }
+        val parsed = com.habitat.companion.core.theme.parseHexColorOrNull(cleaned) ?: return
+        val hex = "#%06X".format(parsed.value.toLong() and 0xFFFFFFL)
+        _uiState.update { it.copy(seedHexOverride = hex) }
+    }
+
+    fun setTypographyPairing(pairing: com.habitat.companion.core.theme.TypographyPairing) {
+        _uiState.update { it.copy(typographyPairing = pairing.name) }
+    }
+
+    fun setCustomFont(path: String?, displayName: String?) {
+        _uiState.update { it.copy(customFontPath = path, customFontDisplayName = displayName) }
+    }
+
+    fun setUiEnhancementsEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(uiEnhancementsEnabled = enabled) }
+    }
+
+    fun setHomeCardLayoutStyle(style: com.habitat.companion.core.theme.HomeCardLayoutStyle) {
+        _uiState.update { it.copy(homeCardLayoutStyle = style.name) }
+    }
+
+    fun setActionsAtBottom(enabled: Boolean) {
+        _uiState.update { it.copy(actionsAtBottom = enabled) }
+    }
+
+    fun setNavigationChromeStyle(style: com.habitat.companion.core.theme.NavigationChromeStyle) {
+        _uiState.update { it.copy(navigationChromeStyle = style.name) }
+    }
+
+    fun setFloatingLiveFocusBarEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(floatingLiveFocusBarEnabled = enabled) }
+    }
+
+    fun setLiveFocusCookieShape(enabled: Boolean) {
+        _uiState.update { it.copy(liveFocusCookieShape = enabled) }
+    }
+
+    fun setLiveFocusRotateActive(enabled: Boolean) {
+        _uiState.update { it.copy(liveFocusRotateActive = enabled) }
+    }
+
+    fun setLiveFocusProgressRing(enabled: Boolean) {
+        _uiState.update { it.copy(liveFocusProgressRing = enabled) }
+    }
+
+    fun setImmersiveHeroEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(immersiveHeroEnabled = enabled) }
+    }
+
+    fun setHomeArtOpacity(opacity: Float) {
+        _uiState.update { it.copy(homeArtOpacity = opacity.coerceIn(0.15f, 0.75f)) }
+    }
+
+    fun setCornerShapeFamily(family: com.habitat.companion.core.theme.CornerShapeFamily) {
+        _uiState.update { it.copy(cornerShapeFamily = family.name) }
+    }
+
+    fun setGroupedStackGap(gap: com.habitat.companion.core.theme.GroupedStackGap) {
+        _uiState.update { it.copy(groupedStackGap = gap.name) }
+    }
+
+    fun setSurfaceContrast(contrast: com.habitat.companion.core.theme.SurfaceContrastStyle) {
+        _uiState.update { it.copy(surfaceContrast = contrast.name) }
+    }
+
+    fun setMonochromeControls(enabled: Boolean) {
+        _uiState.update { it.copy(monochromeControls = enabled) }
+    }
+
+    fun setSliderStyle(style: com.habitat.companion.core.theme.SliderVisualStyle) {
+        _uiState.update { it.copy(sliderStyle = style.name) }
+    }
+
+    fun setSliderThicknessDp(thickness: Float) {
+        _uiState.update { it.copy(sliderThicknessDp = com.habitat.companion.core.theme.clampSliderThicknessDp(thickness)) }
+    }
+
+    fun setParticleBurstMode(mode: com.habitat.companion.core.theme.ParticleBurstMode) {
+        _uiState.update { it.copy(particleBurstMode = mode.name) }
+    }
+
+    fun setTransitionStyle(style: com.habitat.companion.core.theme.TransitionStyle) {
+        _uiState.update { it.copy(transitionStyle = style.name) }
+    }
+
+    fun setMagneticPullDepth(value: Float) {
+        _uiState.update { it.copy(magneticPullDepth = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setSpringBounceDamping(value: Float) {
+        _uiState.update { it.copy(springBounceDamping = value.coerceIn(0.28f, 0.95f)) }
+    }
+
+    fun setTransitionSpeed(value: Float) {
+        _uiState.update { it.copy(transitionSpeed = value.coerceIn(0.6f, 1.8f)) }
+    }
+
+    fun setHapticStrength(strength: com.habitat.companion.core.theme.HapticStrength) {
+        _uiState.update { it.copy(hapticStrength = strength.name) }
+    }
+
+    fun setBossIdleAmplitude(value: Float) {
+        _uiState.update { it.copy(bossIdleAmplitude = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setBossHitReactionIntensity(value: Float) {
+        _uiState.update { it.copy(bossHitReactionIntensity = value.coerceIn(0f, 1f)) }
+    }
+
+    fun setArtAnimationsEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(artAnimationsEnabled = enabled) }
+    }
+
+    fun setPreferredRefreshRate(rate: com.habitat.companion.core.theme.PreferredRefreshRate) {
+        _uiState.update { it.copy(preferredRefreshRate = rate.name) }
+    }
+
+    fun setDisplayDensityScale(scale: Float) {
+        _uiState.update { it.copy(displayDensityScale = com.habitat.companion.core.theme.clampDisplayDensityScale(scale)) }
+    }
+
+    fun setLandscapeScaling(enabled: Boolean) {
+        _uiState.update { it.copy(landscapeScaling = enabled) }
+    }
+
+    fun resetMotionTuningToPreset() {
+        _uiState.update { state ->
+            val cal = com.habitat.companion.core.theme.MotionCalibration.fromName(state.motionCalibration)
+            state.copy(
+                bounceIntensity = when (cal) {
+                    com.habitat.companion.core.theme.MotionCalibration.CALM -> 0.40f
+                    com.habitat.companion.core.theme.MotionCalibration.EXPRESSIVE -> 0.72f
+                    com.habitat.companion.core.theme.MotionCalibration.MAXIMUM -> 0.96f
+                },
+                shapeMorphAmount = when (cal) {
+                    com.habitat.companion.core.theme.MotionCalibration.CALM -> 0.35f
+                    com.habitat.companion.core.theme.MotionCalibration.EXPRESSIVE -> 0.72f
+                    com.habitat.companion.core.theme.MotionCalibration.MAXIMUM -> 1.0f
+                },
+                magneticPullDepth = 0.68f,
+                springBounceDamping = cal.dampingRatio,
+                transitionSpeed = 1.0f,
+                bossIdleAmplitude = 0.75f,
+                bossHitReactionIntensity = 0.85f,
+            )
+        }
+    }
+
     fun setThemeLockPolarity(locked: Boolean) {
         _uiState.update { it.copy(themeLockPolarity = locked) }
     }

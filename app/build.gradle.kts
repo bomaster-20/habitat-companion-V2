@@ -103,6 +103,8 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     // AndroidX DocumentFile for SAF synced-folder (Syncthing) transport
     implementation(libs.androidx.documentfile)
+    // AOT Baseline Profile installer for silky 120Hz release Compose scrolling
+    implementation(libs.androidx.profileinstaller)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

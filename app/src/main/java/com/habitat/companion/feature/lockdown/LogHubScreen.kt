@@ -52,6 +52,10 @@ import com.habitat.companion.feature.rpg.SkillTreeScreen
 import com.habitat.companion.ui.components.DotMatrixAnchorRegistry
 import com.habitat.companion.ui.state.HabitatUiState
 import com.habitat.companion.ui.state.HabitatViewModel
+import androidx.compose.animation.AnimatedContent
+import com.habitat.companion.core.theme.HabitatMotion
+import com.habitat.companion.core.theme.LocalHabitatMotionTuning
+import com.habitat.companion.core.theme.TransitionStyle
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -155,7 +159,7 @@ fun LogHubScreen(
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             availableSections.forEach { tab ->
                 val wtMod = when (tab) {
@@ -174,13 +178,27 @@ fun LogHubScreen(
                 FilterChip(
                     selected = effectiveSection == tab,
                     onClick = { section = tab },
-                    label = { Text(tab.label, maxLines = 1) },
+                    label = { Text(tab.label, maxLines = 1, softWrap = false) },
                     modifier = wtMod.height(48.dp).testTag("log_hub_tab_${tab.name.lowercase()}"),
                 )
             }
+            Spacer(Modifier.width(8.dp))
         }
 
-        when (effectiveSection) {
+        val tuning = LocalHabitatMotionTuning.current
+        AnimatedContent(
+            targetState = effectiveSection,
+            transitionSpec = {
+                HabitatMotion.teleportMorphTransition(
+                    style = tuning.transitionStyle,
+                    reduceMotion = tuning.reduceMotion,
+                    forward = targetState.ordinal >= initialState.ordinal,
+                )
+            },
+            label = "log_hub_section_transition",
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { currentSection ->
+        when (currentSection) {
             LogHubSection.SKILL_TREE -> {
                 if (state != null && viewModel != null && anchorRegistry != null) {
                     SkillTreeScreen(
@@ -428,6 +446,7 @@ fun LogHubScreen(
                     }
                 }
             }
+        }
         }
 
         // Entry Point A: Impossible-to-miss 1-tap restore footer when Challenges & Bosses is hidden

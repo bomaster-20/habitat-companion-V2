@@ -1,6 +1,9 @@
 package com.habitat.companion.feature.settings
 
 import androidx.compose.animation.AnimatedContent
+import com.habitat.companion.core.theme.HabitatMotion
+import com.habitat.companion.core.theme.LocalHabitatMotionTuning
+import com.habitat.companion.core.theme.TransitionStyle
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -496,42 +499,69 @@ fun SettingsScreen(
                             bottom = contentBottomPadding.calculateBottomPadding() + 28.dp,
                         ),
                     ) {
-                        item(key = "settings_detail_${effectiveDetailCategory?.name}") {
-                            effectiveDetailCategory?.let { detailContent(it) }
+                        item(key = "settings_detail_pane") {
+                            val tuning = LocalHabitatMotionTuning.current
+                            AnimatedContent(
+                                targetState = effectiveDetailCategory,
+                                transitionSpec = {
+                                    HabitatMotion.teleportMorphTransition(
+                                        style = tuning.transitionStyle,
+                                        reduceMotion = tuning.reduceMotion,
+                                        forward = true,
+                                    )
+                                },
+                                label = "settings_wide_detail",
+                            ) { targetCat ->
+                                targetCat?.let { detailContent(it) }
+                            }
                         }
                     }
                 }
             } else {
-                // COMPACT Phone (S21 FE): clean landing list OR focused drill-down screen
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = HabitatTokens.maxSingleColumnWidth),
-                    contentPadding = PaddingValues(
-                        start = hPad,
-                        end = hPad,
-                        top = 12.dp,
-                        bottom = contentBottomPadding.calculateBottomPadding() + 28.dp,
-                    ),
-                ) {
-                    if (activeCategory == null) {
-                        item(key = "settings_compact_landing") {
-                            SettingsMasterLanding(
-                                searchQuery = settingsSearch,
-                                onSearchChange = { settingsSearch = it },
-                                healthChips = healthChips,
-                                categories = categories,
-                                selectedCategory = null,
-                                onSelectCategory = { cat, hl -> setCategory(cat, hl) },
-                                onOpenHelpSheet = { showHelpSheet = true },
-                                onReplayQuickTour = { onStartTour(WalkthroughTourId.QUICK_START) },
-                                onResetTips = onResetAllTips,
-                            )
-                        }
-                    } else {
-                        item(key = "settings_compact_detail_${activeCategory.name}") {
-                            detailContent(activeCategory)
+                // COMPACT Phone (S21 FE): clean landing list OR focused drill-down screen with TELEPORT_MORPH
+                val tuning = LocalHabitatMotionTuning.current
+                AnimatedContent(
+                    targetState = activeCategory,
+                    transitionSpec = {
+                        HabitatMotion.teleportMorphTransition(
+                            style = tuning.transitionStyle,
+                            reduceMotion = tuning.reduceMotion,
+                            forward = targetState != null,
+                        )
+                    },
+                    label = "settings_compact_drilldown",
+                    modifier = Modifier.fillMaxSize(),
+                ) { targetCat ->
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = HabitatTokens.maxSingleColumnWidth),
+                        contentPadding = PaddingValues(
+                            start = hPad,
+                            end = hPad,
+                            top = 12.dp,
+                            bottom = contentBottomPadding.calculateBottomPadding() + 28.dp,
+                        ),
+                    ) {
+                        if (targetCat == null) {
+                            item(key = "settings_compact_landing") {
+                                SettingsMasterLanding(
+                                    searchQuery = settingsSearch,
+                                    onSearchChange = { settingsSearch = it },
+                                    healthChips = healthChips,
+                                    categories = categories,
+                                    selectedCategory = null,
+                                    onSelectCategory = { cat, hl -> setCategory(cat, hl) },
+                                    onOpenHelpSheet = { showHelpSheet = true },
+                                    onReplayQuickTour = { onStartTour(WalkthroughTourId.QUICK_START) },
+                                    onResetTips = onResetAllTips,
+                                )
+                            }
+                        } else {
+                            item(key = "settings_compact_detail_${targetCat.name}") {
+                                detailContent(targetCat)
+                            }
                         }
                     }
                 }

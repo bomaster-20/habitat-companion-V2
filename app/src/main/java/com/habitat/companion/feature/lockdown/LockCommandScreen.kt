@@ -69,7 +69,10 @@ import com.habitat.companion.ui.state.HabitatUiState
 import com.habitat.companion.ui.state.HabitatViewModel
 import com.habitat.companion.feature.tasks.UnifiedTaskStatus
 import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.core.theme.HomeCardLayoutStyle
+import com.habitat.companion.core.theme.LocalHabitatMotionTuning
 import com.habitat.companion.feature.settings.walkthroughTarget
+import com.habitat.companion.ui.components.HabitatProgressBar
 import kotlinx.coroutines.delay
 
 /**
@@ -162,16 +165,38 @@ fun LockCommandScreen(
                     weeklyBossId = weeklyBossId,
                 )
             }
+            val tuning = LocalHabitatMotionTuning.current
+            val parsedLayoutStyle = remember(state.homeCardLayoutStyle) {
+                HomeCardLayoutStyle.entries.firstOrNull { it.name == state.homeCardLayoutStyle }
+                    ?: HomeCardLayoutStyle.MODERN
+            }
+            val nowMs = remember(activeBumWindow?.sessionId, lastEmergencyOverrideAtMs) {
+                System.currentTimeMillis()
+            }
+            val overrideCooldownMs = TimeBankEngine.computeEmergencyOverrideCooldownRemainingMs(
+                lastOverrideMs = lastEmergencyOverrideAtMs,
+                nowMs = nowMs,
+                rules = rules,
+            )
+            val overrideReady = overrideCooldownMs == 0L
+            val overrideCooldownLabel = if (overrideReady) {
+                "${rules.emergencyOverrideDurationMinutes}m Emergency Override"
+            } else {
+                val minsLeft = ((overrideCooldownMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+                "Emergency Override (${minsLeft}m cooldown)"
+            }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 com.habitat.companion.feature.settings.ContextTipBanner(
                     tipId = com.habitat.companion.feature.settings.ContextTipIds.HOME_WELCOME,
                     text = "Earn Bum Time with focus sprints or verified tasks. Customize card art anytime in Settings → Appearance.",
                 )
+                // Bug A FIX: Render strictly ONE unified hero card on Home!
                 if (activeBumWindow == null && state.activeFocus == null) {
                     TimeBankHeroCard(
                         bankedMinutes = bankedMinutes,
                         piggyBankMinutes = timeBankSummary?.weekendPiggyBankMinutes ?: 0,
                         earnedTodayMinutes = timeBankSummary?.earnedTodayMinutes ?: 0,
+                        spentTodayMinutes = timeBankSummary?.spentTodayMinutes,
                         isUnlocked = false,
                         showArt = state.bumTimeShowArt,
                         isDark = isDarkNow,
@@ -179,27 +204,40 @@ fun LockCommandScreen(
                         slotAssetKey = resolvedArt.assetKey,
                         focusArtworkId = resolvedArt.focusArtworkId,
                         artworkLabel = resolvedArt.displayLabel,
+                        layoutStyle = parsedLayoutStyle,
+                        artOpacity = state.homeArtOpacity,
+                        artAnimationsEnabled = state.artAnimationsEnabled,
+                        bossIdleAmplitude = state.bossIdleAmplitude,
+                        bossHitReactionIntensity = state.bossHitReactionIntensity,
+                        selectedFocusMinutes = state.selectedDurationMinutes,
+                        onSelectFocusMinutes = { viewModel.selectDuration(it) },
+                        quickDurations = rules.quickDurations,
+                        onQuickUnlockMinutes = { mins -> viewModel.spendBumTime(mins) },
                         onUseBumTime = { viewModel.spendBumTime(rules.quickDurations.firstOrNull() ?: 10) },
                         onStartFocus = { viewModel.startFocus() },
                         onOpenLedger = onOpenTimeBank,
+                        emergencyOverrideLabel = overrideCooldownLabel,
+                        emergencyOverrideEnabled = overrideReady,
+                        onRequestEmergencyOverride = { showEmergencyConfirm = true },
+                    )
+                } else {
+                    HeroLockBumCard(
+                        state = state,
+                        bankedMinutes = bankedMinutes,
+                        timeBankSummary = timeBankSummary,
+                        rules = rules,
+                        activeBumWindow = activeBumWindow,
+                        lastEmergencyOverrideAtMs = lastEmergencyOverrideAtMs,
+                        onUseBumTime = { mins -> viewModel.spendBumTime(mins) },
+                        onReLockEarly = { viewModel.reLockEarly() },
+                        onRequestEmergencyOverride = { showEmergencyConfirm = true },
+                        onOpenTimeBank = onOpenTimeBank,
+                        onStartFocus = { viewModel.startFocus() },
+                        onTogglePauseFocus = { viewModel.togglePauseFocus() },
+                        onVerifyAndFinish = { viewModel.openCameraProofForTask(nextQuest?.id) },
+                        onRequestStopFocus = { showStopConfirm = true },
                     )
                 }
-                HeroLockBumCard(
-                    state = state,
-                    bankedMinutes = bankedMinutes,
-                    timeBankSummary = timeBankSummary,
-                    rules = rules,
-                    activeBumWindow = activeBumWindow,
-                    lastEmergencyOverrideAtMs = lastEmergencyOverrideAtMs,
-                    onUseBumTime = { mins -> viewModel.spendBumTime(mins) },
-                    onReLockEarly = { viewModel.reLockEarly() },
-                    onRequestEmergencyOverride = { showEmergencyConfirm = true },
-                    onOpenTimeBank = onOpenTimeBank,
-                    onStartFocus = { viewModel.startFocus() },
-                    onTogglePauseFocus = { viewModel.togglePauseFocus() },
-                    onVerifyAndFinish = { viewModel.openCameraProofForTask(nextQuest?.id) },
-                    onRequestStopFocus = { showStopConfirm = true },
-                )
             }
         }
 
@@ -460,13 +498,9 @@ private fun HeroLockBumCard(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
 
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = semantics.positive,
+                    HabitatProgressBar(
+                        progress = progress,
+                        color = if (isEmergency) semantics.warning else semantics.positive,
                         trackColor = semantics.cardHighest,
                     )
 
@@ -553,12 +587,10 @@ private fun HeroLockBumCard(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
 
-                    LinearProgressIndicator(
-                        progress = { activeFocus.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
+                    HabitatProgressBar(
+                        progress = activeFocus.progress.coerceIn(0f, 1f),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = semantics.cardHighest,
                     )
 
                     Row(
@@ -1052,12 +1084,8 @@ private fun ActiveBossMiniCard(
                 )
                 PayoutPill("Defeat +${bonusBumMinutes}m")
             }
-            LinearProgressIndicator(
-                progress = { ratio },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(4.dp)),
+            HabitatProgressBar(
+                progress = ratio,
                 color = MaterialTheme.colorScheme.error,
                 trackColor = semantics.cardHighest,
             )

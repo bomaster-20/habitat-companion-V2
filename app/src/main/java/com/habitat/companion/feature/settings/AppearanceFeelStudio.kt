@@ -1,5 +1,8 @@
 package com.habitat.companion.feature.settings
 
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -16,9 +19,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,15 +34,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FontDownload
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -47,43 +59,66 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.habitat.companion.core.database.HabitatStyleState
-import com.habitat.companion.core.database.HabitatVisualStyleMode
-import com.habitat.companion.core.theme.DotMatrixPalettePreset
+import com.habitat.companion.core.theme.CornerShapeFamily
+import com.habitat.companion.core.theme.CustomFontVault
+import com.habitat.companion.core.theme.GroupedStackGap
 import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTheme
+import com.habitat.companion.core.theme.HapticStrength
+import com.habitat.companion.core.theme.HomeCardLayoutStyle
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
 import com.habitat.companion.core.theme.MotionCalibration
+import com.habitat.companion.core.theme.NavigationChromeStyle
+import com.habitat.companion.core.theme.PaletteStyleMode
+import com.habitat.companion.core.theme.ParticleBurstMode
+import com.habitat.companion.core.theme.PreferredRefreshRate
+import com.habitat.companion.core.theme.SliderVisualStyle
+import com.habitat.companion.core.theme.SurfaceContrastStyle
 import com.habitat.companion.core.theme.ThemeCatalog
+import com.habitat.companion.core.theme.ThemeDisplayMode
 import com.habitat.companion.core.theme.ThemePolarity
-import com.habitat.companion.core.theme.bouncyPress
+import com.habitat.companion.core.theme.TransitionStyle
+import com.habitat.companion.core.theme.TypographyPairing
+import com.habitat.companion.core.theme.burstKinematicsFor
+import com.habitat.companion.core.theme.parseHexColorOrNull
 import com.habitat.companion.feature.lockdown.TimeBankHeroCard
-import com.habitat.companion.feature.rpg.EngravingLod
-import com.habitat.companion.feature.rpg.StipplePointCloudCanvas
+import com.habitat.companion.feature.rpg.BossRigRenderer
+import com.habitat.companion.ui.components.BurstKind
+import com.habitat.companion.ui.components.ConnectedGroupAction
 import com.habitat.companion.ui.components.HabitatBrandIcon
+import com.habitat.companion.ui.components.HabitatConnectedButtonGroup
+import com.habitat.companion.ui.components.HabitatDottedSlider
+import com.habitat.companion.ui.components.HabitatExpressiveSwitch
+import com.habitat.companion.ui.components.HabitatGroupedCard
+import com.habitat.companion.ui.components.LocalBurstController
 import com.habitat.companion.ui.state.BossCatalog
-import com.habitat.companion.ui.state.BossPhase
 import com.habitat.companion.ui.state.BrandIconVariant
 import com.habitat.companion.ui.state.FocusArtworkId
 import com.habitat.companion.ui.state.HabitatUiState
@@ -91,15 +126,23 @@ import com.habitat.companion.ui.state.HabitatViewModel
 import com.habitat.companion.ui.state.HomeCardArtSource
 import com.habitat.companion.ui.state.PointCloudSlot
 import com.habitat.companion.ui.state.resolveHomeCardArtwork
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Calm, truth-locked **Appearance & Feel Studio** (Phase 7 ground-up rebuild).
+ * Deep Metrolist-grade **Appearance & Feel Studio** (Phase 8 in-place rebuild).
  *
  * Layout:
- * 1. Pinned collapsible Live Preview rendering the EXACT `TimeBankHeroCard` composable +
- *    interactive `Tap to Feel` bouncy morph button + pill row.
- * 2. 4 crisp grouped cards: Theme & Colors, Home Card Artwork (100% Boss-independent!),
- *    Motion & Feel (with collapsed Advanced physics accordion), and Modes & App Icon (with 3x3 picker).
+ * 1. Pinned collapsible Live Preview rendering the EXACT `TimeBankHeroCard`, interactive
+ *    `Tap to Feel` connected morphing group, and live mini articulated `BossRigRenderer`.
+ * 2. 6 grouped sub-pages:
+ *    - Theme & Colors (Display Mode dropdown w/ AMOLED, 12 Themes, 9 Palette styles, #HEX seed)
+ *    - Typography & Fonts (5 pairings, SAF .ttf/.otf import, Reset font, UI Enhancements)
+ *    - Layout Style & Chrome (Modern/Editorial/Classic, Floating Pill nav, Wavy slider, Art)
+ *    - Motion, Particles & Boss Physics (Presets, Particle Bursts, Transitions, Rig sway/hit)
+ *    - Display & Smoothness (Per-Device: 120Hz refresh rate, density scale, landscape scaling)
+ *    - Modes & App Icons (Abyssal Mode, 52 Weekly Bosses, Home Boss card, 3x3 icon picker)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,18 +161,57 @@ fun AppearanceFeelStudio(
 ) {
     val semantics = HabitatTheme.colors
     val tuning = LocalHabitatMotionTuning.current
+    val burstController = LocalBurstController.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val systemDark = isSystemInDarkTheme()
-    val isDark = when (state.polarity) {
-        ThemePolarity.DARK -> true
-        ThemePolarity.LIGHT -> false
-        ThemePolarity.AUTO -> systemDark
+    val displayMode = ThemeDisplayMode.fromName(state.themeDisplayMode)
+    val isDark = when (displayMode) {
+        ThemeDisplayMode.PAPER_LIGHT -> false
+        ThemeDisplayMode.DARK_SLATE, ThemeDisplayMode.PURE_BLACK_AMOLED -> true
+        ThemeDisplayMode.AUTO -> systemDark
     }
 
     var previewExpanded by rememberSaveable { mutableStateOf(true) }
     var advancedMotionExpanded by rememberSaveable { mutableStateOf(false) }
     var showEngravingStrip by rememberSaveable { mutableStateOf(false) }
     var showIconPicker by rememberSaveable { mutableStateOf(false) }
+    var displayMenuOpen by remember { mutableStateOf(false) }
     var feelPulseCount by rememberSaveable { mutableStateOf(0) }
+    var rigPokeKey by remember { mutableLongStateOf(0L) }
+    var hexDraft by remember(state.seedHexOverride) { mutableStateOf(state.seedHexOverride.orEmpty()) }
+    var fontError by remember { mutableStateOf<String?>(null) }
+    var rerollCenter by remember { mutableStateOf(Offset.Zero) }
+
+    val fontPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val fileName = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        }
+                }.getOrNull() ?: "Custom Font"
+            }
+            val result = withContext(Dispatchers.IO) {
+                CustomFontVault.importFont(context, uri, fileName)
+            }
+            when (result) {
+                is CustomFontVault.ImportResult.Success -> {
+                    fontError = null
+                    viewModel.setCustomFont(result.path, result.displayName)
+                    viewModel.emitSnackbar("Imported font: ${result.displayName}")
+                }
+                is CustomFontVault.ImportResult.Failure -> {
+                    fontError = result.reason
+                    viewModel.emitSnackbar(result.reason)
+                }
+            }
+        }
+    }
 
     val weeklyBossId = remember(state.weeklyBoss.name) {
         BossCatalog.entries
@@ -155,19 +237,29 @@ fun AppearanceFeelStudio(
         ThemeCatalog.findActive(state.themePreset, state.polarity, state.amoledInk)
     }
     val activeCalibration = MotionCalibration.fromName(state.motionCalibration)
-    val cardCorner = tuning.cardCornerDp.coerceAtLeast(16.dp)
+    val activeLayout = HomeCardLayoutStyle.fromName(state.homeCardLayoutStyle)
+    val activeChrome = NavigationChromeStyle.fromName(state.navigationChromeStyle)
+    val activeShape = CornerShapeFamily.fromName(state.cornerShapeFamily)
+    val activeGap = GroupedStackGap.fromName(state.groupedStackGap)
+    val activeContrast = SurfaceContrastStyle.fromName(state.surfaceContrast)
+    val activeSliderStyle = SliderVisualStyle.fromName(state.sliderStyle)
+    val activePaletteStyle = PaletteStyleMode.fromName(state.paletteStyleMode)
+    val activeTypography = TypographyPairing.fromName(state.typographyPairing)
+    val activeBurstMode = ParticleBurstMode.fromName(state.particleBurstMode)
+    val activeTransition = TransitionStyle.fromName(state.transitionStyle)
+    val activeHaptics = HapticStrength.fromName(state.hapticStrength)
+    val activeRefresh = PreferredRefreshRate.fromName(state.preferredRefreshRate)
+    val cardCorner = tuning.cardCornerDp.coerceAtLeast(14.dp)
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // --- 1. Pinned Truth-Locked Live Preview ---
-        Surface(
-            shape = RoundedCornerShape(cardCorner),
-            color = semantics.cardSolid,
-            border = BorderStroke(0.75.dp, semantics.subtleBorder),
+        // --- 1. Pinned Truth-Locked Live Preview (Hero + Tap to Feel + Mini Rig) ---
+        HabitatGroupedCard(
+            index = 0,
+            count = 1,
             modifier = Modifier
-                .fillMaxWidth()
                 .walkthroughTarget(WalkthroughTarget.APPEARANCE_PREVIEW_BANNER, cornerRadius = cardCorner, padding = 4.dp)
                 .testTag("appearance_live_preview_banner"),
         ) {
@@ -182,7 +274,7 @@ fun AppearanceFeelStudio(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "LIVE PREVIEW · ${if (state.bumTimeShowArt) "WITH ART" else "CLEAN"}",
+                            text = "LIVE PREVIEW · ${activeLayout.label.uppercase()} · ${if (state.bumTimeShowArt) "ART" else "CLEAN"}",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = HabitatMono,
                                 fontWeight = FontWeight.Bold,
@@ -191,7 +283,7 @@ fun AppearanceFeelStudio(
                             maxLines = 1,
                         )
                         Text(
-                            text = if (state.bumTimeShowArt) resolvedArt.displayLabel else "Minimal card surface",
+                            text = "${activeTheme.label} · ${displayMode.label} · ${activeCalibration.label}",
                             style = MaterialTheme.typography.labelSmall,
                             color = semantics.mutedCaption,
                             maxLines = 1,
@@ -202,7 +294,7 @@ fun AppearanceFeelStudio(
                         onClick = { previewExpanded = !previewExpanded },
                         modifier = Modifier.height(48.dp).testTag("appearance_preview_toggle"),
                     ) {
-                        Text(if (previewExpanded) "Hide" else "Show Preview")
+                        Text(if (previewExpanded) "Hide" else "Show")
                         Icon(
                             imageVector = if (previewExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                             contentDescription = null,
@@ -217,108 +309,157 @@ fun AppearanceFeelStudio(
                     exit = fadeOut() + shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)),
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TimeBankHeroCard(
-                            bankedMinutes = 65,
-                            piggyBankMinutes = 40,
-                            earnedTodayMinutes = 90,
-                            isUnlocked = false,
-                            showArt = state.bumTimeShowArt,
-                            isDark = isDark,
-                            reduceMotion = state.effectiveReduceMotion,
-                            slotAssetKey = resolvedArt.assetKey,
-                            focusArtworkId = resolvedArt.focusArtworkId,
-                            artworkLabel = resolvedArt.displayLabel,
-                            compactPreview = true,
-                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Button(
-                                onClick = { feelPulseCount += 1 },
-                                shape = RoundedCornerShape((cardCorner * 0.65f).coerceAtLeast(10.dp)),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .bouncyPress(onClick = { feelPulseCount += 1 })
-                                    .testTag("appearance_tap_to_feel"),
-                            ) {
-                                Icon(Icons.Rounded.TouchApp, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = if (feelPulseCount == 0) "Tap to Feel" else "Felt ×$feelPulseCount",
-                                    maxLines = 1,
+                            Box(modifier = Modifier.weight(1f)) {
+                                TimeBankHeroCard(
+                                    bankedMinutes = 65,
+                                    piggyBankMinutes = 40,
+                                    earnedTodayMinutes = 90,
+                                    isUnlocked = false,
+                                    showArt = state.bumTimeShowArt,
+                                    isDark = isDark,
+                                    reduceMotion = state.effectiveReduceMotion,
+                                    slotAssetKey = resolvedArt.assetKey,
+                                    focusArtworkId = resolvedArt.focusArtworkId,
+                                    artworkLabel = resolvedArt.displayLabel,
+                                    layoutStyle = activeLayout,
+                                    artOpacity = state.homeArtOpacity,
+                                    artAnimationsEnabled = state.artAnimationsEnabled,
+                                    bossIdleAmplitude = state.bossIdleAmplitude,
+                                    bossHitReactionIntensity = state.bossHitReactionIntensity,
+                                    compactPreview = true,
                                 )
                             }
+                            // Mini live articulated rig reacting to Poke & physics sliders!
                             Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                            ) {
-                                Text(
-                                    text = activeCalibration.label,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = HabitatMono,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = semantics.cardElevated,
+                                shape = RoundedCornerShape(cardCorner * 0.7f),
+                                color = if (isDark) Color(0xFF050608) else Color(0xFFF4F0E8),
                                 border = BorderStroke(0.75.dp, semantics.subtleBorder),
+                                modifier = Modifier.size(92.dp).aspectRatio(1f),
                             ) {
-                                Text(
-                                    text = if (isDark) "Dark" else "Light",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = semantics.mutedCaption,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                BossRigRenderer(
+                                    slot = PointCloudSlot(
+                                        assetKey = resolvedArt.assetKey,
+                                        bossId = BossCatalog.findById(resolvedArt.assetKey)?.bossId,
+                                        focusArtworkId = if (BossCatalog.findById(resolvedArt.assetKey) == null) {
+                                            resolvedArt.focusArtworkId ?: FocusArtworkId.ORBITAL_ASTROLABE
+                                        } else {
+                                            null
+                                        },
+                                    ),
+                                    isDark = isDark,
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    reduceMotion = state.effectiveReduceMotion,
+                                    artAnimationsEnabled = state.artAnimationsEnabled,
+                                    idleAmplitude = state.bossIdleAmplitude,
+                                    hitReactionIntensity = state.bossHitReactionIntensity,
+                                    actionTriggerKey = rigPokeKey,
+                                    actionBurstKind = BurstKind.BOSS_IMPACT,
+                                    onTapRig = { rigPokeKey++ },
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
                                 )
                             }
                         }
+                        HabitatConnectedButtonGroup(
+                            actions = listOf(
+                                ConnectedGroupAction(
+                                    label = if (feelPulseCount == 0) "Tap to Feel" else "Felt ×$feelPulseCount",
+                                    icon = Icons.Rounded.TouchApp,
+                                    isPrimary = true,
+                                    testTag = "appearance_tap_to_feel",
+                                    burstKind = BurstKind.BLOOM_PULSE,
+                                    onClick = { feelPulseCount += 1 },
+                                ),
+                                ConnectedGroupAction(
+                                    label = "Poke Rig",
+                                    icon = Icons.Rounded.Bolt,
+                                    testTag = "appearance_poke_rig",
+                                    burstKind = BurstKind.BOSS_IMPACT,
+                                    onClick = { rigPokeKey++ },
+                                ),
+                            ),
+                        )
                     }
                 }
             }
         }
 
-        // --- 2. Card 1: Theme & Colors ---
+        // --- 2. Sub-Page 1: Theme & Colors ---
         StudioCard(
             highlighted = highlightKey == "appearance_theme",
             testTag = "appearance_theme_card",
         ) {
             SettingTitleWithInfo(
-                title = "Theme & Colors",
-                subtitle = "${activeTheme.label} · ${if (isDark) "Dark" else "Light"}${if (state.amoledInk) " · AMOLED" else ""}",
+                title = "1 · Theme & Colors",
+                subtitle = "${activeTheme.label} · ${displayMode.label} · ${activePaletteStyle.label}",
                 hint = SettingHintId.THEME_SYNC,
             )
-            // Active swatch preview row
+            // Visual Display Mode dropdown (Auto | Paper Light | Dark Slate | Pure Black AMOLED)
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { displayMenuOpen = true },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("appearance_display_mode_dropdown"),
+                ) {
+                    Icon(
+                        imageVector = when (displayMode) {
+                            ThemeDisplayMode.AUTO -> Icons.Rounded.BrightnessAuto
+                            ThemeDisplayMode.PAPER_LIGHT -> Icons.Rounded.LightMode
+                            ThemeDisplayMode.DARK_SLATE -> Icons.Rounded.DarkMode
+                            ThemeDisplayMode.PURE_BLACK_AMOLED -> Icons.Rounded.Contrast
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Display Mode: ${displayMode.label}", modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
+                    Icon(Icons.Rounded.ExpandMore, contentDescription = null)
+                }
+                DropdownMenu(
+                    expanded = displayMenuOpen,
+                    onDismissRequest = { displayMenuOpen = false },
+                ) {
+                    ThemeDisplayMode.entries.forEach { mode ->
+                        DropdownMenuItem(
+                            text = { Text(mode.label) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = when (mode) {
+                                        ThemeDisplayMode.AUTO -> Icons.Rounded.BrightnessAuto
+                                        ThemeDisplayMode.PAPER_LIGHT -> Icons.Rounded.LightMode
+                                        ThemeDisplayMode.DARK_SLATE -> Icons.Rounded.DarkMode
+                                        ThemeDisplayMode.PURE_BLACK_AMOLED -> Icons.Rounded.Contrast
+                                    },
+                                    contentDescription = null,
+                                )
+                            },
+                            trailingIcon = if (mode == displayMode) {
+                                { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                displayMenuOpen = false
+                                viewModel.setThemeDisplayMode(mode)
+                            },
+                        )
+                    }
+                }
+            }
+
+            // Active swatch strip + Browse 12 Themes
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondary),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(semantics.cardSolid)
-                        .padding(1.dp),
-                )
+                Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                Box(Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary))
+                Box(Modifier.size(26.dp).clip(CircleShape).background(semantics.cardSolid))
                 Spacer(Modifier.weight(1f))
                 OutlinedButton(
                     onClick = onOpenThemePicker,
@@ -327,18 +468,36 @@ fun AppearanceFeelStudio(
                 ) {
                     Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Browse 12 Themes", maxLines = 1)
+                    Text("12 Themes", maxLines = 1)
                 }
             }
-            // Quick actions row: Reroll | Lock Light/Dark | Undo
+
+            // Quick actions: Reroll (with REROLL_COALESCE burst) | Lock L/D | Undo
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedButton(
-                    onClick = { viewModel.rerollThemeCatalog() },
+                    onClick = {
+                        burstController.fire(
+                            rootPosition = rerollCenter,
+                            color = semantics.swatchPrimary,
+                            kind = BurstKind.REROLL_COALESCE,
+                            mode = tuning.particleBurstMode,
+                            kinematics = burstKinematicsFor(tuning.paletteStyleMode),
+                            reduceMotion = tuning.reduceMotion,
+                        )
+                        viewModel.rerollThemeCatalog()
+                    },
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f).height(48.dp).testTag("appearance_reroll"),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .onGloballyPositioned { c ->
+                            val p = c.positionInRoot()
+                            rerollCenter = Offset(p.x + c.size.width * 0.5f, p.y + c.size.height * 0.5f)
+                        }
+                        .testTag("appearance_reroll"),
                 ) {
                     Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
@@ -347,7 +506,7 @@ fun AppearanceFeelStudio(
                 OutlinedButton(
                     onClick = { viewModel.setThemeLockPolarity(!state.themeLockPolarity) },
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1.1f).height(48.dp).testTag("appearance_lock_polarity"),
+                    modifier = Modifier.weight(1.05f).height(48.dp).testTag("appearance_lock_polarity"),
                 ) {
                     Icon(
                         imageVector = if (state.themeLockPolarity) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
@@ -361,54 +520,280 @@ fun AppearanceFeelStudio(
                     onClick = { viewModel.undoThemeCatalogRoll() },
                     enabled = state.themeUndoStack.isNotEmpty(),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(0.9f).height(48.dp).testTag("appearance_undo_theme"),
+                    modifier = Modifier.weight(0.95f).height(48.dp).testTag("appearance_undo_theme"),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Undo", maxLines = 1)
                 }
             }
-            HorizontalDivider(color = semantics.subtleBorder.copy(alpha = 0.6f))
+
+            // 9 Palette Style modes
+            Text("Palette Style", style = MaterialTheme.typography.labelMedium, color = semantics.mutedCaption)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PaletteStyleMode.entries.forEach { ps ->
+                    FilterChip(
+                        selected = activePaletteStyle == ps,
+                        onClick = { viewModel.setPaletteStyleMode(ps) },
+                        label = { Text(ps.label, maxLines = 1) },
+                        modifier = Modifier.height(48.dp).testTag("palette_style_${ps.name.lowercase()}"),
+                    )
+                }
+            }
+
+            // Validated #HEX seed input
+            val hexValid = hexDraft.isBlank() || parseHexColorOrNull(hexDraft) != null
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = hexDraft,
+                    onValueChange = { hexDraft = it.take(9) },
+                    label = { Text("Custom #HEX seed") },
+                    placeholder = { Text("#6E56CF") },
+                    singleLine = true,
+                    isError = !hexValid,
+                    supportingText = if (!hexValid) {
+                        { Text("Use #RRGGBB (e.g. #2E8B57)") }
+                    } else null,
+                    modifier = Modifier.weight(1f).testTag("appearance_hex_seed_input"),
+                )
+                OutlinedButton(
+                    onClick = { viewModel.setSeedHexOverride(hexDraft.ifBlank { null }) },
+                    enabled = hexValid,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.height(48.dp).testTag("appearance_hex_apply"),
+                ) {
+                    Text(if (hexDraft.isBlank()) "Clear" else "Apply")
+                }
+            }
+
+            HorizontalDivider(color = semantics.subtleBorder.copy(alpha = 0.6f))
+            StudioSwitchRow(
+                title = "Material You Dynamic Colors",
+                subtitle = "Pull wallpaper accent palette on Android 12+",
+                checked = state.materialYouEnabled,
+                onCheckedChange = { viewModel.setMaterialYouEnabled(it) },
+                testTag = "appearance_material_you",
+            )
+            StudioSwitchRow(
+                title = "Colors from Active Artwork",
+                subtitle = "Tint controls gently to match Home engraving",
+                checked = state.colorsFromArtwork,
+                onCheckedChange = { viewModel.setColorsFromArtwork(it) },
+                testTag = "appearance_colors_from_art",
+            )
+            StudioSwitchRow(
+                title = "Sync Theme Across Devices",
+                subtitle = if (themeSyncEnabled) "Mirrors colors, art & feel (never Curbox IDs or refresh rate)" else "Keep this device's look separate",
+                checked = themeSyncEnabled,
+                onCheckedChange = onToggleThemeSync,
+                testTag = "appearance_toggle_theme_sync",
+            )
+        }
+
+        // --- 3. Sub-Page 2: Typography & Fonts ---
+        StudioCard(
+            highlighted = highlightKey == "appearance_typography",
+            testTag = "appearance_typography_card",
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Text("2 · Typography & Fonts", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                     Text(
-                        text = "Sync theme across devices",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    )
-                    Text(
-                        text = if (themeSyncEnabled) "Mirrors colors, art & feel (never Curbox IDs)" else "Keep this device's look separate",
+                        text = state.customFontDisplayName ?: activeTypography.label,
                         style = MaterialTheme.typography.labelSmall,
                         color = semantics.mutedCaption,
                     )
                 }
-                Switch(
-                    checked = themeSyncEnabled,
-                    onCheckedChange = onToggleThemeSync,
-                    modifier = Modifier.testTag("appearance_toggle_theme_sync"),
-                )
+                TextButton(
+                    onClick = {
+                        CustomFontVault.clearCustomFont(context)
+                        viewModel.setCustomFont(null, null)
+                        viewModel.setTypographyPairing(TypographyPairing.EDITORIAL_MIXED)
+                        fontError = null
+                    },
+                    modifier = Modifier.height(48.dp).testTag("appearance_reset_font"),
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Reset font")
+                }
             }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TypographyPairing.entries.forEach { pair ->
+                    FilterChip(
+                        selected = activeTypography == pair && state.customFontPath == null,
+                        onClick = {
+                            viewModel.setCustomFont(null, null)
+                            viewModel.setTypographyPairing(pair)
+                        },
+                        label = { Text(pair.label, maxLines = 1) },
+                        modifier = Modifier.height(48.dp).testTag("font_pairing_${pair.name.lowercase()}"),
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = {
+                    fontPickerLauncher.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype", "*/*"))
+                },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("appearance_import_font"),
+            ) {
+                Icon(Icons.Rounded.FontDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(state.customFontDisplayName?.let { "Replace Font ($it)" } ?: "Import Custom .ttf / .otf Font")
+            }
+            if (!fontError.isNullOrBlank()) {
+                Text(fontError.orEmpty(), style = MaterialTheme.typography.labelSmall, color = semantics.danger)
+            }
+            StudioSwitchRow(
+                title = "UI Enhancements",
+                subtitle = "Enable scalloped badges, magnetic pills & tactile accents",
+                checked = state.uiEnhancementsEnabled,
+                onCheckedChange = { viewModel.setUiEnhancementsEnabled(it) },
+                testTag = "appearance_ui_enhancements",
+            )
         }
 
-        // --- 3. Card 2: Home Card Artwork (100% Independent of Boss Mode!) ---
+        // --- 4. Sub-Page 3: Layout Style, Chrome & Home Card Artwork ---
         StudioCard(
-            highlighted = highlightKey == "appearance_artwork",
+            highlighted = highlightKey == "appearance_layout" || highlightKey == "appearance_artwork",
             testTag = "appearance_artwork_card",
             modifier = Modifier.walkthroughTarget(WalkthroughTarget.APPEARANCE_ART_CARD, cornerRadius = cardCorner, padding = 4.dp),
         ) {
             SettingTitleWithInfo(
-                title = "Home Card Artwork",
-                subtitle = "Works anytime — completely independent of Boss mode",
+                title = "3 · Layout, Chrome & Artwork",
+                subtitle = "Card style, floating pill dock, wavy sliders & engraving art",
                 hint = SettingHintId.BUM_TIME_ART,
             )
-            // Always-enabled With Art | Clean segmented chips
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+
+            Text("Home Card Layout", style = MaterialTheme.typography.labelMedium, color = semantics.mutedCaption)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                HomeCardLayoutStyle.entries.forEach { st ->
+                    FilterChip(
+                        selected = activeLayout == st,
+                        onClick = { viewModel.setHomeCardLayoutStyle(st) },
+                        label = { Text(st.label, maxLines = 1) },
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("home_layout_${st.name.lowercase()}"),
+                    )
+                }
+            }
+
+            Text("Navigation Chrome", style = MaterialTheme.typography.labelMedium, color = semantics.mutedCaption)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                NavigationChromeStyle.entries.forEach { ch ->
+                    FilterChip(
+                        selected = activeChrome == ch,
+                        onClick = { viewModel.setNavigationChromeStyle(ch) },
+                        label = { Text(ch.label, maxLines = 1) },
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("nav_chrome_${ch.name.lowercase()}"),
+                    )
+                }
+            }
+
+            StudioSwitchRow(
+                title = "Floating Live-Focus Bar",
+                subtitle = "Rotating scalloped pill shown above nav while focusing",
+                checked = state.floatingLiveFocusBarEnabled,
+                onCheckedChange = { viewModel.setFloatingLiveFocusBarEnabled(it) },
+                testTag = "appearance_floating_live_focus",
+            )
+            StudioSwitchRow(
+                title = "Actions at Bottom",
+                subtitle = "Anchor quick action pills at bottom of cards",
+                checked = state.actionsAtBottom,
+                onCheckedChange = { viewModel.setActionsAtBottom(it) },
+                testTag = "appearance_actions_bottom",
+            )
+            StudioSwitchRow(
+                title = "Immersive Hero",
+                subtitle = "Expand hero presence and engraving breathing room",
+                checked = state.immersiveHeroEnabled,
+                onCheckedChange = { viewModel.setImmersiveHeroEnabled(it) },
+                testTag = "appearance_immersive_hero",
+            )
+            StudioSwitchRow(
+                title = "Monochrome Controls",
+                subtitle = "Neutralize switches & secondary controls for calm focus",
+                checked = state.monochromeControls,
+                onCheckedChange = { viewModel.setMonochromeControls(it) },
+                testTag = "appearance_monochrome_controls",
+            )
+
+            Text("Card Shape Family", style = MaterialTheme.typography.labelMedium, color = semantics.mutedCaption)
+            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CornerShapeFamily.entries.forEach { fam ->
+                    FilterChip(
+                        selected = activeShape == fam,
+                        onClick = { viewModel.setCornerShapeFamily(fam) },
+                        label = { Text(fam.label, maxLines = 1) },
+                        modifier = Modifier.height(48.dp),
+                    )
+                }
+            }
+
+            Text("Stack Gap", style = MaterialTheme.typography.labelMedium, color = semantics.mutedCaption)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GroupedStackGap.entries.forEach { g ->
+                    FilterChip(
+                        selected = activeGap == g,
+                        onClick = { viewModel.setGroupedStackGap(g) },
+                        label = { Text(g.label, maxLines = 1) },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    )
+                }
+            }
+
+            Text("Surface Contrast", style = MaterialTheme.typography.labelMedium, color = semantics.mutedCaption)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SurfaceContrastStyle.entries.forEach { sc ->
+                    FilterChip(
+                        selected = activeContrast == sc,
+                        onClick = { viewModel.setSurfaceContrast(sc) },
+                        label = { Text(sc.label, maxLines = 1) },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    )
+                }
+            }
+
+            Text("Progress & Slider Style", style = MaterialTheme.typography.labelMedium, color = semantics.mutedCaption)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SliderVisualStyle.entries.forEach { ss ->
+                    FilterChip(
+                        selected = activeSliderStyle == ss,
+                        onClick = { viewModel.setSliderStyle(ss) },
+                        label = { Text(ss.label, maxLines = 1) },
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("slider_style_${ss.name.lowercase()}"),
+                    )
+                }
+            }
+
+            HabitatDottedSlider(
+                label = "Slider Thickness",
+                value = state.sliderThicknessDp,
+                valueRange = 2f..8f,
+                valueLabel = "${"%.1f".format(state.sliderThicknessDp)} dp",
+                onValueChange = { viewModel.setSliderThicknessDp(it) },
+                onReset = { viewModel.setSliderThicknessDp(4f) },
+                testTag = "appearance_slider_thickness",
+            )
+
+            HorizontalDivider(color = semantics.subtleBorder.copy(alpha = 0.6f))
+            Text("Home Card Artwork (Boss-Independent)", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = state.bumTimeShowArt,
                     onClick = { viewModel.setBumTimeShowArt(true) },
@@ -429,18 +814,9 @@ fun AppearanceFeelStudio(
                 )
             }
 
-            // Artwork source picker (visible whenever With Art is active)
             AnimatedVisibility(visible = state.bumTimeShowArt) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Artwork Source",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = semantics.mutedCaption,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = state.homeCardArtSource == HomeCardArtSource.ARCHIVAL_FOCUS_ART,
                             onClick = { viewModel.setHomeCardArtSource(HomeCardArtSource.ARCHIVAL_FOCUS_ART) },
@@ -454,23 +830,22 @@ fun AppearanceFeelStudio(
                             modifier = Modifier.weight(1f).height(48.dp).testTag("art_source_boss"),
                         )
                     }
-
-                    if (resolvedArt.fellBackFromBoss) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = semantics.warningContainer.copy(alpha = 0.7f),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = "Bosses are currently off — showing ${resolvedArt.displayLabel} from Archival Focus Art until you turn Bosses back on.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            )
-                        }
-                    }
-
-                    // Compact Swap Engraving + expandable thumbnail strip
+                    HabitatDottedSlider(
+                        label = "Art Opacity",
+                        value = state.homeArtOpacity,
+                        valueRange = 0.15f..0.75f,
+                        valueLabel = "${(state.homeArtOpacity * 100).toInt()}%",
+                        onValueChange = { viewModel.setHomeArtOpacity(it) },
+                        onReset = { viewModel.setHomeArtOpacity(0.45f) },
+                        testTag = "appearance_art_opacity",
+                    )
+                    StudioSwitchRow(
+                        title = "Art Animations",
+                        subtitle = "Animate engraving sway & breathing",
+                        checked = state.artAnimationsEnabled,
+                        onCheckedChange = { viewModel.setArtAnimationsEnabled(it) },
+                        testTag = "appearance_art_animations",
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -495,9 +870,7 @@ fun AppearanceFeelStudio(
 
                     AnimatedVisibility(visible = showEngravingStrip) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             FocusArtworkId.archivalPlates.forEach { plate ->
@@ -509,18 +882,12 @@ fun AppearanceFeelStudio(
                                         viewModel.setFocusArtworkId(plate)
                                     },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                    } else {
-                                        semantics.cardSolid
-                                    },
+                                    color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else semantics.cardSolid,
                                     border = BorderStroke(
                                         width = if (selected) 1.5.dp else 0.75.dp,
                                         color = if (selected) MaterialTheme.colorScheme.primary else semantics.subtleBorder,
                                     ),
-                                    modifier = Modifier
-                                        .width(88.dp)
-                                        .testTag("engraving_plate_${plate.id}"),
+                                    modifier = Modifier.width(88.dp).testTag("engraving_plate_${plate.id}"),
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(6.dp),
@@ -529,25 +896,18 @@ fun AppearanceFeelStudio(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(52.dp)
+                                                .size(56.dp)
+                                                .aspectRatio(1f)
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(if (isDark) Color(0xFF0E1014) else semantics.cardElevated),
                                         ) {
-                                            StipplePointCloudCanvas(
-                                                slot = PointCloudSlot(
-                                                    assetKey = plate.id,
-                                                    focusArtworkId = plate,
-                                                ),
-                                                palette = DotMatrixPalettePreset.NOTHING_MONO,
-                                                progress = 1f,
-                                                bossPhase = BossPhase.DORMANT,
+                                            BossRigRenderer(
+                                                slot = PointCloudSlot(assetKey = plate.id, focusArtworkId = plate),
                                                 isDark = isDark,
                                                 accentColor = MaterialTheme.colorScheme.primary,
-                                                backgroundColor = Color.Transparent,
                                                 reduceMotion = true,
-                                                lod = EngravingLod.THUMB,
-                                                modifier = Modifier.matchParentSize(),
+                                                artAnimationsEnabled = false,
+                                                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
                                             )
                                         }
                                         Text(
@@ -566,20 +926,17 @@ fun AppearanceFeelStudio(
             }
         }
 
-        // --- 4. Card 3: Motion & Feel (Everyday presets first, Advanced physics collapsed!) ---
+        // --- 5. Sub-Page 4: Motion, Particles & Boss Physics ---
         StudioCard(
             highlighted = highlightKey == "appearance_motion",
             testTag = "appearance_motion_card",
             modifier = Modifier.walkthroughTarget(WalkthroughTarget.APPEARANCE_MOTION_CARD, cornerRadius = cardCorner, padding = 4.dp),
         ) {
             SettingTitleWithInfo(
-                title = "Motion & Feel",
-                subtitle = "Spring physics and tactile button response",
+                title = "4 · Motion, Particles & Boss Physics",
+                subtitle = "Spring feel, GPU particle bursts, transitions & articulated rig physics",
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MotionCalibration.entries.forEach { cal ->
                     FilterChip(
                         selected = activeCalibration == cal,
@@ -589,54 +946,88 @@ fun AppearanceFeelStudio(
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Reduce Motion", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
-                    Text("Calms springs and disables bounce overshoot", style = MaterialTheme.typography.labelSmall, color = semantics.mutedCaption)
+            StudioSwitchRow(
+                title = "Reduce Motion",
+                subtitle = "Calms springs, pauses waves, and disables bursts",
+                checked = state.accessibility.reduceMotion,
+                onCheckedChange = { viewModel.setReduceMotion(it) },
+                testTag = "appearance_reduce_motion",
+            )
+            Text("Click Particle Bursts", style = MaterialTheme.typography.labelMedium, color = semantics.mutedCaption)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ParticleBurstMode.entries.forEach { bm ->
+                    FilterChip(
+                        selected = activeBurstMode == bm,
+                        onClick = { viewModel.setParticleBurstMode(bm) },
+                        label = { Text(bm.label, maxLines = 1) },
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("particle_burst_${bm.name.lowercase()}"),
+                    )
                 }
-                Switch(
-                    checked = state.accessibility.reduceMotion,
-                    onCheckedChange = { viewModel.setReduceMotion(it) },
-                    modifier = Modifier.testTag("appearance_reduce_motion"),
-                )
             }
+            Text("Transition Style", style = MaterialTheme.typography.labelMedium, color = semantics.mutedCaption)
+            Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TransitionStyle.entries.forEach { ts ->
+                    FilterChip(
+                        selected = activeTransition == ts,
+                        onClick = { viewModel.setTransitionStyle(ts) },
+                        label = { Text(ts.label, maxLines = 1) },
+                        modifier = Modifier.height(48.dp),
+                    )
+                }
+            }
+            HabitatDottedSlider(
+                label = "Boss Idle Amplitude",
+                value = state.bossIdleAmplitude,
+                valueRange = 0f..1f,
+                valueLabel = "${(state.bossIdleAmplitude * 100).toInt()}%",
+                onValueChange = { viewModel.setBossIdleAmplitude(it) },
+                onReset = { viewModel.setBossIdleAmplitude(0.75f) },
+                testTag = "appearance_boss_idle_amp",
+            )
+            HabitatDottedSlider(
+                label = "Boss Hit Reaction Intensity",
+                value = state.bossHitReactionIntensity,
+                valueRange = 0f..1f,
+                valueLabel = "${(state.bossHitReactionIntensity * 100).toInt()}%",
+                onValueChange = { viewModel.setBossHitReactionIntensity(it) },
+                onReset = { viewModel.setBossHitReactionIntensity(0.85f) },
+                testTag = "appearance_boss_hit_amp",
+            )
+
             HorizontalDivider(color = semantics.subtleBorder.copy(alpha = 0.6f))
             AdvancedAccordionHeader(
-                title = "Fine-Tune Physics & Spacing (Advanced)",
-                subtitle = "Bounce, morph, vibrancy, roundness, and haptics",
+                title = "Fine-Tune Spring Physics (Advanced)",
+                subtitle = "Bounce, morph, vibrancy, roundness, magnetic pull & haptics",
                 expanded = advancedMotionExpanded,
                 onToggle = { advancedMotionExpanded = !advancedMotionExpanded },
                 testTag = "appearance_advanced_motion_toggle",
             )
             AnimatedVisibility(visible = advancedMotionExpanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PhysicsSlider("Bounce Intensity", state.bounceIntensity) { viewModel.setBounceIntensity(it) }
-                    PhysicsSlider("Shape Morph Amount", state.shapeMorphAmount) { viewModel.setShapeMorphAmount(it) }
-                    PhysicsSlider("Color Vibrancy", state.colorVibrancy) { viewModel.setColorVibrancy(it) }
-                    PhysicsSlider("Corner Roundness", state.cornerRoundness) { viewModel.setCornerRoundness(it) }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("Touch Jiggle Tilt", style = MaterialTheme.typography.bodySmall)
-                        Switch(
-                            checked = state.buttonJiggleTiltEnabled,
-                            onCheckedChange = { viewModel.setButtonJiggleTiltEnabled(it) },
-                        )
+                    HabitatDottedSlider("Bounce Intensity", state.bounceIntensity, 0f..1f, "${(state.bounceIntensity * 100).toInt()}%", { viewModel.setBounceIntensity(it) }, { viewModel.setBounceIntensity(0.72f) })
+                    HabitatDottedSlider("Shape Morph Amount", state.shapeMorphAmount, 0f..1f, "${(state.shapeMorphAmount * 100).toInt()}%", { viewModel.setShapeMorphAmount(it) }, { viewModel.setShapeMorphAmount(0.72f) })
+                    HabitatDottedSlider("Color Vibrancy", state.colorVibrancy, 0f..1f, "${(state.colorVibrancy * 100).toInt()}%", { viewModel.setColorVibrancy(it) }, { viewModel.setColorVibrancy(0.70f) })
+                    HabitatDottedSlider("Corner Roundness", state.cornerRoundness, 0f..1f, "${(state.cornerRoundness * 100).toInt()}%", { viewModel.setCornerRoundness(it) }, { viewModel.setCornerRoundness(0.65f) })
+                    HabitatDottedSlider("Magnetic Pull Depth", state.magneticPullDepth, 0f..1f, "${(state.magneticPullDepth * 100).toInt()}%", { viewModel.setMagneticPullDepth(it) }, { viewModel.setMagneticPullDepth(0.65f) })
+                    Text("Haptic Strength", style = MaterialTheme.typography.labelMedium, color = semantics.mutedCaption)
+                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        HapticStrength.entries.forEach { hs ->
+                            FilterChip(
+                                selected = activeHaptics == hs,
+                                onClick = { viewModel.setHapticStrength(hs) },
+                                label = { Text(hs.label, maxLines = 1) },
+                                modifier = Modifier.height(48.dp),
+                            )
+                        }
                     }
+                    StudioSwitchRow(
+                        title = "Touch Jiggle Tilt",
+                        subtitle = "Subtle rotational spring on press",
+                        checked = state.buttonJiggleTiltEnabled,
+                        onCheckedChange = { viewModel.setButtonJiggleTiltEnabled(it) },
+                    )
                     OutlinedButton(
-                        onClick = {
-                            viewModel.setMotionCalibration(activeCalibration)
-                            viewModel.setBounceIntensity(0.72f)
-                            viewModel.setShapeMorphAmount(0.72f)
-                            viewModel.setColorVibrancy(0.70f)
-                            viewModel.setCornerRoundness(0.65f)
-                        },
+                        onClick = { viewModel.resetMotionTuningToPreset() },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("appearance_reset_physics"),
                     ) {
@@ -646,21 +1037,77 @@ fun AppearanceFeelStudio(
             }
         }
 
-        // --- 5. Card 4: Modes & App Icon ---
+        // --- 6. Sub-Page 5: Display & Smoothness (STRICTLY PER-DEVICE!) ---
+        StudioCard(
+            highlighted = highlightKey == "appearance_display",
+            testTag = "appearance_display_card",
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Text("5 · Display & Smoothness", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                ) {
+                    Text(
+                        text = "PER-DEVICE",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono, fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            Text(
+                text = "Never synced — tune S21 FE and Honor Pad 10 independently.",
+                style = MaterialTheme.typography.labelSmall,
+                color = semantics.mutedCaption,
+            )
+            Text("Preferred Refresh Rate", style = MaterialTheme.typography.labelMedium, color = semantics.mutedCaption)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PreferredRefreshRate.entries.forEach { rate ->
+                    FilterChip(
+                        selected = activeRefresh == rate,
+                        onClick = { viewModel.setPreferredRefreshRate(rate) },
+                        label = { Text(rate.label, maxLines = 1) },
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("refresh_rate_${rate.name.lowercase()}"),
+                    )
+                }
+            }
+            HabitatDottedSlider(
+                label = "Display Density Scale",
+                value = state.displayDensityScale,
+                valueRange = 0.85f..1.15f,
+                valueLabel = "${"%.2f".format(state.displayDensityScale)}×",
+                onValueChange = { viewModel.setDisplayDensityScale(it) },
+                onReset = { viewModel.setDisplayDensityScale(1.0f) },
+                testTag = "appearance_density_scale",
+            )
+            StudioSwitchRow(
+                title = "Landscape Scaling",
+                subtitle = "Keep split-pane controls generous when rotated on tablets",
+                checked = state.landscapeScaling,
+                onCheckedChange = { viewModel.setLandscapeScaling(it) },
+                testTag = "appearance_landscape_scaling",
+            )
+        }
+
+        // --- 7. Sub-Page 6: Modes & App Icons ---
         StudioCard(
             highlighted = highlightKey == "appearance_modes",
             testTag = "appearance_modes_card",
             modifier = Modifier.walkthroughTarget(WalkthroughTarget.APPEARANCE_MODES_CARD, cornerRadius = cardCorner, padding = 4.dp),
         ) {
             Text(
-                text = "Modes & App Icon",
+                text = "6 · Modes & App Icons",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
-            // Abyssal Mode toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Abyssal Mode", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
                     Text(
@@ -670,18 +1117,14 @@ fun AppearanceFeelStudio(
                     )
                 }
                 SettingInfoButton(hint = SettingHintId.ABYSSAL_MODE)
-                Switch(
+                HabitatExpressiveSwitch(
                     checked = styleState.isAbyssal,
                     onCheckedChange = onToggleAbyssalMode,
                     modifier = Modifier.testTag("appearance_toggle_abyssal"),
                 )
             }
             HorizontalDivider(color = semantics.subtleBorder.copy(alpha = 0.6f))
-            // Entry Point B: Challenges & 52 Weekly Bosses
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Challenges & 52 Weekly Bosses", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
                     Text(
@@ -691,25 +1134,20 @@ fun AppearanceFeelStudio(
                     )
                 }
                 SettingInfoButton(hint = SettingHintId.CHALLENGES_AND_BOSSES)
-                Switch(
+                HabitatExpressiveSwitch(
                     checked = styleState.challengesAndBossesEnabled,
                     onCheckedChange = onToggleChallengesAndBosses,
                     modifier = Modifier.testTag("toggle_challenges_and_bosses"),
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text("Show Boss Card on Home", style = MaterialTheme.typography.bodySmall)
-                Switch(
-                    checked = state.showBossCardOnHome && styleState.challengesAndBossesEnabled,
-                    enabled = styleState.challengesAndBossesEnabled,
-                    onCheckedChange = { viewModel.setShowBossCardOnHome(it) },
-                    modifier = Modifier.testTag("toggle_boss_card_on_home"),
-                )
-            }
+            StudioSwitchRow(
+                title = "Show Boss Card on Home",
+                subtitle = if (styleState.challengesAndBossesEnabled) "Shows compact HP card below actions" else "Turn on Bosses above first",
+                checked = state.showBossCardOnHome && styleState.challengesAndBossesEnabled,
+                enabled = styleState.challengesAndBossesEnabled,
+                onCheckedChange = { viewModel.setShowBossCardOnHome(it) },
+                testTag = "toggle_boss_card_on_home",
+            )
             OutlinedButton(
                 onClick = onOpenBossCodex,
                 shape = RoundedCornerShape(12.dp),
@@ -718,7 +1156,6 @@ fun AppearanceFeelStudio(
                 Text("Open Boss Codex")
             }
             HorizontalDivider(color = semantics.subtleBorder.copy(alpha = 0.6f))
-            // App Icon row opening 3x3 picker sheet
             Surface(
                 onClick = { showIconPicker = true },
                 shape = RoundedCornerShape(14.dp),
@@ -738,31 +1175,19 @@ fun AppearanceFeelStudio(
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Apps,
-                            contentDescription = "App icon",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp),
-                        )
+                        Icon(Icons.Rounded.Apps, contentDescription = "App icon", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
+                        Text("App Icon", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
                         Text(
-                            text = "App Icon",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        )
-                        Text(
-                            text = "${state.selectedIconVariant.label} · Tap to pick from 9 adaptive icons",
+                            text = "${state.selectedIconVariant.label} · Pick from 9 adaptive icons",
                             style = MaterialTheme.typography.labelSmall,
                             color = semantics.mutedCaption,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        text = "Change",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    Text("Change", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -782,10 +1207,7 @@ fun AppearanceFeelStudio(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(
-                    text = "Choose App Icon",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                )
+                Text("Choose App Icon", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                 Text(
                     text = "Select any of the 9 adaptive launcher icons. Android updates your home screen icon after applying.",
                     style = MaterialTheme.typography.bodySmall,
@@ -793,10 +1215,7 @@ fun AppearanceFeelStudio(
                 )
                 val rows = remember { BrandIconVariant.entries.chunked(3) }
                 rows.forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         rowItems.forEach { variant ->
                             val selected = variant == state.selectedIconVariant
                             Surface(
@@ -847,6 +1266,34 @@ fun AppearanceFeelStudio(
 }
 
 @Composable
+private fun StudioSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    testTag: String? = null,
+) {
+    val semantics = HabitatTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium))
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = semantics.mutedCaption)
+        }
+        HabitatExpressiveSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            modifier = if (testTag != null) Modifier.testTag(testTag) else Modifier,
+        )
+    }
+}
+
+@Composable
 private fun StudioCard(
     highlighted: Boolean,
     testTag: String,
@@ -869,33 +1316,6 @@ private fun StudioCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content,
-        )
-    }
-}
-
-@Composable
-private fun PhysicsSlider(
-    label: String,
-    value: Float,
-    onChange: (Float) -> Unit,
-) {
-    val semantics = HabitatTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(label, style = MaterialTheme.typography.bodySmall)
-            Text(
-                text = "${(value * 100).toInt()}%",
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = HabitatMono),
-                color = semantics.mutedCaption,
-            )
-        }
-        Slider(
-            value = value.coerceIn(0f, 1f),
-            onValueChange = onChange,
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

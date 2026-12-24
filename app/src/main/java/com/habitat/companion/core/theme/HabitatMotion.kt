@@ -105,6 +105,57 @@ object HabitatMotion {
             (slideOutVertically(animationSpec = tween(180)) { h -> (-h * 0.45f * dir).toInt() } +
                 fadeOut(animationSpec = tween(140)))
     }
+
+    /** Crisp Metrolist-style navigation transition respecting [TransitionStyle] and `reduceMotion`. */
+    fun teleportMorphTransition(
+        style: TransitionStyle,
+        reduceMotion: Boolean,
+        forward: Boolean = true,
+    ): ContentTransform {
+        if (reduceMotion || style == TransitionStyle.FADE) {
+            return fadeIn(animationSpec = tween(130)) togetherWith fadeOut(animationSpec = tween(100))
+        }
+        val dir = if (forward) 1 else -1
+        return when (style) {
+            TransitionStyle.TELEPORT_MORPH -> (
+                fadeIn(animationSpec = tween(180)) +
+                    androidx.compose.animation.scaleIn(
+                        initialScale = 0.94f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                    ) +
+                    androidx.compose.animation.slideInHorizontally(
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium),
+                    ) { w -> (w * 0.08f * dir).toInt() }
+                ) togetherWith (
+                fadeOut(animationSpec = tween(120)) +
+                    androidx.compose.animation.scaleOut(
+                        targetScale = 1.03f,
+                        animationSpec = tween(120),
+                    )
+                )
+            TransitionStyle.SPRING_SLIDE -> (
+                androidx.compose.animation.slideInHorizontally(
+                    animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium),
+                ) { w -> (w * 0.16f * dir).toInt() } + fadeIn(tween(170))
+                ) togetherWith (
+                androidx.compose.animation.slideOutHorizontally(
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMedium),
+                ) { w -> (-w * 0.10f * dir).toInt() } + fadeOut(tween(130))
+                )
+            TransitionStyle.SNAPPY_SCALE -> (
+                androidx.compose.animation.scaleIn(
+                    initialScale = 0.91f,
+                    animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+                ) + fadeIn(tween(150))
+                ) togetherWith (
+                androidx.compose.animation.scaleOut(
+                    targetScale = 1.04f,
+                    animationSpec = tween(110),
+                ) + fadeOut(tween(110))
+                )
+            TransitionStyle.FADE -> fadeIn(tween(130)) togetherWith fadeOut(tween(100))
+        }
+    }
 }
 
 fun performHabitatHaptic(

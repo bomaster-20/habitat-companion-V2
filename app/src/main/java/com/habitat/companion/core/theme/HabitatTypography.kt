@@ -117,6 +117,26 @@ val HabitatTypography = Typography(
     ),
 )
 
+/** Returns a derived [Typography] scale applying [displayFamily] to display/headline/title and [bodyFamily] to body/label styles. */
+fun habitatTypographyFor(displayFamily: FontFamily, bodyFamily: FontFamily): Typography =
+    HabitatTypography.copy(
+        displayLarge = HabitatTypography.displayLarge.copy(fontFamily = displayFamily),
+        displayMedium = HabitatTypography.displayMedium.copy(fontFamily = displayFamily),
+        displaySmall = HabitatTypography.displaySmall.copy(fontFamily = displayFamily),
+        headlineLarge = HabitatTypography.headlineLarge.copy(fontFamily = displayFamily),
+        headlineMedium = HabitatTypography.headlineMedium.copy(fontFamily = displayFamily),
+        headlineSmall = HabitatTypography.headlineSmall.copy(fontFamily = displayFamily),
+        titleLarge = HabitatTypography.titleLarge.copy(fontFamily = displayFamily),
+        titleMedium = HabitatTypography.titleMedium.copy(fontFamily = displayFamily),
+        titleSmall = HabitatTypography.titleSmall.copy(fontFamily = displayFamily),
+        bodyLarge = HabitatTypography.bodyLarge.copy(fontFamily = bodyFamily),
+        bodyMedium = HabitatTypography.bodyMedium.copy(fontFamily = bodyFamily),
+        bodySmall = HabitatTypography.bodySmall.copy(fontFamily = bodyFamily),
+        labelLarge = HabitatTypography.labelLarge.copy(fontFamily = bodyFamily),
+        labelMedium = HabitatTypography.labelMedium.copy(fontFamily = bodyFamily),
+        labelSmall = HabitatTypography.labelSmall.copy(fontFamily = bodyFamily),
+    )
+
 /** Display, tabular-numeral, and hero text styles supplementing the base Material 3 typography scale. */
 object HabitatTextTokens {
     val GoldHero = TextStyle(

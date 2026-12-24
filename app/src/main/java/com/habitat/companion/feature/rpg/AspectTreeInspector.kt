@@ -47,7 +47,7 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.habitat.companion.ui.components.HabitatProgressBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -291,14 +291,10 @@ internal fun AspectListMode(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    LinearProgressIndicator(
-                        progress = { progress },
+                    HabitatProgressBar(
+                        progress = progress,
                         color = accent,
                         trackColor = semantics.subtleBorder.copy(alpha = 0.55f),
-                        strokeCap = StrokeCap.Round,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp),
                     )
                 }
             }

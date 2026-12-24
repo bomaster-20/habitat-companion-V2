@@ -290,23 +290,24 @@ private fun DrawScope.drawArchivalPlateFrame(
     isDark: Boolean,
     locked: Boolean,
 ) {
-    val pad = (min(w, h) * 0.032f).coerceIn(4f, 22f)
+    val pad = (min(w, h) * 0.055f).coerceIn(6f, 26f)
+    val radius = (min(w, h) * 0.5f - pad).coerceAtLeast(16f)
+    val center = Offset(w * 0.5f, h * 0.5f)
     val frameAlpha = when {
-        locked -> 0.18f
-        frameTier >= 3 -> 0.56f
-        frameTier == 2 -> 0.46f
-        else -> 0.24f
+        locked -> 0.16f
+        frameTier >= 3 -> 0.54f
+        frameTier == 2 -> 0.42f
+        else -> 0.22f
     }
-    val outerStroke = (min(w, h) * 0.0038f).coerceIn(0.8f, 2.2f)
+    val outerStroke = (min(w, h) * 0.0032f).coerceIn(0.8f, 2.0f)
     val innerStroke = (outerStroke * 0.72f).coerceAtLeast(0.6f)
     val primaryFrameColor = if (frameTier >= 2 && !locked) accent.copy(alpha = frameAlpha) else ink.copy(alpha = frameAlpha)
 
-    // Ring 1 (all bosses)
-    drawRoundRect(
+    // Concentric hairline ring 1 (all bosses)
+    drawCircle(
         color = primaryFrameColor,
-        topLeft = Offset(pad, pad),
-        size = Size(w - pad * 2f, h - pad * 2f),
-        cornerRadius = CornerRadius(4f, 4f),
+        radius = radius,
+        center = center,
         style = Stroke(width = outerStroke),
     )
 
@@ -666,15 +667,15 @@ fun StipplePointCloudCanvas(
                 },
         ) {
             if (size.width <= 1f || size.height <= 1f) return@Canvas
-            val dst = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
+            val (dstOff, dstSz) = computeSquareFitPlacement(size.width.toInt(), size.height.toInt())
             val prev = previousBitmap
             val curr = displayedBitmap
             val fade = crossFade.value.coerceIn(0f, 1f)
             if (prev != null && fade < 0.99f) {
-                drawImage(image = prev, dstSize = dst, alpha = 1f - fade)
+                drawImage(image = prev, dstOffset = dstOff, dstSize = dstSz, alpha = 1f - fade)
             }
             if (curr != null) {
-                drawImage(image = curr, dstSize = dst, alpha = if (prev != null) fade else 1f)
+                drawImage(image = curr, dstOffset = dstOff, dstSize = dstSz, alpha = if (prev != null) fade else 1f)
             }
             val fa = flashAlpha.value
             if (!reduceMotion && fa > 0.005f) {

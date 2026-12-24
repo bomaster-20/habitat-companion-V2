@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.habitat.companion.core.theme.HabitatMono
 import com.habitat.companion.core.theme.HabitatTheme
 import com.habitat.companion.core.theme.LocalHabitatMotionTuning
+import com.habitat.companion.ui.components.HabitatExpressiveSwitch
 
 /** Live health indicator state for the slim 5-chip Settings strip. */
 enum class HealthChipTone {
@@ -494,7 +495,7 @@ fun GuidedToursAndTipsCard(
                         color = semantics.mutedCaption,
                     )
                 }
-                Switch(
+                HabitatExpressiveSwitch(
                     checked = showHintsAndTips,
                     onCheckedChange = onToggleHints,
                     modifier = Modifier.testTag("settings_toggle_hints"),

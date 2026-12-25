@@ -527,14 +527,14 @@ fun SettingsScreen(
                             bottom = contentBottomPadding.calculateBottomPadding() + 28.dp,
                         ),
                     ) {
-                        item(key = "settings_detail_pane") {
+                        item(key = "settings_detail_pane", contentType = "settings_detail_pane") {
                             val tuning = LocalHabitatMotionTuning.current
                             AnimatedContent(
                                 targetState = effectiveDetailCategory,
                                 transitionSpec = {
                                     HabitatMotion.teleportMorphTransition(
                                         style = tuning.transitionStyle,
-                                        reduceMotion = tuning.reduceMotion,
+                                        reduceMotion = tuning.effectiveReduceMotion,
                                         forward = true,
                                     )
                                 },
@@ -553,7 +553,7 @@ fun SettingsScreen(
                     transitionSpec = {
                         HabitatMotion.teleportMorphTransition(
                             style = tuning.transitionStyle,
-                            reduceMotion = tuning.reduceMotion,
+                            reduceMotion = tuning.effectiveReduceMotion,
                             forward = targetState != null,
                         )
                     },

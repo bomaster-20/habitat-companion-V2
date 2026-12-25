@@ -319,8 +319,8 @@ fun HabitatBurstOverlay(
     var frameCounter by remember { mutableLongStateOf(0L) }
     var rootTopLeft by remember { mutableStateOf(Offset.Zero) }
 
-    LaunchedEffect(controller.triggerTick, tuning.reduceMotion, tuning.particleBurstMode, lifecycleOwner) {
-        if (tuning.reduceMotion || tuning.particleBurstMode == ParticleBurstMode.OFF) {
+    LaunchedEffect(controller.triggerTick, tuning.effectiveReduceMotion, tuning.particleBurstMode, lifecycleOwner) {
+        if (tuning.effectiveReduceMotion || tuning.particleBurstMode == ParticleBurstMode.OFF) {
             controller.pool.clear()
             frameCounter++
             return@LaunchedEffect
@@ -426,7 +426,7 @@ fun HabitatGroupedCard(
     }
     val animatedBg by animateColorAsState(
         targetValue = targetBg,
-        animationSpec = tween(if (tuning.reduceMotion) 0 else 180),
+        animationSpec = tween(if (tuning.effectiveReduceMotion) 0 else 180),
         label = "grouped_card_bg",
     )
     val border = when {
@@ -497,7 +497,7 @@ fun HabitatExpressiveSwitch(
         checked = checked,
         onCheckedChange = { next ->
             if (tuning.hapticStrength != HapticStrength.OFF) {
-                HabitatHaptics.tick(haptics, strong = false, reduceMotion = tuning.reduceMotion)
+                HabitatHaptics.tick(haptics, strong = false, reduceMotion = tuning.effectiveReduceMotion)
             }
             onCheckedChange(next)
         },
@@ -814,68 +814,68 @@ fun HabitatProgressBar(
     val tuning = LocalHabitatMotionTuning.current
     val clamped = progress.coerceIn(0f, 1f)
     val effectiveHeight = heightDp ?: (tuning.effectiveSliderThicknessDp + 2.dp).coerceIn(4.dp, 10.dp)
-    val wavy = allowWavy && tuning.useWavyProgress && !tuning.reduceMotion && clamped > 0.01f && clamped < 0.999f
+    val wavy = allowWavy && tuning.useWavyProgress && !tuning.effectiveReduceMotion && clamped > 0.01f && clamped < 0.999f
 
-    val phase = if (wavy) {
+    val phaseState = if (wavy) {
         val inf = rememberInfiniteTransition(label = "wavy_progress")
-        val v by inf.animateFloat(
+        inf.animateFloat(
             initialValue = 0f,
             targetValue = (2f * PI.toFloat()),
             animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing), RepeatMode.Restart),
             label = "wave_phase",
         )
-        v
     } else {
-        0f
+        null
     }
 
-    val strokePx = remember { mutableStateOf(Path()) }
-    Canvas(
+    val wavePath = remember { Path() }
+    Spacer(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (wavy) effectiveHeight + 4.dp else effectiveHeight),
-    ) {
-        val midY = size.height * 0.5f
-        val thickness = effectiveHeight.toPx().coerceAtLeast(3f)
-        val activeEnd = (size.width * clamped).coerceIn(0f, size.width)
-        // Inactive track
-        drawLine(
-            color = trackColor,
-            start = Offset(activeEnd, midY),
-            end = Offset(size.width, midY),
-            strokeWidth = (thickness * 0.72f).coerceAtLeast(2f),
-            cap = StrokeCap.Round,
-        )
-        if (activeEnd <= 1f) return@Canvas
-        if (!wavy) {
-            drawLine(
-                color = color,
-                start = Offset(0f, midY),
-                end = Offset(activeEnd, midY),
-                strokeWidth = thickness,
-                cap = StrokeCap.Round,
-            )
-        } else {
-            val path = strokePx.value
-            path.reset()
-            val amp = (thickness * 0.42f).coerceIn(1.5f, 4.2f)
-            val wavelength = 28.dp.toPx().coerceAtLeast(18f)
-            val step = 6f
-            var x = 0f
-            while (x <= activeEnd) {
-                val y = midY + sin((x / wavelength) * (2f * PI.toFloat()) - phase) * amp
-                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
-                x += step
-            }
-            val endY = midY + sin((activeEnd / wavelength) * (2f * PI.toFloat()) - phase) * amp
-            path.lineTo(activeEnd, endY)
-            drawPath(
-                path = path,
-                color = color,
-                style = Stroke(width = thickness * 0.85f, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
-        }
-    }
+            .height(if (wavy) effectiveHeight + 4.dp else effectiveHeight)
+            .drawWithCache {
+                val midY = size.height * 0.5f
+                val thickness = effectiveHeight.toPx().coerceAtLeast(3f)
+                val inactiveWidth = (thickness * 0.72f).coerceAtLeast(2f)
+                val activeEnd = (size.width * clamped).coerceIn(0f, size.width)
+                val amp = (thickness * 0.42f).coerceIn(1.5f, 4.2f)
+                val wavelength = 28.dp.toPx().coerceAtLeast(18f)
+                val waveStroke = Stroke(width = thickness * 0.85f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                onDrawBehind {
+                    drawLine(
+                        color = trackColor,
+                        start = Offset(activeEnd, midY),
+                        end = Offset(size.width, midY),
+                        strokeWidth = inactiveWidth,
+                        cap = StrokeCap.Round,
+                    )
+                    if (activeEnd <= 1f) return@onDrawBehind
+                    if (!wavy) {
+                        drawLine(
+                            color = color,
+                            start = Offset(0f, midY),
+                            end = Offset(activeEnd, midY),
+                            strokeWidth = thickness,
+                            cap = StrokeCap.Round,
+                        )
+                        return@onDrawBehind
+                    }
+                    val phase = phaseState?.value ?: 0f
+                    wavePath.reset()
+                    val step = 6f
+                    val twoPiOverWave = (2f * PI.toFloat()) / wavelength
+                    var x = 0f
+                    while (x <= activeEnd) {
+                        val y = midY + sin(x * twoPiOverWave - phase) * amp
+                        if (x == 0f) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+                        x += step
+                    }
+                    val endY = midY + sin(activeEnd * twoPiOverWave - phase) * amp
+                    wavePath.lineTo(activeEnd, endY)
+                    drawPath(path = wavePath, color = color, style = waveStroke)
+                }
+            },
+    )
 }
 
 /**
@@ -918,7 +918,7 @@ fun HabitatDottedSlider(
                     detectTapGestures { offset ->
                         updateFromX(offset.x, size.width.toFloat())
                         if (tuning.hapticStrength != HapticStrength.OFF) {
-                            HabitatHaptics.tick(haptics, strong = false, reduceMotion = tuning.reduceMotion)
+                            HabitatHaptics.tick(haptics, strong = false, reduceMotion = tuning.effectiveReduceMotion)
                         }
                     }
                 }
@@ -1286,7 +1286,7 @@ fun CurboxTickRuler(
     // Keep Animatable aligned when external callers (preset chip / direct entry) update selectedMinutes
     LaunchedEffect(clampedSel) {
         if (!isDragging && kotlin.math.abs(animatedMinutes.value - clampedSel) > 0.25f) {
-            if (tuning.reduceMotion) {
+            if (tuning.effectiveReduceMotion) {
                 animatedMinutes.snapTo(clampedSel.toFloat())
             } else {
                 animatedMinutes.animateTo(
@@ -1316,7 +1316,7 @@ fun CurboxTickRuler(
                 HabitatHaptics.tick(
                     haptics = haptics,
                     strong = (roundedFive % 30 == 0),
-                    reduceMotion = tuning.reduceMotion,
+                    reduceMotion = tuning.effectiveReduceMotion,
                 )
             }
         }
@@ -1328,7 +1328,7 @@ fun CurboxTickRuler(
         emitDetentIfCrossed(snapped)
         onSelectMinutes(snapped)
         scope.launch {
-            if (tuning.reduceMotion) {
+            if (tuning.effectiveReduceMotion) {
                 animatedMinutes.snapTo(snapped.toFloat())
             } else {
                 animatedMinutes.animateTo(
@@ -1597,7 +1597,7 @@ fun CurboxTickRuler(
                             emitDetentIfCrossed(clamped)
                             onSelectMinutes(clamped)
                             scope.launch {
-                                if (tuning.reduceMotion) animatedMinutes.snapTo(clamped.toFloat())
+                                if (tuning.effectiveReduceMotion) animatedMinutes.snapTo(clamped.toFloat())
                                 else animatedMinutes.animateTo(
                                     clamped.toFloat(),
                                     spring(dampingRatio = 0.84f, stiffness = 420f),

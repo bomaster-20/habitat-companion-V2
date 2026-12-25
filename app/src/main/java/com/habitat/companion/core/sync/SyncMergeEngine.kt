@@ -1,9 +1,7 @@
 package com.habitat.companion.core.sync
 
+import com.habitat.companion.feature.lockdown.TimeBankEngine
 import com.habitat.companion.feature.tasks.ProofVerificationState
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * Pure, deterministic, 6-layer CRDT/LWW & anti-cheat conflict resolver for Phone <-> Tablet sync.
@@ -25,8 +23,6 @@ import java.time.format.DateTimeFormatter
 object SyncMergeEngine {
 
     const val MAX_ALLOWED_CLOCK_SKEW_MS = 5 * 60_000L
-
-    private val DAY_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
     private val FORBIDDEN_PREF_TOKENS = listOf(
         "api_key",
@@ -104,18 +100,12 @@ object SyncMergeEngine {
     fun sanitizeSharedPrefs(raw: Map<String, String>): Map<String, String> =
         raw.filterKeys { isAllowedSharedPrefKey(it) }
 
-    /** Computes logical `yyyy-MM-dd` day key matching `TimeBankEngine.logicalDayKey`. */
+    /** Computes logical `yyyy-MM-dd` day key via [TimeBankEngine.logicalDayKey]. */
     fun logicalDayKey(
         timestampMs: Long,
         timezoneId: String = "Africa/Cairo",
         rolloverHour: Int = 0,
-    ): String {
-        val zone = runCatching { ZoneId.of(timezoneId) }.getOrElse { ZoneId.of("Africa/Cairo") }
-        val safeHour = rolloverHour.coerceIn(0, 23)
-        val zoned = Instant.ofEpochMilli(timestampMs).atZone(zone)
-        val logicalDate = if (zoned.hour < safeHour) zoned.toLocalDate().minusDays(1) else zoned.toLocalDate()
-        return logicalDate.format(DAY_FORMATTER)
-    }
+    ): String = TimeBankEngine.logicalDayKey(timestampMs, timezoneId, rolloverHour)
 
     /** Maps a synced time-bank entry to its earn category token (`LAB`, `LECTURE`, `TASK`, `ANKI`, `FOCUS`, `BOSS`). */
     fun resolveSyncedCategory(entry: SyncedTimeBankEntry): String? {

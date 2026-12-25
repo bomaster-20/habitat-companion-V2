@@ -32,7 +32,6 @@ import com.habitat.companion.ui.state.WatchStyle
 import com.habitat.companion.core.theme.AccentIntensity
 import com.habitat.companion.core.theme.CustomHexPalette
 import com.habitat.companion.core.theme.DensityPreset
-import com.habitat.companion.core.theme.DockStyle
 import com.habitat.companion.core.theme.DotMatrixIntensity
 import com.habitat.companion.core.theme.DotMatrixPalettePreset
 import com.habitat.companion.core.theme.DotMatrixPattern
@@ -45,6 +44,7 @@ import com.habitat.companion.core.theme.ShapeProfile
 import com.habitat.companion.core.theme.SurfaceStyle
 import com.habitat.companion.core.theme.ThemePolarity
 import com.habitat.companion.core.theme.ThemePreset
+import com.habitat.companion.core.theme.enumOrDefault
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -133,14 +133,12 @@ data class PersistedAppearanceState(
     val surfaceStyle: String = SurfaceStyle.TONAL.name,
     val accentIntensity: String = AccentIntensity.SUBTLE.name,
     val hapticsLevel: String = HapticsLevel.SUBTLE.name,
-    val dockStyle: String = DockStyle.FLOATING_PILL.name,
     val heroTopStat: String = HeroTopStat.GOLD.name,
     val dotMatrixPattern: String = DotMatrixPattern.OFF.name,
     val dotMatrixIntensity: String = DotMatrixIntensity.SUBTLE.name,
     val equippedPalette: String = DotMatrixPalettePreset.NOTHING_MONO.name,
     val equippedRipple: String = DotMatrixRipplePattern.CLASSIC_WAVE.name,
     val touchRipplesEnabled: Boolean = false,
-    val ambientDriftEnabled: Boolean = false,
     val breathingEnabled: Boolean = false,
     val bossAudioEnabled: Boolean = false,
     val bossAudioMuted: Boolean = true,
@@ -223,9 +221,6 @@ data class PersistedAppearanceState(
     val customFontDisplayName: String? = null,
 )
 
-private inline fun <reified T : Enum<T>> enumOrDefault(name: String, fallback: T): T =
-    enumValues<T>().firstOrNull { it.name == name } ?: fallback
-
 fun HabitatUiState.toPersistedAppearance(onboardingCompleted: Boolean = !showOnboardingPreview): PersistedAppearanceState =
     PersistedAppearanceState(
         themeSourceMode = themeSourceMode.name,
@@ -292,14 +287,12 @@ fun HabitatUiState.toPersistedAppearance(onboardingCompleted: Boolean = !showOnb
         surfaceStyle = surfaceStyle.name,
         accentIntensity = accentIntensity.name,
         hapticsLevel = hapticsLevel.name,
-        dockStyle = dockStyle.name,
         heroTopStat = heroTopStat.name,
         dotMatrixPattern = dotMatrixPattern.name,
         dotMatrixIntensity = dotMatrixIntensity.name,
         equippedPalette = equippedPalette.name,
         equippedRipple = equippedRipple.name,
         touchRipplesEnabled = touchRipplesEnabled,
-        ambientDriftEnabled = ambientDriftEnabled,
         breathingEnabled = breathingEnabled,
         bossAudioEnabled = bossAudioEnabled,
         bossAudioMuted = bossAudioMuted,
@@ -446,14 +439,12 @@ fun PersistedAppearanceState.applyTo(state: HabitatUiState): HabitatUiState =
         surfaceStyle = enumOrDefault(surfaceStyle, SurfaceStyle.TONAL),
         accentIntensity = enumOrDefault(accentIntensity, AccentIntensity.SUBTLE),
         hapticsLevel = enumOrDefault(hapticsLevel, HapticsLevel.SUBTLE),
-        dockStyle = enumOrDefault(dockStyle, DockStyle.FLOATING_PILL),
         heroTopStat = enumOrDefault(heroTopStat, HeroTopStat.GOLD),
         dotMatrixPattern = enumOrDefault(dotMatrixPattern, DotMatrixPattern.OFF),
         dotMatrixIntensity = enumOrDefault(dotMatrixIntensity, DotMatrixIntensity.SUBTLE),
         equippedPalette = enumOrDefault(equippedPalette, DotMatrixPalettePreset.NOTHING_MONO),
         equippedRipple = enumOrDefault(equippedRipple, DotMatrixRipplePattern.CLASSIC_WAVE),
         touchRipplesEnabled = touchRipplesEnabled,
-        ambientDriftEnabled = ambientDriftEnabled,
         breathingEnabled = breathingEnabled,
         bossAudioEnabled = bossAudioEnabled,
         bossAudioMuted = bossAudioMuted,

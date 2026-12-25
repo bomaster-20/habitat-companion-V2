@@ -22,7 +22,6 @@ import com.habitat.companion.core.theme.BossThemeProfiles
 import com.habitat.companion.core.theme.CardOpacityPreset
 import com.habitat.companion.core.theme.CustomHexPalette
 import com.habitat.companion.core.theme.DensityPreset
-import com.habitat.companion.core.theme.DockStyle
 import com.habitat.companion.core.theme.DotMatrixIntensity
 import com.habitat.companion.core.theme.DotMatrixPalettePreset
 import com.habitat.companion.core.theme.DotMatrixPattern
@@ -1107,12 +1106,10 @@ class HabitatViewModel(
     fun setAccentIntensity(intensity: AccentIntensity) { _uiState.update { it.copy(accentIntensity = intensity) } }
     fun setHapticsLevel(level: HapticsLevel) { _uiState.update { it.copy(hapticsLevel = level) } }
     fun setDensityPreset(density: DensityPreset) { _uiState.update { it.copy(densityPreset = density) } }
-    fun setDockStyle(style: DockStyle) { _uiState.update { it.copy(dockStyle = style) } }
     fun setHeroTopStat(stat: HeroTopStat) { _uiState.update { it.copy(heroTopStat = stat) } }
     fun setDotMatrixPattern(pattern: DotMatrixPattern) { _uiState.update { it.copy(dotMatrixPattern = pattern) } }
     fun setDotMatrixIntensity(intensity: DotMatrixIntensity) { _uiState.update { it.copy(dotMatrixIntensity = intensity) } }
     fun setTouchRipplesEnabled(enabled: Boolean) { _uiState.update { it.copy(touchRipplesEnabled = enabled) } }
-    fun setAmbientDriftEnabled(enabled: Boolean) { _uiState.update { it.copy(ambientDriftEnabled = enabled) } }
     fun setShowStatusBento(show: Boolean) { _uiState.update { it.copy(showStatusBento = show) } }
     fun setShowActiveSignals(show: Boolean) { _uiState.update { it.copy(showActiveSignals = show) } }
     fun setShowEatTheFrog(show: Boolean) { _uiState.update { it.copy(showEatTheFrog = show) } }

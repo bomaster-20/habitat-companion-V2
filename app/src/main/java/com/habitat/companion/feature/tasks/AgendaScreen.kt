@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -858,8 +859,12 @@ private fun AgendaSectionsList(
         for (section in sections) {
             item(key = "hdr_${section.dateIso}", contentType = "section_header") {
                 val isOverdue = section.dateIso == "overdue"
+                val configLocales = LocalConfiguration.current.locales
+                val activeLocale = remember(configLocales) {
+                    if (!configLocales.isEmpty) configLocales[0] else Locale.ROOT
+                }
                 Text(
-                    text = section.headerLabel.uppercase(Locale.getDefault()),
+                    text = section.headerLabel.uppercase(activeLocale),
                     style = HabitatTextTokens.MonoCaption.copy(fontWeight = FontWeight.Bold),
                     color = if (isOverdue) semantics.danger else semantics.mutedCaption,
                     modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),

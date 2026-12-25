@@ -77,8 +77,7 @@ enum class MotionCalibration(
     ;
 
     companion object {
-        fun fromName(raw: String?): MotionCalibration =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: EXPRESSIVE
+        fun fromName(raw: String?): MotionCalibration = enumOrDefault(raw, EXPRESSIVE, ignoreCase = true)
     }
 }
 
@@ -92,8 +91,7 @@ enum class CornerShapeFamily(val label: String, val outerDp: Float, val innerDp:
     ;
 
     companion object {
-        fun fromName(raw: String?): CornerShapeFamily =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SQUIRCLE
+        fun fromName(raw: String?): CornerShapeFamily = enumOrDefault(raw, SQUIRCLE, ignoreCase = true)
     }
 }
 
@@ -105,8 +103,7 @@ enum class GroupedStackGap(val label: String, val gapDp: Float) {
     ;
 
     companion object {
-        fun fromName(raw: String?): GroupedStackGap =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: TIGHT_2DP
+        fun fromName(raw: String?): GroupedStackGap = enumOrDefault(raw, TIGHT_2DP, ignoreCase = true)
     }
 }
 
@@ -118,8 +115,7 @@ enum class SurfaceContrastStyle(val label: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): SurfaceContrastStyle =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: OUTLINED_INK
+        fun fromName(raw: String?): SurfaceContrastStyle = enumOrDefault(raw, OUTLINED_INK, ignoreCase = true)
     }
 }
 
@@ -132,8 +128,7 @@ enum class HapticStrength(val label: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): HapticStrength =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: CRISP
+        fun fromName(raw: String?): HapticStrength = enumOrDefault(raw, CRISP, ignoreCase = true)
     }
 }
 
@@ -144,8 +139,7 @@ enum class SliderVisualStyle(val label: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): SliderVisualStyle =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: STANDARD
+        fun fromName(raw: String?): SliderVisualStyle = enumOrDefault(raw, STANDARD, ignoreCase = true)
     }
 }
 
@@ -156,8 +150,7 @@ enum class BossArtColorMode(val label: String, val subtitle: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): BossArtColorMode =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: FOLLOW_APP_THEME
+        fun fromName(raw: String?): BossArtColorMode = enumOrDefault(raw, FOLLOW_APP_THEME, ignoreCase = true)
     }
 }
 
@@ -168,8 +161,7 @@ enum class NavigationChromeStyle(val label: String, val subtitle: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): NavigationChromeStyle =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: FLOATING_PILL
+        fun fromName(raw: String?): NavigationChromeStyle = enumOrDefault(raw, FLOATING_PILL, ignoreCase = true)
     }
 }
 
@@ -182,8 +174,7 @@ enum class TransitionStyle(val label: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): TransitionStyle =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: TELEPORT_MORPH
+        fun fromName(raw: String?): TransitionStyle = enumOrDefault(raw, TELEPORT_MORPH, ignoreCase = true)
     }
 }
 
@@ -195,8 +186,7 @@ enum class ParticleBurstMode(val label: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): ParticleBurstMode =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SUBTLE
+        fun fromName(raw: String?): ParticleBurstMode = enumOrDefault(raw, SUBTLE, ignoreCase = true)
     }
 }
 
@@ -212,8 +202,7 @@ enum class PaletteStyleMode(val label: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): PaletteStyleMode =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: EXPRESSIVE
+        fun fromName(raw: String?): PaletteStyleMode = enumOrDefault(raw, EXPRESSIVE, ignoreCase = true)
     }
 }
 
@@ -227,8 +216,7 @@ enum class TypographyPairing(val label: String, val subtitle: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): TypographyPairing =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: EDITORIAL_MIXED
+        fun fromName(raw: String?): TypographyPairing = enumOrDefault(raw, EDITORIAL_MIXED, ignoreCase = true)
     }
 }
 
@@ -241,24 +229,24 @@ enum class ThemeDisplayMode(val label: String, val subtitle: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): ThemeDisplayMode =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: AUTO
+        fun fromName(raw: String?): ThemeDisplayMode = enumOrDefault(raw, AUTO, ignoreCase = true)
     }
 }
 
+/** Resolves an enum entry by name, returning [fallback] when [raw] is null or unrecognized. */
+inline fun <reified T : Enum<T>> enumOrDefault(
+    raw: String?,
+    fallback: T,
+    ignoreCase: Boolean = false,
+): T = enumValues<T>().firstOrNull { it.name.equals(raw, ignoreCase = ignoreCase) } ?: fallback
 
 /** Validates and parses a `#RRGGBB` or `RRGGBB` hex string; returns null if malformed. */
 fun parseHexColorOrNull(raw: String?): Color? {
     if (raw.isNullOrBlank()) return null
     val cleaned = raw.trim().removePrefix("#").uppercase()
     if (cleaned.length != 6) return null
-    if (!cleaned.all { it in '0'..'9' || it in 'A'..'F' }) return null
-    return try {
-        val rgb = cleaned.toLong(16)
-        Color(0xFF000000L or rgb)
-    } catch (_: NumberFormatException) {
-        null
-    }
+    val rgb = cleaned.toLongOrNull(16) ?: return null
+    return Color(0xFF000000L or rgb)
 }
 
 /** Clamps a user-entered slider thickness safely within `2dp..8dp`. */

@@ -61,8 +61,7 @@ enum class TabTransitionStyle(
     ;
 
     companion object {
-        fun fromName(raw: String?): TabTransitionStyle =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: ELASTIC_SLIDE
+        fun fromName(raw: String?): TabTransitionStyle = enumOrDefault(raw, ELASTIC_SLIDE, ignoreCase = true)
     }
 }
 
@@ -78,8 +77,7 @@ enum class TabIndicatorStyle(
     ;
 
     companion object {
-        fun fromName(raw: String?): TabIndicatorStyle =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: RUBBER_BAND_PILL
+        fun fromName(raw: String?): TabIndicatorStyle = enumOrDefault(raw, RUBBER_BAND_PILL, ignoreCase = true)
     }
 }
 
@@ -91,8 +89,7 @@ enum class TabSwitchSpeed(val label: String, val stiffnessScale: Float) {
     ;
 
     companion object {
-        fun fromName(raw: String?): TabSwitchSpeed =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: BALANCED
+        fun fromName(raw: String?): TabSwitchSpeed = enumOrDefault(raw, BALANCED, ignoreCase = true)
     }
 }
 
@@ -104,8 +101,7 @@ enum class SpringSnappiness(val label: String, val spatialDamping: Float) {
     ;
 
     companion object {
-        fun fromName(raw: String?): SpringSnappiness =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: BALANCED
+        fun fromName(raw: String?): SpringSnappiness = enumOrDefault(raw, BALANCED, ignoreCase = true)
     }
 }
 
@@ -117,8 +113,7 @@ enum class HomePullDownAction(val label: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): HomePullDownAction =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: QUICK_COMMAND
+        fun fromName(raw: String?): HomePullDownAction = enumOrDefault(raw, QUICK_COMMAND, ignoreCase = true)
     }
 }
 
@@ -130,8 +125,7 @@ enum class TopStripSwipeAction(val label: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): TopStripSwipeAction =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: QUICK_COMMAND
+        fun fromName(raw: String?): TopStripSwipeAction = enumOrDefault(raw, QUICK_COMMAND, ignoreCase = true)
     }
 }
 
@@ -143,8 +137,7 @@ enum class TabDoubleTapAction(val label: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): TabDoubleTapAction =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SCROLL_TOP_OR_RESET
+        fun fromName(raw: String?): TabDoubleTapAction = enumOrDefault(raw, SCROLL_TOP_OR_RESET, ignoreCase = true)
     }
 }
 
@@ -155,8 +148,7 @@ enum class TabLongPressAction(val label: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): TabLongPressAction =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: QUICK_ACTION
+        fun fromName(raw: String?): TabLongPressAction = enumOrDefault(raw, QUICK_ACTION, ignoreCase = true)
     }
 }
 
@@ -169,8 +161,7 @@ enum class TaskSwipeRightAction(val label: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): TaskSwipeRightAction =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: COMPLETE
+        fun fromName(raw: String?): TaskSwipeRightAction = enumOrDefault(raw, COMPLETE, ignoreCase = true)
     }
 }
 
@@ -182,8 +173,7 @@ enum class TaskSwipeLeftAction(val label: String) {
     ;
 
     companion object {
-        fun fromName(raw: String?): TaskSwipeLeftAction =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: DEFER_ONE_DAY
+        fun fromName(raw: String?): TaskSwipeLeftAction = enumOrDefault(raw, DEFER_ONE_DAY, ignoreCase = true)
     }
 }
 
@@ -201,8 +191,7 @@ enum class EdgeGuardDpOption(val label: String, val dpValue: Int) {
             else -> DP_40
         }
 
-        fun fromName(raw: String?): EdgeGuardDpOption =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: DP_28
+        fun fromName(raw: String?): EdgeGuardDpOption = enumOrDefault(raw, DP_28, ignoreCase = true)
     }
 }
 

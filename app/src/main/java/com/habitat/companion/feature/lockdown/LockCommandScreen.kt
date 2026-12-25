@@ -49,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -141,7 +142,7 @@ fun LockCommandScreen(
         val motionTuning = LocalHabitatMotionTuning.current
         val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
         val pullAction = motionTuning.homePullDownAction
-        var pullOffsetPx by remember { mutableStateOf(0f) }
+        var pullOffsetPx by remember { mutableFloatStateOf(0f) }
         var pullArmed by remember { mutableStateOf(false) }
         val pullThresholdPx = 150f
         val pullNestedScroll = remember(pullAction, scrollState) {

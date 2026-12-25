@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -367,7 +368,7 @@ fun DurationWheelDialog(
     val frameCfg = LocalFrameConfig.current
     val dialogShape = frameCfg.sheetShape()
     val badgeShape = frameCfg.shapeFor(isCompact = true)
-    var draft by remember(initialMinutes) { mutableStateOf(initialMinutes.coerceIn(minMinutes, maxMinutes)) }
+    var draft by remember(initialMinutes) { mutableIntStateOf(initialMinutes.coerceIn(minMinutes, maxMinutes)) }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(

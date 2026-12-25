@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,12 +55,13 @@ private val NonAssetKeyRegex = Regex("[^a-z0-9_]")
 @DrawableRes
 @Composable
 fun rememberOptionalArtworkResId(assetKey: String): Int? {
-    val context = LocalContext.current
-    return remember(context, assetKey) {
+    val packageName = LocalContext.current.packageName
+    val resources = LocalResources.current
+    return remember(resources, packageName, assetKey) {
         val sanitized = assetKey.lowercase().replace(NonAssetKeyRegex, "_")
         val cached = OptionalDrawableCache[sanitized]
-        val resolvedId = cached ?: context.resources
-            .getIdentifier(sanitized, "drawable", context.packageName)
+        val resolvedId = cached ?: resources
+            .getIdentifier(sanitized, "drawable", packageName)
             .also { OptionalDrawableCache[sanitized] = it }
         resolvedId.takeIf { it != 0 }
     }

@@ -847,15 +847,6 @@ class AppContainer(private val app: HabitatCompanionApp) {
         )
     }
 
-    /** Overlap-aware partition (toExecute / toHold / skipped) right before a pass transaction. */
-    fun partitionPassTargets(
-        targets: List<PassTarget>,
-        nowMs: Long = System.currentTimeMillis()
-    ): com.habitat.companion.ledger.PassTargetPartition =
-        com.habitat.companion.ledger.partitionPassTargets(
-            targets, buildTargetSnapshot(nowMs), _ledgerFolder.value, nowMs
-        )
-
     private suspend fun dispatchDisable(target: PassTarget): CurboxActionResult = when (target.kind) {
         PassTargetKind.FOCUS -> curboxClient.stopFocusVerified()
         PassTargetKind.APP_BLOCKER_GROUP -> curboxClient.setBlockGroupVerified(target.id, enable = false)
@@ -995,7 +986,7 @@ class AppContainer(private val app: HabitatCompanionApp) {
             )
         }
 
-        val partition = partitionPassTargets(targets, nowMs)
+        val partition = partitionPassTargets(targets, buildTargetSnapshot(nowMs), _ledgerFolder.value, nowMs)
         if (partition.toHold.isNotEmpty()) {
             HabitatDiag.log(
                 "PASS",
@@ -1065,7 +1056,7 @@ class AppContainer(private val app: HabitatCompanionApp) {
     ): PassTransactionEngine.Outcome = withContext(Dispatchers.IO) {
         val nowMs = System.currentTimeMillis()
         val folder = _ledgerFolder.value
-        val partition = partitionPassTargets(targets, nowMs)
+        val partition = partitionPassTargets(targets, buildTargetSnapshot(nowMs), folder, nowMs)
         val focusActive = curboxClient.focusActiveFlow.value?.active == true
         val tx = PassTransactionEngine.executeAndVerify(
             focusCurrentlyActive = focusActive,

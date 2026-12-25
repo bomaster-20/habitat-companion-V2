@@ -106,8 +106,7 @@ enum class ButtonPhysicsProfile(
     ;
 
     companion object {
-        fun fromName(raw: String?): ButtonPhysicsProfile =
-            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MAGNETIC_VIBRANT
+        fun fromName(raw: String?): ButtonPhysicsProfile = enumOrDefault(raw, MAGNETIC_VIBRANT, ignoreCase = true)
     }
 }
 

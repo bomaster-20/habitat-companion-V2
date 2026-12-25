@@ -32,6 +32,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -350,7 +351,7 @@ fun OnboardingPreviewOverlay(
     val density = LocalDensity.current
     var machine by remember(tourId) { mutableStateOf(WalkthroughStateMachine.start(tourId)) }
     var activeRect by remember { mutableStateOf<Rect?>(null) }
-    var activeCornerPx by remember { mutableStateOf(with(density) { 14.dp.toPx() }) }
+    var activeCornerPx by remember { mutableFloatStateOf(with(density) { 14.dp.toPx() }) }
 
     // Unconditional system Back closes the tour cleanly
     BackHandler {

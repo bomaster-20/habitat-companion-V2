@@ -552,7 +552,7 @@ fun AppearanceFeelStudio(
                             kind = BurstKind.REROLL_COALESCE,
                             mode = tuning.particleBurstMode,
                             kinematics = burstKinematicsFor(tuning.paletteStyleMode),
-                            reduceMotion = tuning.reduceMotion,
+                            reduceMotion = tuning.effectiveReduceMotion,
                         )
                         viewModel.rerollThemeCatalog()
                     },

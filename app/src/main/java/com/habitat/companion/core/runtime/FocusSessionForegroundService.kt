@@ -170,8 +170,12 @@ class FocusSessionForegroundService : Service() {
                         action = ACTION_SYNC_STATE
                     }
                     ContextCompat.startForegroundService(appCtx, intent)
-                } catch (e: ForegroundServiceStartNotAllowedException) {
-                    HabitatDiag.log("FGS", "Background FGS denied by OS: ${e.message}")
+                } catch (e: IllegalStateException) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+                        HabitatDiag.log("FGS", "Background FGS denied by OS: ${e.message}")
+                    } else {
+                        HabitatDiag.log("FGS", "Background FGS error: ${e.javaClass.simpleName}: ${e.message}")
+                    }
                     postFallbackNotification(appCtx, session)
                 } catch (e: SecurityException) {
                     HabitatDiag.log("FGS", "Background FGS security exception: ${e.message}")

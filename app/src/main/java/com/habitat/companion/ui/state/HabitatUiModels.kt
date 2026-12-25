@@ -7,7 +7,6 @@ import com.habitat.companion.core.theme.BossThemeProfiles
 import com.habitat.companion.core.theme.CardOpacityPreset
 import com.habitat.companion.core.theme.CustomHexPalette
 import com.habitat.companion.core.theme.DensityPreset
-import com.habitat.companion.core.theme.DockStyle
 import com.habitat.companion.core.theme.DotMatrixIntensity
 import com.habitat.companion.core.theme.DotMatrixPalettePreset
 import com.habitat.companion.core.theme.DotMatrixPattern
@@ -484,12 +483,10 @@ data class HabitatUiState(
     val hapticsLevel: HapticsLevel = HapticsLevel.SUBTLE,
     val densityPreset: DensityPreset = DensityPreset.COMFORTABLE,
     val uiDensity: UiDensity = UiDensity.REGULAR,
-    val dockStyle: DockStyle = DockStyle.FLOATING_PILL,
     val heroTopStat: HeroTopStat = HeroTopStat.GOLD,
     val dotMatrixPattern: DotMatrixPattern = DotMatrixPattern.OFF,
     val dotMatrixIntensity: DotMatrixIntensity = DotMatrixIntensity.SUBTLE,
     val touchRipplesEnabled: Boolean = false,
-    val ambientDriftEnabled: Boolean = false,
     val breathingEnabled: Boolean = false,
     val bossAudioEnabled: Boolean = false,
     val bossAudioMuted: Boolean = true,

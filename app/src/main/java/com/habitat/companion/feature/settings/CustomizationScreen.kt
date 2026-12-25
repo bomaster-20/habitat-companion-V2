@@ -122,7 +122,6 @@ import com.habitat.companion.ui.state.ThemeTone
 import com.habitat.companion.core.theme.AccentIntensity
 import com.habitat.companion.core.theme.CardOpacityPreset
 import com.habitat.companion.core.theme.DensityPreset
-import com.habitat.companion.core.theme.DockStyle
 import com.habitat.companion.core.theme.FocusLauncherMode
 import com.habitat.companion.core.theme.HabitatHaptics
 import com.habitat.companion.core.theme.HabitatMono
@@ -905,7 +904,6 @@ private fun ThemeHubSection(
                             styleStore.setStyleMode(mode)
                             if (mode == HabitatVisualStyleMode.NORMAL_SOFT) {
                                 viewModel.setThemeTone(ThemeTone.STANDARD, applyMatchingPalette = false)
-                                viewModel.setAmbientDriftEnabled(false)
                                 viewModel.setBreathingEnabled(false)
                             } else {
                                 viewModel.setThemeTone(ThemeTone.ABYSSAL_ARCHIVE, applyMatchingPalette = false)
@@ -1125,7 +1123,6 @@ private fun ThemeHubSection(
                         containerColor = semantics.cardHighest,
                         onCheckedChange = { enabled ->
                             styleStore.setAmbientDustEnabled(enabled)
-                            viewModel.setAmbientDriftEnabled(enabled)
                         },
                     )
                     SegmentedSwitchRow(

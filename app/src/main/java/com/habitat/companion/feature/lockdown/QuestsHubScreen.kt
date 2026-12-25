@@ -1007,6 +1007,34 @@ private fun AnkiTabContent(
         }
     }
 
+    val deckListContent: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        item(key = "anki_decks_controls", contentType = "section_header") {
+            controlsHeader()
+        }
+        if (flattenedRows.isEmpty()) {
+            item(key = "anki_decks_empty", contentType = "empty_state") {
+                Text(
+                    text = if (decks.isEmpty()) {
+                        "No decks loaded yet. Connect AnkiDroid above and tap Refresh."
+                    } else {
+                        "No decks match this search or filter."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = semantics.mutedCaption,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            }
+        } else {
+            items(
+                items = flattenedRows,
+                key = { (node, _) -> if (node.isGroup) "grp_${node.path}" else "deck_${node.leafDeck?.deckId ?: node.path}" },
+                contentType = { (node, _) -> if (node.isGroup) "anki_group" else "anki_deck" },
+            ) { (node, collapsed) ->
+                treeRow(node, collapsed)
+            }
+        }
+    }
+
     if (isTwoPane) {
         Row(
             modifier = Modifier
@@ -1028,33 +1056,8 @@ private fun AnkiTabContent(
                     bottom = contentBottomPadding.calculateBottomPadding() + 16.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item(key = "anki_decks_controls", contentType = "section_header") {
-                    controlsHeader()
-                }
-                if (flattenedRows.isEmpty()) {
-                    item(key = "anki_decks_empty", contentType = "empty_state") {
-                        Text(
-                            text = if (decks.isEmpty()) {
-                                "No decks loaded yet. Connect AnkiDroid above and tap Refresh."
-                            } else {
-                                "No decks match this search or filter."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = semantics.mutedCaption,
-                            modifier = Modifier.padding(vertical = 16.dp),
-                        )
-                    }
-                } else {
-                    items(
-                        items = flattenedRows,
-                        key = { (node, _) -> if (node.isGroup) "grp_${node.path}" else "deck_${node.leafDeck?.deckId ?: node.path}" },
-                        contentType = { (node, _) -> if (node.isGroup) "anki_group" else "anki_deck" },
-                    ) { (node, collapsed) ->
-                        treeRow(node, collapsed)
-                    }
-                }
-            }
+                content = deckListContent,
+            )
         }
     } else {
         LazyColumn(
@@ -1068,29 +1071,7 @@ private fun AnkiTabContent(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "anki_summary_panel", contentType = "anki_summary") { summaryPanel() }
-            item(key = "anki_decks_controls", contentType = "section_header") { controlsHeader() }
-            if (flattenedRows.isEmpty()) {
-                item(key = "anki_decks_empty", contentType = "empty_state") {
-                    Text(
-                        text = if (decks.isEmpty()) {
-                            "No decks loaded yet. Connect AnkiDroid above and tap Refresh."
-                        } else {
-                            "No decks match this search or filter."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = semantics.mutedCaption,
-                        modifier = Modifier.padding(vertical = 16.dp),
-                    )
-                }
-            } else {
-                items(
-                    items = flattenedRows,
-                    key = { (node, _) -> if (node.isGroup) "grp_${node.path}" else "deck_${node.leafDeck?.deckId ?: node.path}" },
-                    contentType = { (node, _) -> if (node.isGroup) "anki_group" else "anki_deck" },
-                ) { (node, collapsed) ->
-                    treeRow(node, collapsed)
-                }
-            }
+            deckListContent()
         }
     }
 }

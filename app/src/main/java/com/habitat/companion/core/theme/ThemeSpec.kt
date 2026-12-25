@@ -252,12 +252,6 @@ enum class DensityPreset(
     SPACIOUS("Spacious", 22.dp, 16.dp, 70.dp, 22.dp),
 }
 
-enum class DockStyle(val label: String) {
-    FLOATING_PILL("Pill"),
-    ICONS_ONLY("Icons"),
-    CLASSIC_BAR("Classic"),
-}
-
 enum class HeroTopStat(val label: String) {
     GOLD("Gold"),
     FOCUS_TIME("Focus"),
